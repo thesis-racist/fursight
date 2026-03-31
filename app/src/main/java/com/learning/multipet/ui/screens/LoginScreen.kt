@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.learning.multipet.viewmodel.SessionViewModel
 
 private enum class AuthMode { Login, Register, OtpVerify }
 
@@ -73,13 +75,23 @@ private enum class AuthMode { Login, Register, OtpVerify }
 fun LoginScreen(
     onLogin: (email: String, password: String, rememberMe: Boolean) -> Unit = { _, _, _ -> },
     onRegister: (email: String, password: String) -> Unit = { _, _ -> },
-    onVerifyOtp: (email: String, otp4: String) -> Unit = { _, _ -> },
+    onVerifyOtp: (email: String, otp: String) -> Unit = { _, _ -> },
     onResendOtp: (email: String) -> Unit = { _ -> },
     onGoogleSignIn: () -> Unit = {},
+    emailAuthStep: SessionViewModel.EmailAuthStep = SessionViewModel.EmailAuthStep.None,
+    pendingRegistrationEmail: String = "",
     onAuthSuccess: () -> Unit
 ) {
     var mode by remember { mutableStateOf(AuthMode.Login) }
     var sharedEmail by remember { mutableStateOf("") }
+
+    // Watch for emailAuthStep changes to automatically switch to OTP verify mode
+    LaunchedEffect(emailAuthStep) {
+        if (emailAuthStep == SessionViewModel.EmailAuthStep.RegistrationOtp && pendingRegistrationEmail.isNotBlank()) {
+            sharedEmail = pendingRegistrationEmail
+            mode = AuthMode.OtpVerify
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedLoginBackground()
@@ -133,7 +145,7 @@ fun LoginScreen(
                     text = when (mode) {
                         AuthMode.Login -> "Login to continue to FurSight Dashboard"
                         AuthMode.Register -> "Register with your email to get started"
-                        AuthMode.OtpVerify -> "Enter the 4-digit code sent to your email"
+                        AuthMode.OtpVerify -> "Enter the 6-digit code sent to your email"
                     },
                     color = Color.White.copy(alpha = 0.74f),
                     style = MaterialTheme.typography.bodyMedium
@@ -157,7 +169,7 @@ fun LoginScreen(
                             onCreateAccount = { email, pass ->
                                 sharedEmail = email
                                 onRegister(email, pass)
-                                mode = AuthMode.Login
+                                // Note: Navigation to OTP screen is handled by emailAuthStep LaunchedEffect
                             },
                             onGoogleSignIn = onGoogleSignIn,
                             onBackToLogin = { mode = AuthMode.Login }
@@ -165,6 +177,7 @@ fun LoginScreen(
 
                         AuthMode.OtpVerify -> OtpVerifyForm(
                             email = sharedEmail,
+                            isSixDigit = true,
                             onVerify = { otp ->
                                 onVerifyOtp(sharedEmail, otp)
                             },
@@ -450,7 +463,8 @@ private fun RegisterForm(
 @Composable
 private fun OtpVerifyForm(
     email: String,
-    onVerify: (otp4: String) -> Unit,
+    isSixDigit: Boolean = false,
+    onVerify: (otp: String) -> Unit,
     onResend: () -> Unit,
     onChangeEmail: () -> Unit,
     onBackToLogin: () -> Unit
@@ -461,9 +475,23 @@ private fun OtpVerifyForm(
     var d2 by remember { mutableStateOf("") }
     var d3 by remember { mutableStateOf("") }
     var d4 by remember { mutableStateOf("") }
+    var d5 by remember { mutableStateOf("") }
+    var d6 by remember { mutableStateOf("") }
 
-    val otp = (d1 + d2 + d3 + d4).trim()
-    val canVerify = otp.length == 4 && otp.all { it.isDigit() }
+    val otp = if (isSixDigit) {
+        (d1 + d2 + d3 + d4 + d5 + d6).trim()
+    } else {
+        (d1 + d2 + d3 + d4).trim()
+    }
+    val requiredLength = if (isSixDigit) 6 else 4
+    val canVerify = otp.length == requiredLength && otp.all { it.isDigit() }
+
+    // Auto-submit when all digits are entered
+    LaunchedEffect(otp) {
+        if (canVerify) {
+            onVerify(otp)
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
@@ -481,12 +509,16 @@ private fun OtpVerifyForm(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OtpBox(d1, onValue = { d1 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
             OtpBox(d2, onValue = { d2 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
             OtpBox(d3, onValue = { d3 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
-            OtpBox(d4, onValue = { d4 = it; if (it.isNotEmpty()) focusManager.clearFocus() }, focusManager)
+            OtpBox(d4, onValue = { d4 = it; if (it.isNotEmpty() && !isSixDigit) focusManager.clearFocus() else if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+            if (isSixDigit) {
+                OtpBox(d5, onValue = { d5 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+                OtpBox(d6, onValue = { d6 = it; if (it.isNotEmpty()) focusManager.clearFocus() }, focusManager)
+            }
         }
 
         Button(
@@ -544,8 +576,8 @@ private fun OtpBox(
             onNext = { focusManager.moveFocus(FocusDirection.Next) }
         ),
         modifier = Modifier
-            .width(56.dp)
-            .height(56.dp),
+            .width(48.dp)
+            .height(52.dp),
         shape = RoundedCornerShape(14.dp),
         colors = authFieldColors()
     )

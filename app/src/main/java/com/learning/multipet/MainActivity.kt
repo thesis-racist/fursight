@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
@@ -156,6 +157,8 @@ fun AppRoot(
     val themePreference = themeVm.themePreference.collectAsState().value
     val authError = sessionVm.authError.collectAsState().value
     val isLoading = sessionVm.isLoading.collectAsState().value
+    val emailAuthStep = sessionVm.emailAuthStep.collectAsState().value
+    val pendingEmailForOtp = sessionVm.pendingEmailForOtp.collectAsState().value
 
     // Show Toast for authentication errors
     androidx.compose.runtime.LaunchedEffect(authError) {
@@ -169,6 +172,16 @@ fun AppRoot(
         mutableStateOf(
             if (isLoggedIn) LaunchState.DASHBOARD else LaunchState.LOGIN
         )
+    }
+
+    // Watch for Email Auth step changes (for registration OTP)
+    LaunchedEffect(emailAuthStep) {
+        when (emailAuthStep) {
+            SessionViewModel.EmailAuthStep.Complete -> {
+                launchState = LaunchState.LOADING
+            }
+            else -> { }
+        }
     }
 
     AppTheme(themePreference = themePreference) {
@@ -185,17 +198,25 @@ fun AppRoot(
                     onRegister = { email, password ->
                         if (!isLoading) {
                             sessionVm.signUp(email, password) {
-                                Toast.makeText(context, "Account created! Please log in.", Toast.LENGTH_SHORT).show()
+                                // OTP sent, LoginScreen will show OTP verify mode via emailAuthStep
                             }
                         }
                     },
-                    onVerifyOtp = { _, _ ->
-                        // OTP verification is not implemented - simple email/password only
-                        launchState = LaunchState.LOADING
+                    onVerifyOtp = { email, otp ->
+                        if (!isLoading) {
+                            sessionVm.verifyRegistrationOtp(otp) {
+                                launchState = LaunchState.LOADING
+                            }
+                        }
                     },
-                    onGoogleSignIn = { },
+                    onResendOtp = { _ ->
+                        sessionVm.resendRegistrationOtp()
+                    },
+                    onGoogleSignIn = { /* Google Sign In disabled */ },
+                    emailAuthStep = emailAuthStep,
+                    pendingRegistrationEmail = pendingEmailForOtp ?: "",
                     onAuthSuccess = {
-                        // Not used - authentication success handled via signIn/signUp callbacks
+                        // Not used - authentication success handled via callbacks
                     }
                 )
             }
@@ -781,7 +802,7 @@ private fun ProfileScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tint = colors.onSurface
                         )

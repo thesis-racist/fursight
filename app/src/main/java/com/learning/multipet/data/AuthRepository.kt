@@ -3,6 +3,7 @@ package com.learning.multipet.data
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -101,6 +102,39 @@ class AuthRepository(
             Json.decodeFromString<UserSession>(json)
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /**
+     * Resends the confirmation email for signup using the "Confirm Sign Up" template.
+     * This triggers the Confirm Sign Up email with OTP to be sent again.
+     *
+     * @param email The email address to resend the confirmation to
+     * @return Result indicating success or failure
+     */
+    suspend fun resendConfirmationEmail(email: String): Result<Unit> {
+        return try {
+            auth.resendEmail(OtpType.Email.SIGNUP, email)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Verifies the 6-digit OTP code entered by the user for signup confirmation.
+     * Upon successful verification, the user will be authenticated.
+     *
+     * @param email The email address the OTP was sent to
+     * @param otp The 6-digit OTP code entered by the user
+     * @return Result indicating success or failure of the OTP verification
+     */
+    suspend fun verifyOtp(email: String, otp: String): Result<Unit> {
+        return try {
+            auth.verifyEmailOtp(OtpType.Email.SIGNUP, email, otp)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }

@@ -16,12 +16,17 @@ import io.github.jan.supabase.createSupabaseClient
 object SupabaseClient {
 
     /**
+     * The Supabase URL used for API calls.
+     */
+    val supabaseUrl: String = BuildConfig.SUPABASE_URL
+
+    /**
      * The lazily-initialized Supabase client instance.
      * Configured with the project's URL, anon key, and Auth module.
      * This client handles all communication with the Supabase backend.
      */
     val client = createSupabaseClient(
-        supabaseUrl = BuildConfig.SUPABASE_URL,
+        supabaseUrl = supabaseUrl,
         supabaseKey = BuildConfig.SUPABASE_ANON_KEY
     ) {
         install(Auth)

@@ -1,6 +1,7 @@
 package com.learning.multipet.viewmodel
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.learning.multipet.data.AuthRepository
@@ -15,8 +16,13 @@ import kotlinx.coroutines.launch
 
 /**
  * ViewModel that manages user authentication state and operations.
- * This ViewModel handles sign-in, sign-up, and sign-out operations using Supabase Auth,
- * and manages the session state using DataStore for persistence.
+ * 
+ * This ViewModel handles email authentication flows:
+ * 1. **Email/Password Login**: Direct sign-in for existing users (no OTP required)
+ * 2. **Email Registration**: New users register and receive 6-digit OTP for verification
+ * 
+ * The authentication state is persisted using DataStore, allowing users to stay logged in
+ * across app restarts.
  *
  * @param app The Application instance for accessing context and creating the SessionStore
  */
@@ -47,6 +53,29 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    /**
+     * Enum representing the current step in the email authentication flow.
+     * Used for OTP verification during new account registration.
+     */
+    enum class EmailAuthStep {
+        None,               // No email flow in progress
+        RegistrationOtp,    // New user registration, 6-digit OTP verification required
+        Complete            // Authentication complete
+    }
+
+    /**
+     * StateFlow tracking the current step in the email authentication flow.
+     */
+    private val _emailAuthStep = MutableStateFlow(EmailAuthStep.None)
+    val emailAuthStep: StateFlow<EmailAuthStep> = _emailAuthStep.asStateFlow()
+
+    /**
+     * StateFlow containing the email address pending OTP verification for registration.
+     * Set after initiating registration, cleared after OTP verification or cancellation.
+     */
+    private val _pendingEmailForOtp = MutableStateFlow<String?>(null)
+    val pendingEmailForOtp: StateFlow<String?> = _pendingEmailForOtp.asStateFlow()
 
     /**
      * Saves the session JSON string to persistent storage.
@@ -89,31 +118,104 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Attempts to sign up a new user with the provided email and password.
-     * On success, saves the session to DataStore. On failure, sets the error state.
+     * This automatically sends the "Confirm Sign Up" email with OTP to the user's email.
+     * The user must verify the OTP before they can log in.
      *
      * @param email The user's email address
      * @param password The user's password
-     * @param onSuccess Callback invoked when sign-up succeeds
+     * @param onOtpSent Callback invoked when sign up succeeds and OTP email is sent
      */
-    fun signUp(email: String, password: String, onSuccess: () -> Unit) {
+    fun signUp(email: String, password: String, onOtpSent: () -> Unit) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
 
-            val result = authRepository.signUp(email, password)
+            // Create the user account - this automatically sends "Confirm Sign Up" email with OTP
+            val signUpResult = authRepository.signUp(email, password)
 
-            result
+            signUpResult
                 .onSuccess {
-                    val sessionJson = authRepository.serializeCurrentSession()
-                    sessionJson?.let { saveSession(it) }
-                    onSuccess()
+                    Log.d("SessionViewModel", "Account created and confirm email sent for: $email")
+                    _pendingEmailForOtp.value = email
+                    _emailAuthStep.value = EmailAuthStep.RegistrationOtp
+                    onOtpSent()
                 }
                 .onFailure { error ->
+                    Log.e("SessionViewModel", "Sign up failed: ${error.message}", error)
                     _authError.value = error.message ?: "Sign up failed"
                 }
 
             _isLoading.value = false
         }
+    }
+
+    /**
+     * Verifies the 6-digit OTP entered by the user for registration.
+     * Upon successful verification, the user is authenticated and session is saved.
+     *
+     * @param otp The 6-digit OTP code entered by the user
+     * @param onSuccess Callback invoked when verification succeeds
+     */
+    fun verifyRegistrationOtp(otp: String, onSuccess: () -> Unit) {
+        val email = _pendingEmailForOtp.value ?: return
+
+        viewModelScope.launch {
+            _isLoading.value = true
+            _authError.value = null
+
+            val result = authRepository.verifyOtp(email, otp)
+
+            result
+                .onSuccess {
+                    Log.d("SessionViewModel", "OTP verified for: $email")
+                    val sessionJson = authRepository.serializeCurrentSession()
+                    sessionJson?.let { saveSession(it) }
+                    _emailAuthStep.value = EmailAuthStep.Complete
+                    _pendingEmailForOtp.value = null
+                    onSuccess()
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "OTP verification failed: ${error.message}", error)
+                    _authError.value = error.message ?: "Verification code is incorrect"
+                }
+
+            _isLoading.value = false
+        }
+    }
+
+    /**
+     * Resends the confirmation OTP to the pending registration email address.
+     * Uses resendEmailConfirmation() which triggers the "Confirm Sign Up" template.
+     */
+    fun resendRegistrationOtp() {
+        val email = _pendingEmailForOtp.value ?: return
+
+        viewModelScope.launch {
+            _isLoading.value = true
+            _authError.value = null
+
+            val result = authRepository.resendConfirmationEmail(email)
+            result
+                .onSuccess {
+                    Log.d("SessionViewModel", "Confirmation email resent to: $email")
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "Failed to resend confirmation: ${error.message}", error)
+                    _authError.value = error.message ?: "Failed to resend verification code"
+                }
+
+            _isLoading.value = false
+        }
+    }
+
+    /**
+     * Resets the email authentication flow state.
+     * Call this when the user cancels registration or wants to start over.
+     */
+    fun resetEmailAuth() {
+        _emailAuthStep.value = EmailAuthStep.None
+        _pendingEmailForOtp.value = null
+        _authError.value = null
     }
 
     /**
