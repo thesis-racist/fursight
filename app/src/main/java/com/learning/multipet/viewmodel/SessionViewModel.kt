@@ -1,10 +1,12 @@
 package com.learning.multipet.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.learning.multipet.data.AuthRepository
+import com.learning.multipet.data.GoogleSignInManager
 import com.learning.multipet.data.SessionStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -235,5 +237,39 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun clearError() {
         _authError.value = null
+    }
+
+    /**
+     * Initiates Google Sign-In using the Android Credential Manager.
+     *
+     * This method:
+     * 1. Uses GoogleSignInManager to obtain a Google ID token from the user's account
+     * 2. Exchanges the ID token for a Supabase session
+     * 3. Saves the session to persistent storage on success
+     *
+     * @param context The application context required for CredentialManager operations
+     * @param onSuccess Callback invoked when Google Sign-In succeeds
+     */
+    fun signInWithGoogle(context: Context, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _authError.value = null
+
+            val googleSignInManager = GoogleSignInManager(context)
+            val result = googleSignInManager.signIn()
+
+            result
+                .onSuccess {
+                    val sessionJson = authRepository.serializeCurrentSession()
+                    sessionJson?.let { saveSession(it) }
+                    onSuccess()
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "Google Sign-In failed: ${error.message}", error)
+                    _authError.value = error.message ?: "Google Sign-In failed"
+                }
+
+            _isLoading.value = false
+        }
     }
 }

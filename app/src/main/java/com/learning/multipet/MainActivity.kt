@@ -212,7 +212,16 @@ fun AppRoot(
                     onResendOtp = { _ ->
                         sessionVm.resendRegistrationOtp()
                     },
-                    onGoogleSignIn = { /* Google Sign In disabled */ },
+                    onGoogleSignIn = {
+                        if (!isLoading) {
+                            val activityContext = context as? android.app.Activity
+                            activityContext?.let {
+                                sessionVm.signInWithGoogle(it) {
+                                    launchState = LaunchState.LOADING
+                                }
+                            }
+                        }
+                    },
                     emailAuthStep = emailAuthStep,
                     pendingRegistrationEmail = pendingEmailForOtp ?: "",
                     onAuthSuccess = {

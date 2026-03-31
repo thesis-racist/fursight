@@ -43,6 +43,11 @@ android {
         )
         buildConfigField("String", "SUPABASE_URL", "\"https://ienbjgclixkfbjkzfeoo.supabase.co\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_TAEX6qwmeu2ly1M7bQu1kA_hk1o3_r2\"")
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")}\""
+        )
     }
 
     buildFeatures {

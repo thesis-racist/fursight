@@ -4,7 +4,9 @@ import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -132,6 +134,28 @@ class AuthRepository(
     suspend fun verifyOtp(email: String, otp: String): Result<Unit> {
         return try {
             auth.verifyEmailOtp(OtpType.Email.SIGNUP, email, otp)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Signs in a user with a Google ID token obtained from Android Credential Manager.
+     *
+     * This method exchanges a Google ID token for a Supabase session using the
+     * signInWithIdToken authentication flow. The Google ID token should be obtained
+     * via the Android Credential Manager's GetGoogleIdOption.
+     *
+     * @param idToken The Google ID token from CredentialManager
+     * @return Result indicating success or failure of the sign-in operation
+     */
+    suspend fun signInWithGoogle(idToken: String): Result<Unit> {
+        return try {
+            auth.signInWith(IDToken) {
+                this.idToken = idToken
+                provider = Google
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
