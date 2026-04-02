@@ -80,16 +80,31 @@ fun LoginScreen(
     onGoogleSignIn: () -> Unit = {},
     emailAuthStep: SessionViewModel.EmailAuthStep = SessionViewModel.EmailAuthStep.None,
     pendingRegistrationEmail: String = "",
+    isVerificationFromLogin: Boolean = false,
     onAuthSuccess: () -> Unit
 ) {
     var mode by remember { mutableStateOf(AuthMode.Login) }
     var sharedEmail by remember { mutableStateOf("") }
+    var isLoginVerification by remember { mutableStateOf(false) }
 
     // Watch for emailAuthStep changes to automatically switch to OTP verify mode
     LaunchedEffect(emailAuthStep) {
-        if (emailAuthStep == SessionViewModel.EmailAuthStep.RegistrationOtp && pendingRegistrationEmail.isNotBlank()) {
-            sharedEmail = pendingRegistrationEmail
-            mode = AuthMode.OtpVerify
+        when (emailAuthStep) {
+            SessionViewModel.EmailAuthStep.RegistrationOtp -> {
+                if (pendingRegistrationEmail.isNotBlank()) {
+                    sharedEmail = pendingRegistrationEmail
+                    isLoginVerification = false
+                    mode = AuthMode.OtpVerify
+                }
+            }
+            SessionViewModel.EmailAuthStep.LoginNeedsVerification -> {
+                if (pendingRegistrationEmail.isNotBlank()) {
+                    sharedEmail = pendingRegistrationEmail
+                    isLoginVerification = true
+                    mode = AuthMode.OtpVerify
+                }
+            }
+            else -> { /* No action needed for other states */ }
         }
     }
 
@@ -134,7 +149,7 @@ fun LoginScreen(
                     text = when (mode) {
                         AuthMode.Login -> "Welcome back"
                         AuthMode.Register -> "Create your account"
-                        AuthMode.OtpVerify -> "Verify your email"
+                        AuthMode.OtpVerify -> if (isLoginVerification) "Verify to continue" else "Verify your email"
                     },
                     color = Color.White.copy(alpha = 0.96f),
                     style = MaterialTheme.typography.headlineSmall,
@@ -145,7 +160,11 @@ fun LoginScreen(
                     text = when (mode) {
                         AuthMode.Login -> "Login to continue to FurSight Dashboard"
                         AuthMode.Register -> "Register with your email to get started"
-                        AuthMode.OtpVerify -> "Enter the 6-digit code sent to your email"
+                        AuthMode.OtpVerify -> if (isLoginVerification) {
+                            "Please verify your email before logging in. Enter the 6-digit code sent to your email."
+                        } else {
+                            "Enter the 6-digit code sent to your email"
+                        }
                     },
                     color = Color.White.copy(alpha = 0.74f),
                     style = MaterialTheme.typography.bodyMedium

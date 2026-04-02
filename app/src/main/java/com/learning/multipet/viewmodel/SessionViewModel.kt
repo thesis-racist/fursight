@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.learning.multipet.data.AuthRepository
 import com.learning.multipet.data.GoogleSignInManager
 import com.learning.multipet.data.SessionStore
+import com.learning.multipet.data.SignInResult
+import com.learning.multipet.data.SignUpResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,12 +60,13 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Enum representing the current step in the email authentication flow.
-     * Used for OTP verification during new account registration.
+     * Used for OTP verification during new account registration or login with unverified email.
      */
     enum class EmailAuthStep {
-        None,               // No email flow in progress
-        RegistrationOtp,    // New user registration, 6-digit OTP verification required
-        Complete            // Authentication complete
+        None,                   // No email flow in progress
+        RegistrationOtp,        // New user registration, 6-digit OTP verification required
+        LoginNeedsVerification, // Login attempted with unverified email, OTP verification required
+        Complete                // Authentication complete
     }
 
     /**
@@ -92,27 +95,40 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Attempts to sign in a user with the provided email and password.
      * On success, saves the session to DataStore. On failure, sets the error state.
+     * If the email is not verified, redirects to OTP verification flow.
      *
      * @param email The user's email address
      * @param password The user's password
      * @param onSuccess Callback invoked when sign-in succeeds
+     * @param onNeedsVerification Callback invoked when email verification is required
      */
-    fun signIn(email: String, password: String, onSuccess: () -> Unit) {
+    fun signIn(email: String, password: String, onSuccess: () -> Unit, onNeedsVerification: () -> Unit = {}) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
 
-            val result = authRepository.signIn(email, password)
+            try {
+                val result = authRepository.signInWithVerificationCheck(email, password)
 
-            result
-                .onSuccess {
-                    val sessionJson = authRepository.serializeCurrentSession()
-                    sessionJson?.let { saveSession(it) }
-                    onSuccess()
+                when (result) {
+                    is SignInResult.Success -> {
+                        val sessionJson = authRepository.serializeCurrentSession()
+                        sessionJson?.let { saveSession(it) }
+                        onSuccess()
+                    }
+                    is SignInResult.NeedsVerification -> {
+                        Log.d("SessionViewModel", "Login attempted with unverified email: $email")
+                        _pendingEmailForOtp.value = email
+                        _emailAuthStep.value = EmailAuthStep.LoginNeedsVerification
+                        // Resend confirmation email for the unverified account
+                        authRepository.resendConfirmationEmail(email)
+                        onNeedsVerification()
+                    }
                 }
-                .onFailure { error ->
-                    _authError.value = error.message ?: "Sign in failed"
-                }
+            } catch (e: Exception) {
+                Log.e("SessionViewModel", "Sign in failed: ${e.message}", e)
+                _authError.value = e.message ?: "Sign in failed"
+            }
 
             _isLoading.value = false
         }
@@ -121,6 +137,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Attempts to sign up a new user with the provided email and password.
      * This automatically sends the "Confirm Sign Up" email with OTP to the user's email.
+     * If user already exists but is unverified, redirects to OTP verification flow.
      * The user must verify the OTP before they can log in.
      *
      * @param email The user's email address
@@ -132,20 +149,27 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             _isLoading.value = true
             _authError.value = null
 
-            // Create the user account - this automatically sends "Confirm Sign Up" email with OTP
-            val signUpResult = authRepository.signUp(email, password)
+            // Use signUpWithVerificationCheck to handle both new and existing unverified accounts
+            val signUpResult = authRepository.signUpWithVerificationCheck(email, password)
 
-            signUpResult
-                .onSuccess {
+            when (signUpResult) {
+                is SignUpResult.Success -> {
                     Log.d("SessionViewModel", "Account created and confirm email sent for: $email")
                     _pendingEmailForOtp.value = email
                     _emailAuthStep.value = EmailAuthStep.RegistrationOtp
                     onOtpSent()
                 }
-                .onFailure { error ->
-                    Log.e("SessionViewModel", "Sign up failed: ${error.message}", error)
-                    _authError.value = error.message ?: "Sign up failed"
+                is SignUpResult.NeedsVerification -> {
+                    Log.d("SessionViewModel", "Existing unverified account detected for: $email")
+                    _pendingEmailForOtp.value = email
+                    _emailAuthStep.value = EmailAuthStep.RegistrationOtp
+                    onOtpSent()
                 }
+                is SignUpResult.Error -> {
+                    Log.e("SessionViewModel", "Sign up failed: ${signUpResult.exception.message}", signUpResult.exception)
+                    _authError.value = signUpResult.exception.message ?: "Sign up failed"
+                }
+            }
 
             _isLoading.value = false
         }

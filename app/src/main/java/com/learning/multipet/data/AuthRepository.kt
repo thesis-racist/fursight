@@ -11,6 +11,23 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
+ * Sealed class representing the result of a sign-in attempt.
+ */
+sealed class SignInResult {
+    data object Success : SignInResult()
+    data class NeedsVerification(val email: String) : SignInResult()
+}
+
+/**
+ * Sealed class representing the result of a sign-up attempt.
+ */
+sealed class SignUpResult {
+    data class Success(val userInfo: UserInfo?) : SignUpResult()
+    data class NeedsVerification(val email: String) : SignUpResult()
+    data class Error(val exception: Exception) : SignUpResult()
+}
+
+/**
  * Repository class that encapsulates all Supabase authentication operations.
  * This class provides a clean API for sign-in, sign-up, and sign-out operations,
  * handling errors and returning results in a type-safe manner.
@@ -20,6 +37,91 @@ import kotlinx.serialization.json.Json
 class AuthRepository(
     private val auth: Auth = SupabaseClient.auth
 ) {
+
+    /**
+     * Checks if an exception indicates the email is not confirmed (unverified account).
+     *
+     * @param exception The exception thrown during authentication
+     * @return true if the error indicates email not confirmed
+     */
+    fun isEmailNotConfirmedError(exception: Exception): Boolean {
+        val message = exception.message?.lowercase() ?: return false
+        return message.contains("email not confirmed") ||
+               message.contains("email_not_confirmed") ||
+               message.contains("user is not confirmed")
+    }
+
+    /**
+     * Checks if an exception indicates the user already exists (may be unverified).
+     *
+     * @param exception The exception thrown during authentication
+     * @return true if the error indicates user already registered
+     */
+    fun isUserAlreadyRegisteredError(exception: Exception): Boolean {
+        val message = exception.message?.lowercase() ?: return false
+        return message.contains("user already registered") ||
+               message.contains("user_already_exists") ||
+               message.contains("email address is already")
+    }
+
+    /**
+     * Signs in with email/password with automatic detection of unverified accounts.
+     * Returns NeedsVerification if the email is not confirmed.
+     *
+     * @param email The user's email address
+     * @param password The user's password
+     * @return SignInResult indicating success or verification needed
+     */
+    suspend fun signInWithVerificationCheck(email: String, password: String): SignInResult {
+        return try {
+            auth.signInWith(Email) {
+                this.email = email
+                this.password = password
+            }
+            SignInResult.Success
+        } catch (e: Exception) {
+            if (isEmailNotConfirmedError(e)) {
+                // User exists but email not verified
+                SignInResult.NeedsVerification(email)
+            } else {
+                // Other error - wrap in Result and throw
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Signs up with automatic handling of existing unverified accounts.
+     * If user already exists but is unverified, resends confirmation and returns NeedsVerification.
+     *
+     * @param email The user's email address
+     * @param password The user's password
+     * @return SignUpResult indicating success, verification needed, or error
+     */
+    suspend fun signUpWithVerificationCheck(email: String, password: String): SignUpResult {
+        return try {
+            val result = auth.signUpWith(Email) {
+                this.email = email
+                this.password = password
+            }
+            SignUpResult.Success(result)
+        } catch (e: Exception) {
+            if (isUserAlreadyRegisteredError(e)) {
+                // User already exists - could be unverified
+                // Try to resend confirmation email to check if unverified
+                val resendResult = resendConfirmationEmail(email)
+                if (resendResult.isSuccess) {
+                    // Resend succeeded - user was unverified, needs verification
+                    SignUpResult.NeedsVerification(email)
+                } else {
+                    // Resend failed - user is likely already verified
+                    SignUpResult.Error(Exception("An account with this email already exists. Please log in instead."))
+                }
+            } else {
+                SignUpResult.Error(e)
+            }
+        }
+    }
 
     /**
      * Signs in an existing user with email and password.

@@ -174,11 +174,19 @@ fun AppRoot(
         )
     }
 
-    // Watch for Email Auth step changes (for registration OTP)
+    // Watch for Email Auth step changes (for registration OTP and login verification)
     LaunchedEffect(emailAuthStep) {
         when (emailAuthStep) {
             SessionViewModel.EmailAuthStep.Complete -> {
                 launchState = LaunchState.LOADING
+            }
+            SessionViewModel.EmailAuthStep.LoginNeedsVerification -> {
+                // Show toast informing user that verification is needed
+                Toast.makeText(
+                    context,
+                    "Please verify your email. A new code has been sent.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
             else -> { }
         }
@@ -190,9 +198,16 @@ fun AppRoot(
                 LoginScreen(
                     onLogin = { email, password, _ ->
                         if (!isLoading) {
-                            sessionVm.signIn(email, password) {
-                                launchState = LaunchState.LOADING
-                            }
+                            sessionVm.signIn(
+                                email = email,
+                                password = password,
+                                onSuccess = {
+                                    launchState = LaunchState.LOADING
+                                },
+                                onNeedsVerification = {
+                                    // OTP screen will be shown automatically via emailAuthStep
+                                }
+                            )
                         }
                     },
                     onRegister = { email, password ->
@@ -224,6 +239,7 @@ fun AppRoot(
                     },
                     emailAuthStep = emailAuthStep,
                     pendingRegistrationEmail = pendingEmailForOtp ?: "",
+                    isVerificationFromLogin = emailAuthStep == SessionViewModel.EmailAuthStep.LoginNeedsVerification,
                     onAuthSuccess = {
                         // Not used - authentication success handled via callbacks
                     }
