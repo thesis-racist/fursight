@@ -1,14 +1,18 @@
 package com.learning.multipet
 
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,16 +32,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -60,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -70,14 +79,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import kotlinx.coroutines.*
+import com.learning.multipet.data.AuthProvider
+import com.learning.multipet.data.AuthRepository
+import com.learning.multipet.data.UserProfile
 import com.learning.multipet.ui.AppTheme
 import com.learning.multipet.ui.ThemePreference
 import com.learning.multipet.ui.ThemeViewModel
@@ -159,6 +177,8 @@ fun AppRoot(
     val isLoading = sessionVm.isLoading.collectAsState().value
     val emailAuthStep = sessionVm.emailAuthStep.collectAsState().value
     val pendingEmailForOtp = sessionVm.pendingEmailForOtp.collectAsState().value
+    val pendingLinkingEmail = sessionVm.pendingLinkingEmail.collectAsState().value
+    val showResendOtpButton = sessionVm.showResendOtpButton.collectAsState().value
 
     // Show Toast for authentication errors
     androidx.compose.runtime.LaunchedEffect(authError) {
@@ -231,15 +251,32 @@ fun AppRoot(
                         if (!isLoading) {
                             val activityContext = context as? android.app.Activity
                             activityContext?.let {
-                                sessionVm.signInWithGoogle(it) {
-                                    launchState = LaunchState.LOADING
-                                }
+                                sessionVm.signInWithGoogle(
+                                    context = it,
+                                    onSuccess = { launchState = LaunchState.LOADING },
+                                    onLinkingRequired = null
+                                )
                             }
                         }
                     },
                     emailAuthStep = emailAuthStep,
                     pendingRegistrationEmail = pendingEmailForOtp ?: "",
                     isVerificationFromLogin = emailAuthStep == SessionViewModel.EmailAuthStep.LoginNeedsVerification,
+                    showResendOtpButton = showResendOtpButton,
+                    onVerifyPasswordAndLink = { email, password ->
+                        sessionVm.verifyPasswordAndLinkGoogle(email, password) { success, _ ->
+                            if (success) {
+                                launchState = LaunchState.LOADING
+                            }
+                        }
+                    },
+                    pendingLinkingEmail = pendingLinkingEmail,
+                    onCancelLinking = {
+                        sessionVm.cancelAccountLinking()
+                    },
+                    onBackToLoginFromOtp = {
+                        sessionVm.resetEmailAuth()
+                    },
                     onAuthSuccess = {
                         // Not used - authentication success handled via callbacks
                     }
@@ -344,14 +381,12 @@ private fun DashboardScaffold(
     val state by vm.state.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
     val colors = MaterialTheme.colorScheme
+    val userProfile by sessionVm.userProfile.collectAsState()
 
     var homePetViewMode by rememberSaveable { mutableStateOf(PetViewMode.LIST) }
     var tab by rememberSaveable { mutableStateOf(BottomTab.Home) }
     var route by rememberSaveable { mutableStateOf(DashboardRoute.Main) }
     var showNotifications by remember { mutableStateOf(false) }
-
-    var profileName by rememberSaveable { mutableStateOf("Pet Owner") }
-    var accountEmail by rememberSaveable { mutableStateOf("signedin@example.com") }
 
     var notificationsEnabled by rememberSaveable { mutableStateOf(true) }
     var remindersEnabled by rememberSaveable { mutableStateOf(true) }
@@ -360,17 +395,38 @@ private fun DashboardScaffold(
     val vaccinesDue = state.pets.count { !it.vaccinated }
     val attentionCount = vaccinesDue
 
+    // Refresh user profile when entering profile screen
+    LaunchedEffect(route) {
+        if (route == DashboardRoute.Profile) {
+            sessionVm.refreshUserProfile()
+        }
+    }
+
     when (route) {
         DashboardRoute.Profile -> {
+            val authRepository = remember { AuthRepository() }
+            val hasPassword by remember { mutableStateOf(authRepository.hasPassword()) }
+
             ProfileScreen(
-                currentName = profileName,
-                currentEmail = accountEmail,
+                userProfile = userProfile,
                 currentTheme = currentTheme,
                 notificationsEnabled = notificationsEnabled,
                 remindersEnabled = remindersEnabled,
                 aiSuggestionsEnabled = aiSuggestionsEnabled,
+                hasPassword = hasPassword,
                 onBack = { route = DashboardRoute.Main },
-                onSaveName = { profileName = it },
+                onSaveProfile = { name ->
+                    sessionVm.updateDisplayName(name) { success ->
+                        if (success) {
+                            // Show success feedback if needed
+                        }
+                    }
+                },
+                onUploadAvatar = { uri ->
+                    sessionVm.uploadAvatar(uri) { url ->
+                        // Avatar uploaded, profile will refresh automatically
+                    }
+                },
                 onThemeChange = { themeVm.setThemePreference(it) },
                 onNotificationsChange = { notificationsEnabled = it },
                 onRemindersChange = { remindersEnabled = it },
@@ -378,6 +434,13 @@ private fun DashboardScaffold(
                 onSignOut = {
                     route = DashboardRoute.Main
                     onRequireLogin()
+                },
+                onAddPassword = { password ->
+                    sessionVm.addPasswordToGoogleAccount(password) { success ->
+                        if (success) {
+                            // Password added successfully
+                        }
+                    }
                 }
             )
         }
@@ -782,25 +845,64 @@ private fun AppBottomBar(
     }
 }
 
+/**
+ * Profile screen for managing user account settings and preferences.
+ *
+ * @param userProfile The current user's profile data
+ * @param currentTheme The current theme preference
+ * @param notificationsEnabled Whether notifications are enabled
+ * @param remindersEnabled Whether reminder alerts are enabled
+ * @param aiSuggestionsEnabled Whether AI quick suggestions are enabled
+ * @param hasPassword Whether the user already has a password set
+ * @param onBack Callback when user navigates back
+ * @param onSaveProfile Callback to save the display name
+ * @param onUploadAvatar Callback to upload a new avatar image
+ * @param onThemeChange Callback when theme preference changes
+ * @param onNotificationsChange Callback when notification preference changes
+ * @param onRemindersChange Callback when reminder preference changes
+ * @param onAiSuggestionsChange Callback when AI suggestions preference changes
+ * @param onSignOut Callback when user signs out
+ * @param onAddPassword Callback to add password to Google-only account (for dual login)
+ */
 @Composable
 private fun ProfileScreen(
-    currentName: String,
-    currentEmail: String,
+    userProfile: UserProfile?,
     currentTheme: ThemePreference,
     notificationsEnabled: Boolean,
     remindersEnabled: Boolean,
     aiSuggestionsEnabled: Boolean,
+    hasPassword: Boolean = false,
     onBack: () -> Unit,
-    onSaveName: (String) -> Unit,
+    onSaveProfile: (String) -> Unit,
+    onUploadAvatar: (Uri) -> Unit,
     onThemeChange: (ThemePreference) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
     onRemindersChange: (Boolean) -> Unit,
     onAiSuggestionsChange: (Boolean) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onAddPassword: (String) -> Unit = {}
 ) {
-    var editedName by remember(currentName) { mutableStateOf(currentName) }
-    val scrollState = rememberScrollState()
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val scrollState = rememberScrollState()
+
+    // Get display info from user profile or use defaults
+    val displayName = userProfile?.getDisplayNameOrDefault() ?: "Pet Owner"
+    val email = userProfile?.email ?: ""
+    val avatarUrl = userProfile?.avatarUrl
+    val isGoogleUser = userProfile?.authProvider == AuthProvider.GOOGLE
+
+    var editedName by remember(displayName) { mutableStateOf(displayName) }
+    var showAddPasswordDialog by remember { mutableStateOf(false) }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+
+    // Image picker launcher
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { onUploadAvatar(it) }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -873,20 +975,65 @@ private fun ProfileScreen(
                         .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.surfaceVariant,
-                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.35f))
+                    Box(
+                        modifier = Modifier
+                            .size(92.dp)
+                            .clickable { imagePickerLauncher.launch("image/*") },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier.size(76.dp),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            modifier = Modifier
+                                .size(92.dp)
+                                .clip(CircleShape),
+                            shape = CircleShape,
+                            color = colors.surfaceVariant,
+                            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.35f))
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Person,
-                                contentDescription = null,
-                                tint = colors.onSurface
-                            )
+                            if (avatarUrl.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = colors.onSurface,
+                                        modifier = Modifier.size(40.dp)
+                                    )
+                                }
+                            } else {
+                                AsyncImage(
+                                    model = avatarUrl,
+                                    contentDescription = "Profile photo",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+
+                        // Camera/Plus icon badge at bottom-right
+                        Surface(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .align(Alignment.BottomEnd)
+                                .offset(x = (-4).dp, y = (-4).dp),
+                            shape = CircleShape,
+                            color = colors.primary,
+                            tonalElevation = 2.dp,
+                            shadowElevation = 2.dp,
+                            border = BorderStroke(2.dp, colors.surface)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CameraAlt,
+                                    contentDescription = "Upload photo",
+                                    tint = colors.onPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
 
@@ -902,7 +1049,7 @@ private fun ProfileScreen(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = currentEmail,
+                        text = email,
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -944,7 +1091,7 @@ private fun ProfileScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     OutlinedTextField(
-                        value = currentEmail,
+                        value = email,
                         onValueChange = {},
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Signed-in Account") },
@@ -952,7 +1099,94 @@ private fun ProfileScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp)
                     )
+
+                    // Show "Add Password" button for Google-only users
+                    if (isGoogleUser && !hasPassword) {
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        OutlinedButton(
+                            onClick = { showAddPasswordDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f))
+                        ) {
+                            Text("Add Password for Email Login")
+                        }
+                    }
+
+                    // Show "Change Password" button for users who already have a password
+                    if (isGoogleUser && hasPassword) {
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        OutlinedButton(
+                            onClick = { showAddPasswordDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f))
+                        ) {
+                            Text("Change Password")
+                        }
+                    }
                 }
+            }
+
+            // Add Password Dialog
+            if (showAddPasswordDialog) {
+                AlertDialog(
+                    onDismissRequest = {
+                        showAddPasswordDialog = false
+                        newPassword = ""
+                        confirmPassword = ""
+                    },
+                    title = { Text("Add Password") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Add a password to enable email/password login alongside Google Sign-In.")
+                            OutlinedTextField(
+                                value = newPassword,
+                                onValueChange = { newPassword = it },
+                                label = { Text("New Password") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = confirmPassword,
+                                onValueChange = { confirmPassword = it },
+                                label = { Text("Confirm Password") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (newPassword == confirmPassword && newPassword.isNotBlank()) {
+                                    onAddPassword(newPassword)
+                                    showAddPasswordDialog = false
+                                    newPassword = ""
+                                    confirmPassword = ""
+                                }
+                            },
+                            enabled = newPassword == confirmPassword && newPassword.isNotBlank()
+                        ) {
+                            Text("Add Password")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            showAddPasswordDialog = false
+                            newPassword = ""
+                            confirmPassword = ""
+                        }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -1110,7 +1344,7 @@ private fun ProfileScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Button(
-                        onClick = { onSaveName(editedName.trim().ifBlank { currentName }) },
+                        onClick = { onSaveProfile(editedName.trim().ifBlank { displayName }) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.primary,

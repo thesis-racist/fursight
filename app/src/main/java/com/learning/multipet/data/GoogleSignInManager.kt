@@ -16,6 +16,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
+ * Data class containing Google Sign-In result information.
+ *
+ * This holds the user's Google profile data obtained during sign-in,
+ * which is used to populate the user profile in the app.
+ *
+ * @property idToken The Google ID token for Supabase authentication
+ * @property displayName The user's Google account display name
+ * @property profilePictureUri The URL to the user's Google profile photo
+ */
+data class GoogleSignInResult(
+    val idToken: String,
+    val displayName: String?,
+    val profilePictureUri: String?
+)
+
+/**
  * Manager class that handles Google Sign-In using Android Credential Manager.
  *
  * This class encapsulates the Google Sign-In flow for native Android apps:
@@ -43,12 +59,12 @@ class GoogleSignInManager(
      * This method:
      * 1. Constructs a credential request with Google ID option
      * 2. Shows the Google account picker to the user
-     * 3. Extracts the ID token from the credential response
+     * 3. Extracts the ID token and profile data from the credential response
      * 4. Calls Supabase signInWithIdToken to authenticate the user
      *
-     * @return Result containing Unit on success, or an exception on failure
+     * @return Result containing GoogleSignInResult on success, or an exception on failure
      */
-    suspend fun signIn(): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun signIn(): Result<GoogleSignInResult> = withContext(Dispatchers.IO) {
         try {
             // Create the Google ID option for the credential request
             val googleIdOption = GetGoogleIdOption.Builder()
@@ -75,13 +91,13 @@ class GoogleSignInManager(
     /**
      * Handles the credential response from CredentialManager.
      *
-     * Extracts the Google ID token and exchanges it with Supabase for a user session.
+     * Extracts the Google ID token and profile data, then exchanges it with Supabase for a user session.
      * The ID token is a JSON Web Token (JWT) that contains the user's Google identity.
      *
      * @param result The GetCredentialResponse from CredentialManager
-     * @return Result indicating success or failure of the sign-in operation
+     * @return Result containing GoogleSignInResult on success, or an exception on failure
      */
-    private suspend fun handleSignIn(result: GetCredentialResponse): Result<Unit> {
+    private suspend fun handleSignIn(result: GetCredentialResponse): Result<GoogleSignInResult> {
         val credential = result.credential
 
         // Verify we received a custom credential (Google ID token)
@@ -98,6 +114,8 @@ class GoogleSignInManager(
             // Parse the Google ID token credential
             val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
             val idToken = googleIdTokenCredential.idToken
+            val displayName = googleIdTokenCredential.displayName
+            val profilePictureUri = googleIdTokenCredential.profilePictureUri?.toString()
 
             // Exchange the Google ID token for a Supabase session
             auth.signInWith(IDToken) {
@@ -105,7 +123,13 @@ class GoogleSignInManager(
                 provider = Google
             }
 
-            Result.success(Unit)
+            Result.success(
+                GoogleSignInResult(
+                    idToken = idToken,
+                    displayName = displayName,
+                    profilePictureUri = profilePictureUri
+                )
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }

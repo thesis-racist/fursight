@@ -4,6 +4,10 @@ import com.learning.multipet.BuildConfig
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.storage.Storage
+import io.github.jan.supabase.storage.storage
 
 /**
  * Singleton object that provides a single, shared instance of the Supabase client.
@@ -14,6 +18,11 @@ import io.github.jan.supabase.createSupabaseClient
  * and includes the Auth module for user authentication operations.
  */
 object SupabaseClient {
+
+    /**
+     * The Supabase anon key used for API authentication.
+     */
+    val supabaseKey: String = BuildConfig.SUPABASE_ANON_KEY
 
     /**
      * The Supabase URL used for API calls.
@@ -30,6 +39,8 @@ object SupabaseClient {
         supabaseKey = BuildConfig.SUPABASE_ANON_KEY
     ) {
         install(Auth)
+        install(Postgrest)
+        install(Storage)
     }
 
     /**
@@ -38,4 +49,18 @@ object SupabaseClient {
      */
     val auth: Auth
         get() = client.auth
+
+    /**
+     * The Postgrest module from the Supabase client.
+     * Provides access to database operations for user profiles and other tables.
+     */
+    val postgrest: Postgrest
+        get() = client.postgrest
+
+    /**
+     * The Storage module from the Supabase client.
+     * Provides access to file storage for avatar uploads.
+     */
+    val storage: Storage
+        get() = client.storage
 }

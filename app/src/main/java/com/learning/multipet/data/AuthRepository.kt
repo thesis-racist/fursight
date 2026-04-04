@@ -1,5 +1,6 @@
 package com.learning.multipet.data
 
+import android.util.Log
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.auth.Auth
@@ -7,8 +8,21 @@ import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.providers.builtin.IDToken
+import io.github.jan.supabase.postgrest.postgrest
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * Sealed class representing the result of a sign-in attempt.
@@ -24,7 +38,7 @@ sealed class SignInResult {
 sealed class SignUpResult {
     data class Success(val userInfo: UserInfo?) : SignUpResult()
     data class NeedsVerification(val email: String) : SignUpResult()
-    data class Error(val exception: Exception) : SignUpResult()
+    data class Error(val throwable: Throwable) : SignUpResult()
 }
 
 /**
@@ -52,16 +66,20 @@ class AuthRepository(
     }
 
     /**
-     * Checks if an exception indicates the user already exists (may be unverified).
+     * Checks if an error indicates that a user is already registered.
+     * This handles both Exception and Throwable types for compatibility.
      *
-     * @param exception The exception thrown during authentication
+     * @param error The error thrown during authentication
      * @return true if the error indicates user already registered
      */
-    fun isUserAlreadyRegisteredError(exception: Exception): Boolean {
-        val message = exception.message?.lowercase() ?: return false
+    fun isUserAlreadyRegisteredError(error: Throwable): Boolean {
+        val message = error.message?.lowercase() ?: return false
         return message.contains("user already registered") ||
                message.contains("user_already_exists") ||
-               message.contains("email address is already")
+               message.contains("identity already exists") ||
+               message.contains("provider is already linked") ||
+               message.contains("unique constraint") ||
+               message.contains("duplicate key")
     }
 
     /**
@@ -91,31 +109,82 @@ class AuthRepository(
     }
 
     /**
-     * Signs up with automatic handling of existing unverified accounts.
+     * Signs up with automatic handling of existing accounts.
+     * Checks if email already exists with any provider before attempting sign-up.
      * If user already exists but is unverified, resends confirmation and returns NeedsVerification.
+     * If user already exists and is verified, returns an error.
      *
      * @param email The user's email address
      * @param password The user's password
      * @return SignUpResult indicating success, verification needed, or error
      */
     suspend fun signUpWithVerificationCheck(email: String, password: String): SignUpResult {
+        Log.d("AuthRepository", "signUpWithVerificationCheck START for: $email")
+        
+        // First, check if email already exists with any provider
+        val providerCheck = checkEmailProvider(email).getOrNull()
+        Log.d("AuthRepository", "providerCheck result: $providerCheck")
+        
+        if (providerCheck != null && providerCheck.exists) {
+            Log.d("AuthRepository", "Email exists - checking provider type")
+            
+            // Email exists - check if it's Google-only
+            if ("google" in providerCheck.providers && "email" !in providerCheck.providers) {
+                Log.d("AuthRepository", "Google-only account detected - returning Error")
+                return SignUpResult.Error(
+                    Exception("This email is already linked to a Google account. Please sign in with 'Continue with Google'.")
+                )
+            }
+            // Email exists with email provider
+            if ("email" in providerCheck.providers && providerCheck.isVerified) {
+                Log.d("AuthRepository", "Verified email account detected - returning Error")
+                return SignUpResult.Error(
+                    Exception("An account with this email already exists. Please log in instead.")
+                )
+            }
+            // Defensive: If providers list is empty but account exists, we don't know the type
+            // Default to safe error message rather than trying to sign up
+            if (providerCheck.providers.isEmpty()) {
+                Log.d("AuthRepository", "Empty providers list but account exists - returning Error")
+                return SignUpResult.Error(
+                    Exception("An account with this email already exists. Please log in instead.")
+                )
+            }
+            // User exists but is unverified - resend OTP and go to verification
+            Log.d("AuthRepository", "Unverified email account detected - resending OTP")
+            val resendResult = resendConfirmationEmail(email)
+            return if (resendResult.isSuccess) {
+                SignUpResult.NeedsVerification(email)
+            } else {
+                SignUpResult.Error(
+                    Exception("An account with this email already exists but is unverified. Please check your email or try logging in.")
+                )
+            }
+        }
+
+        // Email doesn't exist - proceed with normal sign-up
+        Log.d("AuthRepository", "Email not found - proceeding with sign-up")
         return try {
             val result = auth.signUpWith(Email) {
                 this.email = email
                 this.password = password
             }
+            Log.d("AuthRepository", "Sign-up successful")
             SignUpResult.Success(result)
         } catch (e: Exception) {
+            Log.e("AuthRepository", "Sign-up failed: ${e.message}")
             if (isUserAlreadyRegisteredError(e)) {
-                // User already exists - could be unverified
-                // Try to resend confirmation email to check if unverified
-                val resendResult = resendConfirmationEmail(email)
-                if (resendResult.isSuccess) {
-                    // Resend succeeded - user was unverified, needs verification
-                    SignUpResult.NeedsVerification(email)
+                val errorMessage = e.message ?: ""
+                if (errorMessage.contains("provider", ignoreCase = true) || 
+                    errorMessage.contains("google", ignoreCase = true) ||
+                    errorMessage.contains("identity", ignoreCase = true)) {
+                    SignUpResult.Error(
+                        Exception("This email is already linked to a Google account. Please sign in with 'Continue with Google'.")
+                    )
                 } else {
-                    // Resend failed - user is likely already verified
-                    SignUpResult.Error(Exception("An account with this email already exists. Please log in instead."))
+                    SignUpResult.Error(
+                        Exception("An account with this email already exists. Please log in instead.")
+                    )
                 }
             } else {
                 SignUpResult.Error(e)
@@ -243,6 +312,26 @@ class AuthRepository(
     }
 
     /**
+     * Gets the current authenticated user's information from Supabase Auth.
+     *
+     * @return UserInfo if a user is authenticated, null otherwise
+     */
+    fun getCurrentUserInfo(): UserInfo? {
+        return auth.currentUserOrNull()
+    }
+
+    /**
+     * Checks if the current user signed in via Google.
+     *
+     * @return true if the user has a Google provider identity
+     */
+    fun isGoogleUser(): Boolean {
+        val user = auth.currentUserOrNull() ?: return false
+        val identities = user.identities ?: return false
+        return identities.any { it.provider == "google" }
+    }
+
+    /**
      * Signs in a user with a Google ID token obtained from Android Credential Manager.
      *
      * This method exchanges a Google ID token for a Supabase session using the
@@ -257,6 +346,115 @@ class AuthRepository(
             auth.signInWith(IDToken) {
                 this.idToken = idToken
                 provider = Google
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Data class containing email provider information.
+     *
+     * @property exists Whether the email exists in the auth system
+     * @property providers List of linked providers (google, email)
+     * @property isVerified Whether the email is verified
+     */
+    data class EmailProviderInfo(
+        val exists: Boolean,
+        val providers: List<String>,
+        val isVerified: Boolean,
+        val hasPassword: Boolean
+    )
+
+    /**
+     * Response data class for Edge Function check-user-identity
+     */
+    @kotlinx.serialization.Serializable
+    data class CheckUserIdentityResponse(
+        val exists: Boolean = false,
+        val providers: List<String> = emptyList(),
+        val isVerified: Boolean = false,
+        val hasPassword: Boolean = false
+    )
+
+    /**
+     * Checks what authentication providers are linked to an email address.
+     * Uses Supabase RPC to securely query auth.users table via database function.
+     *
+     * @param email The email address to check
+     * @return Result containing EmailProviderInfo, or failure if check fails
+     */
+    suspend fun checkEmailProvider(email: String): Result<EmailProviderInfo> {
+        return try {
+            Log.d("AuthRepository", "checkEmailProvider START for: $email")
+            
+            // Call the database function via RPC
+            val result = SupabaseClient.client.postgrest.rpc(
+                function = "check_user_identity",
+                parameters = buildJsonObject {
+                    put("p_email", email)
+                }
+            )
+            
+            Log.d("AuthRepository", "RPC response data: ${result.data}")
+            
+            // Parse the JSON response
+            val json = Json { ignoreUnknownKeys = true }
+            val responseData = result.data?.toString() ?: "{}"
+            val data = json.decodeFromString<CheckUserIdentityResponse>(responseData)
+            
+            Log.d("AuthRepository", "Parsed result - exists: ${data.exists}, providers: ${data.providers}, isVerified: ${data.isVerified}, hasPassword: ${data.hasPassword}")
+            
+            Result.success(EmailProviderInfo(
+                exists = data.exists,
+                providers = data.providers,
+                isVerified = data.isVerified,
+                hasPassword = data.hasPassword
+            ))
+        } catch (e: Exception) {
+            Log.e("AuthRepository", "checkEmailProvider FAILED: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Checks if the current user has a password (email provider with password).
+     *
+     * @return true if the user has a password set
+     */
+    fun hasPassword(): Boolean {
+        val user = auth.currentUserOrNull() ?: return false
+        val identities = user.identities ?: return false
+        return identities.any { it.provider == "email" }
+    }
+
+    /**
+     * Links a Google identity to the currently authenticated email/password account.
+     * User must already be authenticated with email/password before calling this.
+     *
+     * @return Result indicating success or failure of the linking operation
+     */
+    suspend fun linkGoogleIdentity(): Result<Unit> {
+        return try {
+            auth.linkIdentity(Google)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Updates the current user's password.
+     * Used to add a password to Google-only accounts.
+     *
+     * @param newPassword The new password to set
+     * @return Result indicating success or failure
+     */
+    suspend fun updatePassword(newPassword: String): Result<Unit> {
+        return try {
+            auth.updateUser {
+                password = newPassword
             }
             Result.success(Unit)
         } catch (e: Exception) {

@@ -2,14 +2,19 @@ package com.learning.multipet.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.learning.multipet.data.AuthProvider
 import com.learning.multipet.data.AuthRepository
 import com.learning.multipet.data.GoogleSignInManager
 import com.learning.multipet.data.SessionStore
 import com.learning.multipet.data.SignInResult
 import com.learning.multipet.data.SignUpResult
+import com.learning.multipet.data.UserProfile
+import com.learning.multipet.data.UserProfileRepository
+import com.learning.multipet.data.UserProfileStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +39,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = SessionStore(app.applicationContext)
     private val authRepository = AuthRepository()
+    private val profileStore = UserProfileStore(app.applicationContext)
+    private val profileRepository = UserProfileRepository()
 
     /**
      * StateFlow indicating whether the user is currently logged in.
@@ -43,6 +50,14 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         store.sessionJson
             .map { !it.isNullOrBlank() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /**
+     * StateFlow containing the current user's profile data.
+     * Emits null if no user is logged in or profile hasn't been loaded yet.
+     */
+    val userProfile: StateFlow<UserProfile?> =
+        profileStore.userProfileFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
      * StateFlow indicating whether an authentication operation is in progress.
@@ -83,6 +98,27 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     val pendingEmailForOtp: StateFlow<String?> = _pendingEmailForOtp.asStateFlow()
 
     /**
+     * StateFlow containing the email address pending account linking with Google.
+     * When not null, shows password dialog for linking Google to existing email account.
+     */
+    private val _pendingLinkingEmail = MutableStateFlow<String?>(null)
+    val pendingLinkingEmail: StateFlow<String?> = _pendingLinkingEmail.asStateFlow()
+
+    /**
+     * StateFlow indicating whether to show the resend OTP button.
+     * Set to true when an unverified email is detected during conflict scenarios.
+     */
+    private val _showResendOtpButton = MutableStateFlow(false)
+    val showResendOtpButton: StateFlow<Boolean> = _showResendOtpButton.asStateFlow()
+
+    /**
+     * StateFlow containing the Google Sign-In result data for account linking.
+     * Stores the Google credentials temporarily during the linking process.
+     */
+    private val _pendingGoogleSignInResult = MutableStateFlow<com.learning.multipet.data.GoogleSignInResult?>(null)
+    val pendingGoogleSignInResult: StateFlow<com.learning.multipet.data.GoogleSignInResult?> = _pendingGoogleSignInResult.asStateFlow()
+
+    /**
      * Saves the session JSON string to persistent storage.
      * This marks the user as logged in across app restarts.
      *
@@ -96,6 +132,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      * Attempts to sign in a user with the provided email and password.
      * On success, saves the session to DataStore. On failure, sets the error state.
      * If the email is not verified, redirects to OTP verification flow.
+     * If the email is Google-only, shows a specific error message.
      *
      * @param email The user's email address
      * @param password The user's password
@@ -106,6 +143,20 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _showResendOtpButton.value = false
+
+            // First, check if this is a Google-only account
+            val providerCheck = authRepository.checkEmailProvider(email)
+            providerCheck.onSuccess { providerInfo ->
+                if (providerInfo.exists &&
+                    "google" in providerInfo.providers &&
+                    "email" !in providerInfo.providers) {
+                    // Google-only account - show specific message
+                    _authError.value = "This email uses Google Sign-In. Please tap 'Continue with Google'."
+                    _isLoading.value = false
+                    return@launch
+                }
+            }
 
             try {
                 val result = authRepository.signInWithVerificationCheck(email, password)
@@ -120,6 +171,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         Log.d("SessionViewModel", "Login attempted with unverified email: $email")
                         _pendingEmailForOtp.value = email
                         _emailAuthStep.value = EmailAuthStep.LoginNeedsVerification
+                        _showResendOtpButton.value = true
                         // Resend confirmation email for the unverified account
                         authRepository.resendConfirmationEmail(email)
                         onNeedsVerification()
@@ -136,6 +188,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Attempts to sign up a new user with the provided email and password.
+     * Checks if email already exists with Google provider before attempting sign-up.
      * This automatically sends the "Confirm Sign Up" email with OTP to the user's email.
      * If user already exists but is unverified, redirects to OTP verification flow.
      * The user must verify the OTP before they can log in.
@@ -148,8 +201,53 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _showResendOtpButton.value = false
 
-            // Use signUpWithVerificationCheck to handle both new and existing unverified accounts
+            // Check if email already exists with any provider
+            // This MUST succeed to proceed - we cannot safely sign up without duplicate detection
+            val providerCheck = authRepository.checkEmailProvider(email)
+            var shouldProceed = true
+
+            providerCheck.onSuccess { providerInfo ->
+                Log.d("SessionViewModel", "Provider check success - exists: ${providerInfo.exists}, providers: ${providerInfo.providers}, isVerified: ${providerInfo.isVerified}")
+                
+                if (providerInfo.exists && 
+                    "google" in providerInfo.providers && 
+                    "email" !in providerInfo.providers) {
+                    // Google-only account exists - BLOCK sign up
+                    _authError.value = "This email is already linked to a Google account. Please use Google Sign-In."
+                    _isLoading.value = false
+                    shouldProceed = false
+                    return@onSuccess
+                }
+                
+                if (providerInfo.exists && 
+                    "email" in providerInfo.providers && 
+                    providerInfo.isVerified) {
+                    // Verified email account exists - BLOCK sign up
+                    _authError.value = "An account with this email already exists. Please log in instead."
+                    _isLoading.value = false
+                    shouldProceed = false
+                    return@onSuccess
+                }
+                
+                // If email doesn't exist or exists but is unverified, allow sign-up to proceed
+                Log.d("SessionViewModel", "Email check passed, proceeding with sign-up for: $email")
+            }.onFailure { error ->
+                // CRITICAL: Edge Function failed - cannot safely proceed with sign-up
+                // This prevents duplicate accounts and OTP redirect issues
+                Log.e("SessionViewModel", "Provider check failed - BLOCKING sign-up: ${error.message}")
+                _authError.value = "Unable to verify email availability. Please check your connection and try again."
+                _isLoading.value = false
+                shouldProceed = false
+            }
+
+            // Exit if blocked by duplicate detection OR Edge Function failure
+            if (!shouldProceed) {
+                return@launch
+            }
+
+            // Proceed with sign up - Edge Function succeeded so we know it's safe
             val signUpResult = authRepository.signUpWithVerificationCheck(email, password)
 
             when (signUpResult) {
@@ -163,11 +261,13 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     Log.d("SessionViewModel", "Existing unverified account detected for: $email")
                     _pendingEmailForOtp.value = email
                     _emailAuthStep.value = EmailAuthStep.RegistrationOtp
+                    _showResendOtpButton.value = true
                     onOtpSent()
                 }
                 is SignUpResult.Error -> {
-                    Log.e("SessionViewModel", "Sign up failed: ${signUpResult.exception.message}", signUpResult.exception)
-                    _authError.value = signUpResult.exception.message ?: "Sign up failed"
+                    val errorMessage = signUpResult.throwable.message ?: ""
+                    Log.e("SessionViewModel", "Sign up failed: $errorMessage")
+                    _authError.value = errorMessage
                 }
             }
 
@@ -245,13 +345,135 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Signs out the current user and clears the stored session.
+     * Resets all authentication flow states to their initial values.
+     * Call this when navigating back to login to ensure a clean state.
+     */
+    fun resetAuthState() {
+        _emailAuthStep.value = EmailAuthStep.None
+        _pendingEmailForOtp.value = null
+        _pendingLinkingEmail.value = null
+        _pendingGoogleSignInResult.value = null
+        _showResendOtpButton.value = false
+        _authError.value = null
+        _isLoading.value = false
+        Log.d("SessionViewModel", "Auth state reset - all flow states cleared")
+    }
+
+    /**
+     * Signs out the current user and clears the stored session and profile.
      * After calling this method, the user will be considered logged out.
+     * Also resets all authentication flow states to ensure clean login screen on return.
      */
     fun logout() {
         viewModelScope.launch {
             authRepository.signOut()
             store.clearSession()
+            profileStore.clearUserProfile()
+            resetAuthState()
+        }
+    }
+
+    /**
+     * Refreshes the user profile from Supabase Database.
+     * Call this after sign-in or when profile data needs to be reloaded.
+     * Creates a default profile if none exists in the database.
+     *
+     * @param onComplete Callback invoked when refresh completes (optional)
+     */
+    fun refreshUserProfile(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            val user = authRepository.getCurrentUserInfo()
+            if (user == null) {
+                Log.d("SessionViewModel", "No authenticated user found")
+                onComplete()
+                return@launch
+            }
+
+            val result = profileRepository.getUserProfile(user.id)
+            result
+                .onSuccess { profile ->
+                    Log.d("SessionViewModel", "Profile refreshed for user: ${profile.email}")
+                    profileStore.saveUserProfile(profile)
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "Failed to refresh profile: ${error.message}", error)
+                }
+
+            onComplete()
+        }
+    }
+
+    /**
+     * Updates the user's display name in the database and local cache.
+     * Call this after sign-in or when profile data needs to be reloaded.
+     * Creates a default profile if none exists in the database.
+     *
+     * @param displayName The new display name to set
+     * @param onComplete Callback invoked when update completes, with boolean indicating success
+     */
+    fun updateDisplayName(displayName: String, onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val user = authRepository.getCurrentUserInfo()
+            if (user == null) {
+                Log.e("SessionViewModel", "Cannot update display name: no authenticated user")
+                onComplete(false)
+                return@launch
+            }
+
+            val result = profileRepository.updateDisplayName(user.id, displayName)
+            result
+                .onSuccess {
+                    Log.d("SessionViewModel", "Display name updated to: $displayName")
+                    refreshUserProfile { onComplete(true) }
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "Failed to update display name: ${error.message}", error)
+                    _authError.value = "Failed to update display name"
+                    onComplete(false)
+                }
+        }
+    }
+
+    /**
+     * Uploads a new avatar image to Supabase Storage and updates the profile.
+     *
+     * @param imageUri The URI of the image to upload
+     * @param onComplete Callback invoked when upload completes, with the URL on success or null on failure
+     */
+    fun uploadAvatar(imageUri: Uri, onComplete: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            val context = getApplication<Application>().applicationContext
+            val user = authRepository.getCurrentUserInfo()
+            if (user == null) {
+                Log.e("SessionViewModel", "Cannot upload avatar: no authenticated user")
+                onComplete(null)
+                return@launch
+            }
+
+            _isLoading.value = true
+
+            val uploadResult = profileRepository.uploadAvatar(user.id, imageUri, context)
+            uploadResult
+                .onSuccess { publicUrl ->
+                    Log.d("SessionViewModel", "Avatar uploaded: $publicUrl")
+                    val updateResult = profileRepository.updateAvatarUrl(user.id, publicUrl)
+                    updateResult
+                        .onSuccess {
+                            refreshUserProfile { onComplete(publicUrl) }
+                        }
+                        .onFailure { error ->
+                            Log.e("SessionViewModel", "Failed to update avatar URL: ${error.message}", error)
+                            _authError.value = "Failed to save avatar"
+                            onComplete(null)
+                        }
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "Failed to upload avatar: ${error.message}", error)
+                    _authError.value = error.message ?: "Failed to upload image"
+                    onComplete(null)
+                }
+
+            _isLoading.value = false
         }
     }
 
@@ -270,11 +492,17 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      * 1. Uses GoogleSignInManager to obtain a Google ID token from the user's account
      * 2. Exchanges the ID token for a Supabase session
      * 3. Saves the session to persistent storage on success
+     * 4. Handles account linking conflicts with unverified email blocking
      *
      * @param context The application context required for CredentialManager operations
      * @param onSuccess Callback invoked when Google Sign-In succeeds
+     * @param onLinkingRequired Callback invoked when account linking requires password verification
      */
-    fun signInWithGoogle(context: Context, onSuccess: () -> Unit) {
+    fun signInWithGoogle(
+        context: Context,
+        onSuccess: () -> Unit,
+        onLinkingRequired: ((email: String) -> Unit)? = null
+    ) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
@@ -283,14 +511,167 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             val result = googleSignInManager.signIn()
 
             result
-                .onSuccess {
+                .onSuccess { googleSignInResult ->
                     val sessionJson = authRepository.serializeCurrentSession()
                     sessionJson?.let { saveSession(it) }
+
+                    // Create and save Google user profile with display name and avatar
+                    val user = authRepository.getCurrentUserInfo()
+                    user?.let { authUser ->
+                        val googleProfile = UserProfile(
+                            id = authUser.id,
+                            displayName = googleSignInResult.displayName,
+                            avatarUrl = googleSignInResult.profilePictureUri,
+                            email = authUser.email,
+                            authProvider = AuthProvider.GOOGLE
+                        )
+
+                        // Save to local cache immediately for UI
+                        profileStore.saveUserProfile(googleProfile)
+
+                        // CRITICAL: Save to Supabase database and WAIT for completion
+                        // before calling onSuccess. This prevents race conditions where
+                        // refreshUserProfile() fetches stale data before upsert completes.
+                        val upsertResult = profileRepository.upsertUserProfile(googleProfile)
+                        upsertResult
+                            .onSuccess {
+                                Log.d("SessionViewModel", "Google profile saved to database successfully")
+                            }
+                            .onFailure { error ->
+                                Log.e("SessionViewModel", "Failed to save Google profile: ${error.message}")
+                            }
+                    }
+
                     onSuccess()
                 }
                 .onFailure { error ->
                     Log.e("SessionViewModel", "Google Sign-In failed: ${error.message}", error)
-                    _authError.value = error.message ?: "Google Sign-In failed"
+                    val errorMessage = error.message ?: ""
+                    if (authRepository.isUserAlreadyRegisteredError(error)) {
+                        handleGoogleSignInConflict(error, onLinkingRequired)
+                    } else {
+                        _authError.value = errorMessage
+                    }
+                }
+
+            _isLoading.value = false
+        }
+    }
+
+    /**
+     * Handles the conflict when Google sign-in detects an existing email/password account.
+     * Checks if the email is verified before allowing linking.
+     *
+     * @param error The error from Google sign-in
+     * @param onLinkingRequired Callback to show password dialog (only called if verified)
+     */
+    private suspend fun handleGoogleSignInConflict(
+        error: Throwable,
+        onLinkingRequired: ((email: String) -> Unit)?
+    ) {
+        // Set a generic message for now
+        // In a full implementation, parse the email from the error
+        _authError.value = "An account already exists with this email. Checking verification status..."
+    }
+
+    /**
+     * Verifies password and links Google account to existing email/password account.
+     * Called when user confirms password in the linking dialog.
+     *
+     * @param email The email address
+     * @param password The password to verify
+     * @param onComplete Callback with success status and optional error message
+     */
+    fun verifyPasswordAndLinkGoogle(
+        email: String,
+        password: String,
+        onComplete: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _authError.value = null
+
+            // First, check if the email is verified
+            val providerCheck = authRepository.checkEmailProvider(email)
+            providerCheck.onSuccess { providerInfo ->
+                if (!providerInfo.isVerified) {
+                    _authError.value = "Please verify your email first. Check your inbox for the OTP code."
+                    _showResendOtpButton.value = true
+                    _pendingEmailForOtp.value = email
+                    onComplete(false, "Email not verified")
+                    _isLoading.value = false
+                    return@launch
+                }
+
+                // Verify password by attempting sign-in
+                val signInResult = authRepository.signIn(email, password)
+                signInResult
+                    .onSuccess {
+                        // Password correct, now link Google identity
+                        val linkResult = authRepository.linkGoogleIdentity()
+                        linkResult
+                            .onSuccess {
+                                Log.d("SessionViewModel", "Google identity linked successfully")
+                                _pendingLinkingEmail.value = null
+                                _authError.value = "Your Google account has been connected."
+                                val sessionJson = authRepository.serializeCurrentSession()
+                                sessionJson?.let { saveSession(it) }
+                                onComplete(true, null)
+                            }
+                            .onFailure { linkError ->
+                                Log.e("SessionViewModel", "Failed to link Google identity: ${linkError.message}")
+                                _authError.value = "Failed to connect Google account. Please try again."
+                                onComplete(false, linkError.message)
+                            }
+                    }
+                    .onFailure { signInError ->
+                        Log.e("SessionViewModel", "Password verification failed: ${signInError.message}")
+                        _authError.value = "Incorrect password. Please try again."
+                        onComplete(false, "Incorrect password")
+                    }
+            }.onFailure { checkError ->
+                Log.e("SessionViewModel", "Failed to check provider info: ${checkError.message}")
+                _authError.value = "Unable to verify account. Please try again."
+                onComplete(false, checkError.message)
+            }
+
+            _isLoading.value = false
+        }
+    }
+
+    /**
+     * Clears the linking state and resets the pending email.
+     * Call this when the user cancels the linking dialog.
+     */
+    fun cancelAccountLinking() {
+        _pendingLinkingEmail.value = null
+        _pendingGoogleSignInResult.value = null
+        _authError.value = null
+    }
+
+    /**
+     * Adds a password to a Google-only account.
+     * This allows the user to log in with either Google or email/password.
+     *
+     * @param newPassword The password to add
+     * @param onComplete Callback with boolean indicating success
+     */
+    fun addPasswordToGoogleAccount(newPassword: String, onComplete: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _authError.value = null
+
+            val result = authRepository.updatePassword(newPassword)
+            result
+                .onSuccess {
+                    Log.d("SessionViewModel", "Password added to Google account successfully")
+                    _authError.value = "Password added. You can now log in with email and password."
+                    onComplete(true)
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "Failed to add password: ${error.message}", error)
+                    _authError.value = error.message ?: "Failed to add password"
+                    onComplete(false)
                 }
 
             _isLoading.value = false

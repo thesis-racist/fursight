@@ -41,8 +41,16 @@ android {
             "PHI_MODEL",
             "\"${localProperties.getProperty("PHI_MODEL", "Phi-4-mini-instruct")}\""
         )
-        buildConfigField("String", "SUPABASE_URL", "\"https://ienbjgclixkfbjkzfeoo.supabase.co\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_TAEX6qwmeu2ly1M7bQu1kA_hk1o3_r2\"")
+        buildConfigField(
+            "String",
+            "SUPABASE_URL",
+            "\"${localProperties.getProperty("SUPABASE_URL", "")}\""
+        )
+        buildConfigField(
+            "String",
+            "SUPABASE_ANON_KEY",
+            "\"${localProperties.getProperty("SUPABASE_ANON_KEY", "")}\""
+        )
         buildConfigField(
             "String",
             "GOOGLE_WEB_CLIENT_ID",
@@ -115,6 +123,9 @@ dependencies {
     // Supabase client libraries
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.2"))
     implementation("io.github.jan-tennert.supabase:auth-kt")
+    implementation("io.github.jan-tennert.supabase:postgrest-kt")
+    implementation("io.github.jan-tennert.supabase:storage-kt")
+    implementation("io.github.jan-tennert.supabase:functions-kt")
     implementation("io.ktor:ktor-client-android:3.0.1")
     implementation("io.ktor:ktor-client-content-negotiation:3.0.1")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.0.1")
