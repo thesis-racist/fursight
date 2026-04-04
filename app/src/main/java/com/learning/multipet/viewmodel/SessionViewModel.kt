@@ -119,6 +119,13 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     val pendingGoogleSignInResult: StateFlow<com.learning.multipet.data.GoogleSignInResult?> = _pendingGoogleSignInResult.asStateFlow()
 
     /**
+     * StateFlow indicating whether the current user has a password set.
+     * Used to determine if user can login with email/password and for UI state.
+     */
+    private val _hasPassword = MutableStateFlow(false)
+    val hasPassword: StateFlow<Boolean> = _hasPassword.asStateFlow()
+
+    /**
      * Saves the session JSON string to persistent storage.
      * This marks the user as logged in across app restarts.
      *
@@ -126,6 +133,27 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun saveSession(sessionJson: String) {
         viewModelScope.launch { store.saveSessionJson(sessionJson) }
+    }
+
+    /**
+     * Refreshes the password status from the authentication repository.
+     * Call this after sign-in or when profile data needs to be reloaded.
+     */
+    fun refreshPasswordStatus() {
+        viewModelScope.launch {
+            _hasPassword.value = authRepository.hasPassword()
+            Log.d("SessionViewModel", "Password status refreshed: ${_hasPassword.value}")
+        }
+    }
+
+    /**
+     * Sets the hasPassword flag locally.
+     * Use this when adding a password to a Google-only account to immediately update UI.
+     *
+     * @param value true if user has password, false otherwise
+     */
+    fun setHasPasswordLocally(value: Boolean) {
+        _hasPassword.value = value
     }
 
     /**
@@ -145,19 +173,43 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             _authError.value = null
             _showResendOtpButton.value = false
 
-            // First, check if this is a Google-only account
+            // Check provider info for this email
             val providerCheck = authRepository.checkEmailProvider(email)
+            var isGoogleOnly = false
             providerCheck.onSuccess { providerInfo ->
-                if (providerInfo.exists &&
+                isGoogleOnly = providerInfo.exists &&
                     "google" in providerInfo.providers &&
-                    "email" !in providerInfo.providers) {
-                    // Google-only account - show specific message
-                    _authError.value = "This email uses Google Sign-In. Please tap 'Continue with Google'."
-                    _isLoading.value = false
-                    return@launch
-                }
+                    "email" !in providerInfo.providers
             }
 
+            // If Google-only, try sign-in first (password may have been added)
+            // Only block if sign-in actually fails
+            if (isGoogleOnly) {
+                val testResult = authRepository.signIn(email, password)
+                testResult
+                    .onSuccess {
+                        // Password worked! User added password to Google account
+                        val sessionJson = authRepository.serializeCurrentSession()
+                        sessionJson?.let { saveSession(it) }
+                        _isLoading.value = false
+                        onSuccess()
+                        return@launch
+                    }
+                    .onFailure { error ->
+                        // Sign-in failed - check if it's invalid credentials
+                        val errorMsg = error.message ?: ""
+                        if (errorMsg.contains("Invalid login credentials", ignoreCase = true) ||
+                            errorMsg.contains("invalid grant", ignoreCase = true)) {
+                            // Truly Google-only, no password set
+                            _authError.value = "This email uses Google Sign-In. Please tap 'Continue with Google'."
+                            _isLoading.value = false
+                            return@launch
+                        }
+                        // Some other error, proceed to normal flow for proper handling
+                    }
+            }
+
+            // Normal sign-in flow for non-Google-only or if test passed
             try {
                 val result = authRepository.signInWithVerificationCheck(email, password)
 
@@ -172,7 +224,6 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         _pendingEmailForOtp.value = email
                         _emailAuthStep.value = EmailAuthStep.LoginNeedsVerification
                         _showResendOtpButton.value = true
-                        // Resend confirmation email for the unverified account
                         authRepository.resendConfirmationEmail(email)
                         onNeedsVerification()
                     }
@@ -650,28 +701,69 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Adds a password to a Google-only account.
-     * This allows the user to log in with either Google or email/password.
+     * Adds or changes password for the current user account.
+     * For Google-only accounts: adds a new password.
+     * For accounts with existing password: changes the password (requires current password).
      *
-     * @param newPassword The password to add
-     * @param onComplete Callback with boolean indicating success
+     * @param currentPassword Current password (required for change, null for add)
+     * @param newPassword The new password to set (min 6 characters)
+     * @param onComplete Callback with success status and optional error message
      */
-    fun addPasswordToGoogleAccount(newPassword: String, onComplete: (Boolean) -> Unit) {
+    fun addPasswordToGoogleAccount(
+        currentPassword: String? = null,
+        newPassword: String,
+        onComplete: (Boolean, String?) -> Unit
+    ) {
         viewModelScope.launch {
+            // Client-side validation
+            if (newPassword.length < 6) {
+                onComplete(false, "Password must be at least 6 characters")
+                return@launch
+            }
+
             _isLoading.value = true
             _authError.value = null
 
+            // If changing password, verify current password first
+            if (currentPassword != null) {
+                val user = authRepository.getCurrentUserInfo()
+                val userEmail = user?.email
+                if (user == null || userEmail.isNullOrBlank()) {
+                    _isLoading.value = false
+                    onComplete(false, "No authenticated user")
+                    return@launch
+                }
+
+                // Verify current password by attempting sign-in
+                val verifyResult = authRepository.signIn(userEmail, currentPassword)
+                verifyResult.onFailure { error ->
+                    _isLoading.value = false
+                    val errorMsg = error.message ?: ""
+                    if (errorMsg.contains("Invalid login credentials", ignoreCase = true) ||
+                        errorMsg.contains("invalid grant", ignoreCase = true)) {
+                        onComplete(false, "Current password is incorrect")
+                    } else {
+                        onComplete(false, "Failed to verify password: $errorMsg")
+                    }
+                    return@launch
+                }
+            }
+
+            // Update password
             val result = authRepository.updatePassword(newPassword)
             result
                 .onSuccess {
-                    Log.d("SessionViewModel", "Password added to Google account successfully")
-                    _authError.value = "Password added. You can now log in with email and password."
-                    onComplete(true)
+                    Log.d("SessionViewModel", "Password updated successfully")
+                    // Update local flag immediately for UI refresh
+                    _hasPassword.value = true
+                    _authError.value = if (currentPassword != null) "Password changed successfully" else "Password added. You can now log in with email and password."
+                    onComplete(true, null)
                 }
                 .onFailure { error ->
-                    Log.e("SessionViewModel", "Failed to add password: ${error.message}", error)
-                    _authError.value = error.message ?: "Failed to add password"
-                    onComplete(false)
+                    Log.e("SessionViewModel", "Failed to update password: ${error.message}", error)
+                    val errorMsg = error.message ?: "Failed to update password"
+                    _authError.value = errorMsg
+                    onComplete(false, errorMsg)
                 }
 
             _isLoading.value = false

@@ -419,17 +419,6 @@ class AuthRepository(
     }
 
     /**
-     * Checks if the current user has a password (email provider with password).
-     *
-     * @return true if the user has a password set
-     */
-    fun hasPassword(): Boolean {
-        val user = auth.currentUserOrNull() ?: return false
-        val identities = user.identities ?: return false
-        return identities.any { it.provider == "email" }
-    }
-
-    /**
      * Links a Google identity to the currently authenticated email/password account.
      * User must already be authenticated with email/password before calling this.
      *
@@ -460,5 +449,16 @@ class AuthRepository(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * Checks if the current user has a password (email identity).
+     * Used to determine if user can login with email/password.
+     *
+     * @return true if user has email identity, false otherwise
+     */
+    fun hasPassword(): Boolean {
+        val user = auth.currentUserOrNull() ?: return false
+        return user.identities?.any { it.provider == "email" } == true
     }
 }

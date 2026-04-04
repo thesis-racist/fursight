@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -54,6 +56,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -89,6 +92,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -378,6 +382,7 @@ private fun DashboardScaffold(
     themeVm: ThemeViewModel,
     onRequireLogin: () -> Unit
 ) {
+    val context = LocalContext.current
     val state by vm.state.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
     val colors = MaterialTheme.colorScheme
@@ -404,8 +409,12 @@ private fun DashboardScaffold(
 
     when (route) {
         DashboardRoute.Profile -> {
-            val authRepository = remember { AuthRepository() }
-            val hasPassword by remember { mutableStateOf(authRepository.hasPassword()) }
+            val hasPassword by sessionVm.hasPassword.collectAsState()
+
+            // Refresh password status when entering profile screen
+            LaunchedEffect(Unit) {
+                sessionVm.refreshPasswordStatus()
+            }
 
             ProfileScreen(
                 userProfile = userProfile,
@@ -435,10 +444,24 @@ private fun DashboardScaffold(
                     route = DashboardRoute.Main
                     onRequireLogin()
                 },
-                onAddPassword = { password ->
-                    sessionVm.addPasswordToGoogleAccount(password) { success ->
+                onAddPassword = { currentPassword, newPassword, onSuccess ->
+                    sessionVm.addPasswordToGoogleAccount(
+                        currentPassword = currentPassword,
+                        newPassword = newPassword
+                    ) { success, error ->
                         if (success) {
-                            // Password added successfully
+                            Toast.makeText(
+                                context,
+                                if (currentPassword != null) "Password changed successfully" else "Password added successfully",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            onSuccess() // Close dialog
+                        } else {
+                            Toast.makeText(
+                                context,
+                                error ?: "Failed to update password",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
@@ -880,7 +903,7 @@ private fun ProfileScreen(
     onRemindersChange: (Boolean) -> Unit,
     onAiSuggestionsChange: (Boolean) -> Unit,
     onSignOut: () -> Unit,
-    onAddPassword: (String) -> Unit = {}
+    onAddPassword: (currentPassword: String?, newPassword: String, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -894,8 +917,12 @@ private fun ProfileScreen(
 
     var editedName by remember(displayName) { mutableStateOf(displayName) }
     var showAddPasswordDialog by remember { mutableStateOf(false) }
+    var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var confirmPasswordVisible by remember { mutableStateOf(false) }
+    var currentPasswordVisible by remember { mutableStateOf(false) }
 
     // Image picker launcher
     val imagePickerLauncher = rememberLauncherForActivityResult(
@@ -1130,58 +1157,140 @@ private fun ProfileScreen(
                 }
             }
 
-            // Add Password Dialog
+            // Add/Change Password Dialog
             if (showAddPasswordDialog) {
+                val dialogTitle = if (hasPassword) "Change Password" else "Add Password"
+                val dialogDescription = if (hasPassword) {
+                    "Enter your current password and a new password to change it."
+                } else {
+                    "Add a password to enable email/password login alongside Google Sign-In."
+                }
+                val isPasswordValid = newPassword.length >= 6
+                val doPasswordsMatch = newPassword == confirmPassword && newPassword.isNotBlank()
+                val canSubmit = if (hasPassword) {
+                    currentPassword.isNotBlank() && isPasswordValid && doPasswordsMatch
+                } else {
+                    isPasswordValid && doPasswordsMatch
+                }
+
                 AlertDialog(
                     onDismissRequest = {
                         showAddPasswordDialog = false
+                        currentPassword = ""
                         newPassword = ""
                         confirmPassword = ""
+                        passwordVisible = false
+                        confirmPasswordVisible = false
+                        currentPasswordVisible = false
                     },
-                    title = { Text("Add Password") },
+                    title = { Text(dialogTitle) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Add a password to enable email/password login alongside Google Sign-In.")
+                            Text(dialogDescription)
+
+                            // Current password field (only for Change Password)
+                            if (hasPassword) {
+                                OutlinedTextField(
+                                    value = currentPassword,
+                                    onValueChange = { currentPassword = it },
+                                    label = { Text("Current Password") },
+                                    singleLine = true,
+                                    visualTransformation = if (currentPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    trailingIcon = {
+                                        IconButton(onClick = { currentPasswordVisible = !currentPasswordVisible }) {
+                                            Icon(
+                                                imageVector = if (currentPasswordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                                contentDescription = if (currentPasswordVisible) "Hide password" else "Show password"
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+
                             OutlinedTextField(
                                 value = newPassword,
                                 onValueChange = { newPassword = it },
                                 label = { Text("New Password") },
                                 singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
+                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                trailingIcon = {
+                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                        Icon(
+                                            imageVector = if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                            contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                        )
+                                    }
+                                },
+                                isError = newPassword.isNotBlank() && !isPasswordValid,
+                                supportingText = {
+                                    if (newPassword.isNotBlank() && !isPasswordValid) {
+                                        Text("Password must be at least 6 characters", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
                             )
+
                             OutlinedTextField(
                                 value = confirmPassword,
                                 onValueChange = { confirmPassword = it },
                                 label = { Text("Confirm Password") },
                                 singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
+                                visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                trailingIcon = {
+                                    IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
+                                        Icon(
+                                            imageVector = if (confirmPasswordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                            contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password"
+                                        )
+                                    }
+                                },
+                                isError = confirmPassword.isNotBlank() && !doPasswordsMatch,
+                                supportingText = {
+                                    if (confirmPassword.isNotBlank() && !doPasswordsMatch) {
+                                        Text("Passwords do not match", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
                             )
                         }
                     },
                     confirmButton = {
                         Button(
                             onClick = {
-                                if (newPassword == confirmPassword && newPassword.isNotBlank()) {
-                                    onAddPassword(newPassword)
-                                    showAddPasswordDialog = false
-                                    newPassword = ""
-                                    confirmPassword = ""
+                                if (canSubmit) {
+                                    onAddPassword(
+                                        currentPassword.takeIf { hasPassword },
+                                        newPassword
+                                    ) {
+                                        // Close dialog and clear fields on success
+                                        showAddPasswordDialog = false
+                                        currentPassword = ""
+                                        newPassword = ""
+                                        confirmPassword = ""
+                                        passwordVisible = false
+                                        confirmPasswordVisible = false
+                                        currentPasswordVisible = false
+                                    }
                                 }
                             },
-                            enabled = newPassword == confirmPassword && newPassword.isNotBlank()
+                            enabled = canSubmit
                         ) {
-                            Text("Add Password")
+                            Text(if (hasPassword) "Change Password" else "Add Password")
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = {
                             showAddPasswordDialog = false
+                            currentPassword = ""
                             newPassword = ""
                             confirmPassword = ""
+                            passwordVisible = false
+                            confirmPasswordVisible = false
+                            currentPasswordVisible = false
                         }) {
                             Text("Cancel")
                         }
