@@ -162,4 +162,25 @@ class Repository {
             )
         }
     }
+
+    /**
+     * Replaces the entire pets list with the provided list.
+     * Used when loading pets from Supabase to sync local state.
+     *
+     * @param pets The new list of pets to set
+     */
+    fun setPets(pets: List<Pet>) {
+        _state.update { currentState ->
+            // Preserve selected pet if it still exists in new list
+            val newSelectedPetId: String? = currentState.selectedPetId?.let { selectedId ->
+                if (pets.any { it.id == selectedId }) selectedId else pets.firstOrNull()?.id
+            } ?: pets.firstOrNull()?.id
+
+            currentState.copy(
+                pets = pets,
+                selectedPetId = newSelectedPetId,
+                lastActivePetId = newSelectedPetId
+            )
+        }
+    }
 }

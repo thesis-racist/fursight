@@ -63,6 +63,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.learning.multipet.R
 import com.learning.multipet.data.LogEntry
 import com.learning.multipet.data.LogType
@@ -84,7 +85,8 @@ private enum class CalendarPetFilterType {
 private data class CalendarPetFilterItem(
     val id: String,
     val name: String,
-    val species: Species?
+    val species: Species?,
+    val imageUri: String?
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,7 +110,8 @@ fun CalendarScreen(
             CalendarPetFilterItem(
                 id = pet.id,
                 name = pet.name,
-                species = pet.species
+                species = pet.species,
+                imageUri = pet.imageUri
             )
         }
     }
@@ -581,12 +584,23 @@ private fun PetPickerSheet(
                                 shape = CircleShape,
                                 color = colors.surface
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Pets,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                    modifier = Modifier.padding(10.dp)
-                                )
+                                if (pet.imageUri.isNullOrBlank()) {
+                                    Icon(
+                                        imageVector = Icons.Default.Pets,
+                                        contentDescription = null,
+                                        tint = colors.primary,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                } else {
+                                    AsyncImage(
+                                        model = pet.imageUri,
+                                        contentDescription = "Pet photo",
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .padding(2.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
                             }
 
                             Spacer(Modifier.width(12.dp))

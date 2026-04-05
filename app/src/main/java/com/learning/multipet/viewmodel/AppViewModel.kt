@@ -1,6 +1,8 @@
 package com.learning.multipet.viewmodel
 
 import android.app.Application
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +11,7 @@ import com.learning.multipet.data.AppState
 import com.learning.multipet.data.LogEntry
 import com.learning.multipet.data.LogType
 import com.learning.multipet.data.Pet
+import com.learning.multipet.data.PetRepository
 import com.learning.multipet.data.Repository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +33,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo: Repository = Repository()
     private val phiRepository: PhiRepository = PhiRepository()
+    private val petRepository: PetRepository = PetRepository()
 
     val state: StateFlow<AppState> = repo.state
 
@@ -46,24 +50,122 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _isAiLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isAiLoading: StateFlow<Boolean> = _isAiLoading.asStateFlow()
 
-    fun addPet(pet: Pet) {
-        repo.addPet(pet)
+    private val _isLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _errorMessage: MutableStateFlow<String?> = MutableStateFlow(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    /**
+     * Loads pets from Supabase for the current authenticated user.
+     * Call this when the user signs in or on app startup.
+     */
+    fun loadPets() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            val result = petRepository.getPetsForCurrentUser()
+            result
+                .onSuccess { pets ->
+                    // Replace local state with pets from Supabase
+                    repo.setPets(pets)
+                }
+                .onFailure { error ->
+                    _errorMessage.value = "Failed to load pets. Please check your internet connection."
+                }
+
+            _isLoading.value = false
+        }
     }
 
-    fun updatePet(pet: Pet) {
-        repo.updatePet(pet)
+    /**
+     * Adds a new pet to Supabase and local state.
+     * If an image URI is provided, uploads the image first.
+     */
+    fun addPet(pet: Pet, imageUri: Uri? = null) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            val result = if (imageUri != null) {
+                val context = getApplication<Application>().applicationContext
+                petRepository.createPetWithImage(pet, imageUri, context)
+            } else {
+                petRepository.createPet(pet)
+            }
+
+            result
+                .onSuccess { createdPet ->
+                    repo.addPet(createdPet)
+                }
+                .onFailure { error ->
+                    _errorMessage.value = "Failed to add pet. Please check your internet connection."
+                }
+
+            _isLoading.value = false
+        }
     }
 
-    fun deletePet(petId: String) {
-        repo.deletePet(petId)
+    /**
+     * Updates an existing pet in Supabase and local state.
+     * Handles image upload if a new image URI is provided.
+     */
+    fun updatePet(pet: Pet, newImageUri: Uri? = null, oldImageUrl: String? = null) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            val context = getApplication<Application>().applicationContext
+            val result = petRepository.updatePetWithImage(pet, newImageUri, oldImageUrl, context)
+
+            result
+                .onSuccess {
+                    repo.updatePet(pet.copy(imageUri = newImageUri?.toString() ?: pet.imageUri))
+                }
+                .onFailure { error ->
+                    _errorMessage.value = "Failed to update pet. Please check your internet connection."
+                }
+
+            _isLoading.value = false
+        }
+    }
+
+    /**
+     * Deletes a pet from Supabase and local state.
+     * Also cleans up the associated image if present.
+     */
+    fun deletePet(petId: String, imageUrl: String? = null) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            val result = petRepository.deletePetWithImage(petId, imageUrl)
+
+            result
+                .onSuccess {
+                    repo.deletePet(petId)
+                }
+                .onFailure { error ->
+                    _errorMessage.value = "Failed to delete pet. Please check your internet connection."
+                }
+
+            _isLoading.value = false
+        }
     }
 
     fun selectPet(petId: String) {
         repo.selectPet(petId)
     }
 
-    fun upsertPet(pet: Pet) {
-        repo.upsertPet(pet)
+    fun upsertPet(pet: Pet, imageUri: Uri? = null, oldImageUrl: String? = null) {
+        // Determine if this is a new pet or an update
+        val existingPet = state.value.pets.find { it.id == pet.id }
+        if (existingPet != null) {
+            updatePet(pet, imageUri, oldImageUrl)
+        } else {
+            addPet(pet, imageUri)
+        }
     }
 
     fun addLog(
@@ -143,6 +245,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _isAiLoading.value = false
             }
         }
+    }
+
+    fun clearErrorMessage() {
+        _errorMessage.value = null
     }
 
     fun clearChat() {

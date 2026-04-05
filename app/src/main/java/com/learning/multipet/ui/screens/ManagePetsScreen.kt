@@ -204,7 +204,7 @@ fun ManagePetsScreen(vm: AppViewModel) {
                                     editingPet = pet
                                     editorOpen = true
                                 },
-                                onDelete = { vm.deletePet(pet.id) }
+                                onDelete = { vm.deletePet(pet.id, pet.imageUri) }
                             )
                         }
 
@@ -233,7 +233,7 @@ fun ManagePetsScreen(vm: AppViewModel) {
                                             editingPet = pet
                                             editorOpen = true
                                         },
-                                        onDelete = { vm.deletePet(pet.id) },
+                                        onDelete = { vm.deletePet(pet.id, pet.imageUri) },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -264,14 +264,15 @@ fun ManagePetsScreen(vm: AppViewModel) {
             tonalElevation = 0.dp,
             dragHandle = null
         ) {
+            val currentEditingPet = editingPet
             AddEditPetSheet(
-                initialPet = editingPet,
+                initialPet = currentEditingPet,
                 onDismiss = {
                     editorOpen = false
                     editingPet = null
                 },
-                onSave = { pet ->
-                    vm.upsertPet(pet)
+                onSave = { pet, imageUri, oldImageUrl ->
+                    vm.upsertPet(pet, imageUri, oldImageUrl)
                     vm.selectPet(pet.id)
                     editorOpen = false
                     editingPet = null
@@ -835,7 +836,7 @@ private fun StatusChip(
 private fun AddEditPetSheet(
     initialPet: Pet?,
     onDismiss: () -> Unit,
-    onSave: (Pet) -> Unit
+    onSave: (Pet, android.net.Uri?, String?) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -861,7 +862,7 @@ private fun AddEditPetSheet(
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
+    ) { uri: android.net.Uri? ->
         if (uri != null) {
             imageUri = uri.toString()
         }
@@ -1136,7 +1137,14 @@ private fun AddEditPetSheet(
                             imageUri = imageUri
                         )
                     }
-                    onSave(petToSave)
+                    // Parse imageUri to Uri if it's a local file, null if remote URL
+                    val newImageUri = imageUri?.let { uriString ->
+                        // If it's already a remote URL (starts with http), don't pass as new image
+                        if (uriString.startsWith("http")) null
+                        else android.net.Uri.parse(uriString)
+                    }
+                    val oldImageUrl = initialPet?.imageUri?.takeIf { it.startsWith("http") }
+                    onSave(petToSave, newImageUri, oldImageUrl)
                 },
                 enabled = canSave,
                 modifier = Modifier.weight(1f),

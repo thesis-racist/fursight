@@ -296,6 +296,11 @@ fun AppRoot(
             }
 
             LaunchState.DASHBOARD -> {
+                // Load pets from Supabase when entering dashboard
+                LaunchedEffect(Unit) {
+                    vm.loadPets()
+                }
+
                 DashboardScaffold(
                     vm = vm,
                     sessionVm = sessionVm,
@@ -387,6 +392,15 @@ private fun DashboardScaffold(
     val currentTheme = themeVm.themePreference.collectAsState().value
     val colors = MaterialTheme.colorScheme
     val userProfile by sessionVm.userProfile.collectAsState()
+    val errorMessage by vm.errorMessage.collectAsState()
+
+    // Show error toast when error message is set
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            vm.clearErrorMessage()
+        }
+    }
 
     var homePetViewMode by rememberSaveable { mutableStateOf(PetViewMode.LIST) }
     var tab by rememberSaveable { mutableStateOf(BottomTab.Home) }
