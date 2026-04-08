@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,13 +44,24 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val profileRepository = UserProfileRepository()
 
     /**
-     * StateFlow indicating whether the user is currently logged in.
-     * Derived from the stored session JSON - if non-null/non-blank, user is considered logged in.
+     * StateFlow holding the in-memory session when Remember Me is OFF.
+     * This session is cleared when the app is killed (not persisted to DataStore).
      */
-    val isLoggedIn: StateFlow<Boolean> =
-        store.sessionJson
-            .map { !it.isNullOrBlank() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    private val _inMemorySession = MutableStateFlow<String?>(null)
+
+    /**
+     * StateFlow indicating whether the user is currently logged in.
+     * Updated directly when session changes.
+     */
+    private val _isLoggedIn = MutableStateFlow(false)
+    val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
+
+    /**
+     * StateFlow indicating whether session check on startup is complete.
+     * Prevents navigation before session restoration finishes.
+     */
+    private val _isSessionChecked = MutableStateFlow(false)
+    val isSessionChecked: StateFlow<Boolean> = _isSessionChecked.asStateFlow()
 
     /**
      * StateFlow containing the current user's profile data.
@@ -125,14 +137,46 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val _hasPassword = MutableStateFlow(false)
     val hasPassword: StateFlow<Boolean> = _hasPassword.asStateFlow()
 
+    init {
+        // Restore session from DataStore on app startup (only once)
+        viewModelScope.launch {
+            val sessionJson = store.sessionJson.first()
+            if (!sessionJson.isNullOrBlank()) {
+                // Restore the session into Supabase Auth
+                val restored = authRepository.restoreSession(sessionJson)
+                if (restored) {
+                    Log.d("SessionViewModel", "Session restored from DataStore")
+                    _isLoggedIn.value = true
+                } else {
+                    _isLoggedIn.value = false
+                }
+            } else {
+                _isLoggedIn.value = false
+            }
+            // Mark session check as complete
+            _isSessionChecked.value = true
+            Log.d("SessionViewModel", "Session check complete. isLoggedIn: ${_isLoggedIn.value}")
+        }
+    }
+
     /**
-     * Saves the session JSON string to persistent storage.
-     * This marks the user as logged in across app restarts.
+     * Saves the session based on Remember Me preference.
+     * When rememberMe=true: persists to DataStore for indefinite session.
+     * When rememberMe=false: stores in memory only (cleared on app kill).
      *
      * @param sessionJson The JSON string representation of the Supabase session
+     * @param rememberMe Whether to persist session across app restarts
      */
-    fun saveSession(sessionJson: String) {
-        viewModelScope.launch { store.saveSessionJson(sessionJson) }
+    suspend fun saveSession(sessionJson: String, rememberMe: Boolean) {
+        store.setRememberMe(rememberMe)
+        if (rememberMe) {
+            store.saveSessionJson(sessionJson)
+            _inMemorySession.value = null  // Clear in-memory to avoid dual storage
+        } else {
+            _inMemorySession.value = sessionJson
+            store.clearSession()  // Ensure no persistent session lingers
+        }
+        _isLoggedIn.value = true
     }
 
     /**
@@ -158,16 +202,17 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Attempts to sign in a user with the provided email and password.
-     * On success, saves the session to DataStore. On failure, sets the error state.
+     * On success, saves the session respecting Remember Me preference. On failure, sets the error state.
      * If the email is not verified, redirects to OTP verification flow.
      * If the email is Google-only, shows a specific error message.
      *
      * @param email The user's email address
      * @param password The user's password
+     * @param rememberMe Whether to persist session across app restarts
      * @param onSuccess Callback invoked when sign-in succeeds
      * @param onNeedsVerification Callback invoked when email verification is required
      */
-    fun signIn(email: String, password: String, onSuccess: () -> Unit, onNeedsVerification: () -> Unit = {}) {
+    fun signIn(email: String, password: String, rememberMe: Boolean = false, onSuccess: () -> Unit, onNeedsVerification: () -> Unit = {}) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
@@ -190,7 +235,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     .onSuccess {
                         // Password worked! User added password to Google account
                         val sessionJson = authRepository.serializeCurrentSession()
-                        sessionJson?.let { saveSession(it) }
+                        if (sessionJson != null) {
+                            saveSession(sessionJson, rememberMe)
+                        }
                         _isLoading.value = false
                         onSuccess()
                         return@launch
@@ -216,7 +263,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 when (result) {
                     is SignInResult.Success -> {
                         val sessionJson = authRepository.serializeCurrentSession()
-                        sessionJson?.let { saveSession(it) }
+                        if (sessionJson != null) {
+                            saveSession(sessionJson, rememberMe)
+                        }
                         onSuccess()
                     }
                     is SignInResult.NeedsVerification -> {
@@ -346,7 +395,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess {
                     Log.d("SessionViewModel", "OTP verified for: $email")
                     val sessionJson = authRepository.serializeCurrentSession()
-                    sessionJson?.let { saveSession(it) }
+                    if (sessionJson != null) {
+                        saveSession(sessionJson, true)
+                    }
                     _emailAuthStep.value = EmailAuthStep.Complete
                     _pendingEmailForOtp.value = null
                     onSuccess()
@@ -411,7 +462,7 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Signs out the current user and clears the stored session and profile.
+     * Signs out the current user and clears both persistent and in-memory sessions.
      * After calling this method, the user will be considered logged out.
      * Also resets all authentication flow states to ensure clean login screen on return.
      */
@@ -419,6 +470,8 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             authRepository.signOut()
             store.clearSession()
+            _inMemorySession.value = null  // Clear in-memory session
+            _isLoggedIn.value = false
             profileStore.clearUserProfile()
             resetAuthState()
         }
@@ -542,15 +595,17 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      * This method:
      * 1. Uses GoogleSignInManager to obtain a Google ID token from the user's account
      * 2. Exchanges the ID token for a Supabase session
-     * 3. Saves the session to persistent storage on success
+     * 3. Saves the session respecting Remember Me preference
      * 4. Handles account linking conflicts with unverified email blocking
      *
      * @param context The application context required for CredentialManager operations
+     * @param rememberMe Whether to persist session across app restarts
      * @param onSuccess Callback invoked when Google Sign-In succeeds
      * @param onLinkingRequired Callback invoked when account linking requires password verification
      */
     fun signInWithGoogle(
         context: Context,
+        rememberMe: Boolean = false,
         onSuccess: () -> Unit,
         onLinkingRequired: ((email: String) -> Unit)? = null
     ) {
@@ -564,8 +619,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
             result
                 .onSuccess { googleSignInResult ->
                     val sessionJson = authRepository.serializeCurrentSession()
-                    sessionJson?.let { saveSession(it) }
-
+                    if (sessionJson != null) {
+                        saveSession(sessionJson, rememberMe)
+                    }
+                    onSuccess()
                     // Create and save Google user profile with display name and avatar
                     val user = authRepository.getCurrentUserInfo()
                     user?.let { authUser ->
@@ -666,7 +723,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                                 _pendingLinkingEmail.value = null
                                 _authError.value = "Your Google account has been connected."
                                 val sessionJson = authRepository.serializeCurrentSession()
-                                sessionJson?.let { saveSession(it) }
+                                if (sessionJson != null) {
+                                    saveSession(sessionJson, true)
+                                }
                                 onComplete(true, null)
                             }
                             .onFailure { linkError ->

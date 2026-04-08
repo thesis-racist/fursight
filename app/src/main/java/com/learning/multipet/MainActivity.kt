@@ -154,6 +154,7 @@ private enum class DashboardRoute {
 }
 
 private enum class LaunchState {
+    SPLASH,     // Initial state while checking session
     LOGIN,
     LOADING,
     DASHBOARD
@@ -176,6 +177,7 @@ fun AppRoot(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isLoggedIn = sessionVm.isLoggedIn.collectAsState().value
+    val isSessionChecked = sessionVm.isSessionChecked.collectAsState().value
     val themePreference = themeVm.themePreference.collectAsState().value
     val authError = sessionVm.authError.collectAsState().value
     val isLoading = sessionVm.isLoading.collectAsState().value
@@ -192,10 +194,14 @@ fun AppRoot(
         }
     }
 
-    var launchState by rememberSaveable {
-        mutableStateOf(
-            if (isLoggedIn) LaunchState.DASHBOARD else LaunchState.LOGIN
-        )
+    // Start with SPLASH state to wait for session check
+    var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
+
+    // Watch for session check completion, then navigate based on isLoggedIn
+    LaunchedEffect(isSessionChecked, isLoggedIn) {
+        if (launchState == LaunchState.SPLASH && isSessionChecked) {
+            launchState = if (isLoggedIn) LaunchState.DASHBOARD else LaunchState.LOGIN
+        }
     }
 
     // Watch for Email Auth step changes (for registration OTP and login verification)
@@ -218,30 +224,32 @@ fun AppRoot(
 
     AppTheme(themePreference = themePreference) {
         when (launchState) {
+            LaunchState.SPLASH -> {
+                // Show loading while checking session, then auto-redirect
+                LoadingTransitionScreen(onFinished = {})
+            }
+
             LaunchState.LOGIN -> {
                 LoginScreen(
-                    onLogin = { email, password, _ ->
+                    onLogin = { email, password, rememberMe ->
                         if (!isLoading) {
                             sessionVm.signIn(
                                 email = email,
                                 password = password,
+                                rememberMe = rememberMe,
                                 onSuccess = {
                                     launchState = LaunchState.LOADING
                                 },
-                                onNeedsVerification = {
-                                    // OTP screen will be shown automatically via emailAuthStep
-                                }
+                                onNeedsVerification = {}
                             )
                         }
                     },
                     onRegister = { email, password ->
                         if (!isLoading) {
-                            sessionVm.signUp(email, password) {
-                                // OTP sent, LoginScreen will show OTP verify mode via emailAuthStep
-                            }
+                            sessionVm.signUp(email, password) {}
                         }
                     },
-                    onVerifyOtp = { email, otp ->
+                    onVerifyOtp = { _, otp ->
                         if (!isLoading) {
                             sessionVm.verifyRegistrationOtp(otp) {
                                 launchState = LaunchState.LOADING
@@ -251,12 +259,13 @@ fun AppRoot(
                     onResendOtp = { _ ->
                         sessionVm.resendRegistrationOtp()
                     },
-                    onGoogleSignIn = {
+                    onGoogleSignIn = { rememberMe ->
                         if (!isLoading) {
                             val activityContext = context as? android.app.Activity
                             activityContext?.let {
                                 sessionVm.signInWithGoogle(
                                     context = it,
+                                    rememberMe = rememberMe,
                                     onSuccess = { launchState = LaunchState.LOADING },
                                     onLinkingRequired = null
                                 )
@@ -269,21 +278,13 @@ fun AppRoot(
                     showResendOtpButton = showResendOtpButton,
                     onVerifyPasswordAndLink = { email, password ->
                         sessionVm.verifyPasswordAndLinkGoogle(email, password) { success, _ ->
-                            if (success) {
-                                launchState = LaunchState.LOADING
-                            }
+                            if (success) launchState = LaunchState.LOADING
                         }
                     },
                     pendingLinkingEmail = pendingLinkingEmail,
-                    onCancelLinking = {
-                        sessionVm.cancelAccountLinking()
-                    },
-                    onBackToLoginFromOtp = {
-                        sessionVm.resetEmailAuth()
-                    },
-                    onAuthSuccess = {
-                        // Not used - authentication success handled via callbacks
-                    }
+                    onCancelLinking = { sessionVm.cancelAccountLinking() },
+                    onBackToLoginFromOtp = { sessionVm.resetEmailAuth() },
+                    onAuthSuccess = {}
                 )
             }
 

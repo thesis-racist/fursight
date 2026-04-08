@@ -78,7 +78,7 @@ fun LoginScreen(
     onRegister: (email: String, password: String) -> Unit = { _, _ -> },
     onVerifyOtp: (email: String, otp: String) -> Unit = { _, _ -> },
     onResendOtp: (email: String) -> Unit = { _ -> },
-    onGoogleSignIn: () -> Unit = {},
+    onGoogleSignIn: (rememberMe: Boolean) -> Unit = {},
     emailAuthStep: SessionViewModel.EmailAuthStep = SessionViewModel.EmailAuthStep.None,
     pendingRegistrationEmail: String = "",
     isVerificationFromLogin: Boolean = false,
@@ -353,7 +353,7 @@ private fun FloatingOrbs() {
 @Composable
 private fun LoginForm(
     onLogin: (String, String, Boolean) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: (Boolean) -> Unit,
     onGoRegister: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
@@ -411,7 +411,7 @@ private fun LoginForm(
             Text("Login", fontWeight = FontWeight.ExtraBold)
         }
 
-        GoogleButton(onClick = onGoogleSignIn)
+        GoogleButton(onClick = { onGoogleSignIn(rememberMe) })
 
         TextButton(
             onClick = onGoRegister,
@@ -425,7 +425,7 @@ private fun LoginForm(
 @Composable
 private fun RegisterForm(
     onCreateAccount: (String, String) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: (Boolean) -> Unit,
     onBackToLogin: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
@@ -477,7 +477,7 @@ private fun RegisterForm(
             Text("Create account", fontWeight = FontWeight.ExtraBold)
         }
 
-        GoogleButton(onClick = onGoogleSignIn)
+        GoogleButton(onClick = { onGoogleSignIn(true) })
 
         TextButton(
             onClick = onBackToLogin,

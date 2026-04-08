@@ -279,6 +279,27 @@ class AuthRepository(
     }
 
     /**
+     * Restores a session from JSON string into the Supabase Auth module.
+     * This should be called on app startup to restore the previous session.
+     *
+     * @param sessionJson The JSON string containing the serialized session
+     * @return true if session was successfully restored, false otherwise
+     */
+    suspend fun restoreSession(sessionJson: String): Boolean {
+        return try {
+            val session = deserializeSession(sessionJson)
+            session?.let {
+                auth.importSession(it)
+                Log.d("AuthRepository", "Session restored successfully")
+                true
+            } ?: false
+        } catch (e: Exception) {
+            Log.e("AuthRepository", "Failed to restore session: ${e.message}", e)
+            false
+        }
+    }
+
+    /**
      * Resends the confirmation email for signup using the "Confirm Sign Up" template.
      * This triggers the Confirm Sign Up email with OTP to be sent again.
      *
