@@ -131,6 +131,13 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     val pendingGoogleSignInResult: StateFlow<com.learning.multipet.data.GoogleSignInResult?> = _pendingGoogleSignInResult.asStateFlow()
 
     /**
+     * StateFlow containing the email address pending password reset OTP.
+     * Set after requesting password reset, cleared after successful reset or cancellation.
+     */
+    private val _pendingPasswordResetEmail = MutableStateFlow<String?>(null)
+    val pendingPasswordResetEmail: StateFlow<String?> = _pendingPasswordResetEmail.asStateFlow()
+
+    /**
      * StateFlow indicating whether the current user has a password set.
      * Used to determine if user can login with email/password and for UI state.
      */
@@ -827,5 +834,153 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
             _isLoading.value = false
         }
+    }
+
+    /**
+     * Sends a password reset email to the provided email address.
+     * Called when user submits email on "Forgot Password" screen.
+     *
+     * @param email The email address to send reset instructions to
+     * @param onSuccess Callback invoked when reset email is successfully sent
+     */
+    fun sendPasswordResetEmail(email: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _authError.value = null
+
+            // Verify email exists and has password provider before sending
+            val providerCheck = authRepository.checkEmailProvider(email)
+
+            providerCheck.onSuccess { providerInfo ->
+                when {
+                    !providerInfo.exists -> {
+                        // Don't reveal if email exists - show generic success
+                        // This prevents email enumeration attacks
+                        Log.d("SessionViewModel", "Password reset requested for non-existent email: $email")
+                        onSuccess()
+                    }
+                    providerInfo.exists && "email" !in providerInfo.providers -> {
+                        // Google-only account - cannot reset password
+                        _authError.value = "This email uses Google Sign-In. Please use Google Sign-In instead."
+                        _isLoading.value = false
+                        return@launch
+                    }
+                    else -> {
+                        // Valid email/password account - send reset email
+                        val result = authRepository.sendPasswordResetEmail(email)
+                        result
+                            .onSuccess {
+                                Log.d("SessionViewModel", "Password reset email sent to: $email")
+                                _pendingPasswordResetEmail.value = email
+                                onSuccess()
+                            }
+                            .onFailure { error ->
+                                Log.e("SessionViewModel", "Failed to send reset email: ${error.message}")
+                                _authError.value = error.message ?: "Failed to send reset email"
+                            }
+                    }
+                }
+            }.onFailure { error ->
+                // On provider check failure, don't block - try sending anyway
+                // This maintains security through obscurity (no email enumeration)
+                Log.e("SessionViewModel", "Provider check failed during password reset: ${error.message}")
+                val result = authRepository.sendPasswordResetEmail(email)
+                result
+                    .onSuccess {
+                        _pendingPasswordResetEmail.value = email
+                        onSuccess()
+                    }
+                    .onFailure { sendError ->
+                        _authError.value = sendError.message ?: "Failed to send reset email"
+                    }
+            }
+
+            _isLoading.value = false
+        }
+    }
+
+    /**
+     * Verifies the 6-digit OTP for password reset.
+     * Upon successful verification, Supabase creates a temporary session.
+     *
+     * @param otp The 6-digit OTP code entered by the user
+     * @param onSuccess Callback invoked when OTP verification succeeds
+     */
+    fun verifyPasswordResetOtp(otp: String, onSuccess: () -> Unit) {
+        val email = _pendingPasswordResetEmail.value
+        if (email == null) {
+            _authError.value = "No pending password reset found. Please start over."
+            return
+        }
+
+        viewModelScope.launch {
+            _isLoading.value = true
+            _authError.value = null
+
+            val result = authRepository.verifyPasswordResetOtp(email, otp)
+
+            result
+                .onSuccess {
+                    Log.d("SessionViewModel", "Password reset OTP verified for: $email")
+                    // Supabase automatically creates a session after OTP verification
+                    // We don't clear _pendingPasswordResetEmail yet - still needed for the reset flow
+                    onSuccess()
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "Password reset OTP verification failed: ${error.message}")
+                    _authError.value = error.message ?: "Invalid verification code"
+                }
+
+            _isLoading.value = false
+        }
+    }
+
+    /**
+     * Updates the user's password after successful OTP verification.
+     * This terminates all existing sessions per Supabase behavior.
+     *
+     * @param newPassword The new password to set
+     * @param onSuccess Callback invoked when password update succeeds
+     */
+    fun updatePasswordAfterReset(newPassword: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _authError.value = null
+
+            // Validate password length
+            if (newPassword.length < 6) {
+                _authError.value = "Password must be at least 6 characters"
+                _isLoading.value = false
+                return@launch
+            }
+
+            val result = authRepository.updatePasswordAfterReset(newPassword)
+
+            result
+                .onSuccess {
+                    Log.d("SessionViewModel", "Password updated successfully after reset")
+                    // Clear password reset state
+                    _pendingPasswordResetEmail.value = null
+                    // Note: Supabase automatically terminates all sessions after password update
+                    // User must sign in again with new password
+                    // Show success via onSuccess callback - caller should display toast
+                    onSuccess()
+                }
+                .onFailure { error ->
+                    Log.e("SessionViewModel", "Failed to update password: ${error.message}")
+                    _authError.value = error.message ?: "Failed to update password"
+                }
+
+            _isLoading.value = false
+        }
+    }
+
+    /**
+     * Clears the password reset flow state.
+     * Call this when user cancels the password reset flow.
+     */
+    fun cancelPasswordReset() {
+        _pendingPasswordResetEmail.value = null
+        _authError.value = null
     }
 }

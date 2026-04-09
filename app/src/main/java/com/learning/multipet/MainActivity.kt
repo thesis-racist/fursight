@@ -185,6 +185,7 @@ fun AppRoot(
     val pendingEmailForOtp = sessionVm.pendingEmailForOtp.collectAsState().value
     val pendingLinkingEmail = sessionVm.pendingLinkingEmail.collectAsState().value
     val showResendOtpButton = sessionVm.showResendOtpButton.collectAsState().value
+    val pendingPasswordResetEmail = sessionVm.pendingPasswordResetEmail.collectAsState().value
 
     // Show Toast for authentication errors
     androidx.compose.runtime.LaunchedEffect(authError) {
@@ -272,6 +273,29 @@ fun AppRoot(
                             }
                         }
                     },
+                    onForgotPassword = { email, onSuccess ->
+                        if (!isLoading) {
+                            sessionVm.sendPasswordResetEmail(email, onSuccess)
+                        }
+                    },
+                    onVerifyResetOtp = { otp, onSuccess ->
+                        if (!isLoading) {
+                            sessionVm.verifyPasswordResetOtp(otp, onSuccess)
+                        }
+                    },
+                    onResetPassword = { newPassword, onSuccess ->
+                        if (!isLoading) {
+                            sessionVm.updatePasswordAfterReset(newPassword) {
+                                Toast.makeText(
+                                    context,
+                                    "Password updated. Please sign in with your new password.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                onSuccess()
+                            }
+                        }
+                    },
+                    onCancelPasswordReset = { sessionVm.cancelPasswordReset() },
                     emailAuthStep = emailAuthStep,
                     pendingRegistrationEmail = pendingEmailForOtp ?: "",
                     isVerificationFromLogin = emailAuthStep == SessionViewModel.EmailAuthStep.LoginNeedsVerification,
@@ -284,7 +308,8 @@ fun AppRoot(
                     pendingLinkingEmail = pendingLinkingEmail,
                     onCancelLinking = { sessionVm.cancelAccountLinking() },
                     onBackToLoginFromOtp = { sessionVm.resetEmailAuth() },
-                    onAuthSuccess = {}
+                    onAuthSuccess = {},
+                    pendingPasswordResetEmail = pendingPasswordResetEmail ?: ""
                 )
             }
 

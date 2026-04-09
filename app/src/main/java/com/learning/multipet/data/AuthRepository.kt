@@ -482,4 +482,55 @@ class AuthRepository(
         val user = auth.currentUserOrNull() ?: return false
         return user.identities?.any { it.provider == "email" } == true
     }
+
+    /**
+     * Sends a password reset email with 6-digit OTP to the provided email address.
+     * Uses the "Recovery" email template in Supabase.
+     *
+     * @param email The email address of the account to reset
+     * @return Result indicating success or failure
+     */
+    suspend fun sendPasswordResetEmail(email: String): Result<Unit> {
+        return try {
+            auth.resetPasswordForEmail(email, redirectUrl = null)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Verifies the 6-digit OTP code for password reset (recovery flow).
+     * Uses verifyEmailOtp with OtpType.Email.RECOVERY.
+     *
+     * @param email The email address the OTP was sent to
+     * @param otp The 6-digit OTP code entered by the user
+     * @return Result indicating success or failure of the OTP verification
+     */
+    suspend fun verifyPasswordResetOtp(email: String, otp: String): Result<Unit> {
+        return try {
+            auth.verifyEmailOtp(OtpType.Email.RECOVERY, email, otp)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Updates the current user's password after OTP verification.
+     * Requires an active session (user must be signed in after OTP verification).
+     *
+     * @param newPassword The new password to set (min 6 characters recommended)
+     * @return Result indicating success or failure
+     */
+    suspend fun updatePasswordAfterReset(newPassword: String): Result<Unit> {
+        return try {
+            auth.updateUser {
+                password = newPassword
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
