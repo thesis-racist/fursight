@@ -2,6 +2,7 @@ package com.learning.multipet
 
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +34,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -90,13 +94,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import kotlinx.coroutines.*
+import kotlinx.coroutines.delay
 import com.learning.multipet.data.AuthProvider
 import com.learning.multipet.data.AuthRepository
 import com.learning.multipet.data.UserProfile
@@ -113,7 +114,6 @@ import com.learning.multipet.ui.screens.VetMapScreen
 import com.learning.multipet.viewmodel.AppViewModel
 import com.learning.multipet.viewmodel.SessionViewModel
 import com.learning.multipet.viewmodel.ViewModelFactory
-import kotlinx.coroutines.delay
 
 enum class BottomTab(
     val label: String,
@@ -197,11 +197,20 @@ fun AppRoot(
 
     // Start with SPLASH state to wait for session check
     var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
+    val splashStartTime = remember { System.currentTimeMillis() }
+    val minSplashDuration = 500L // minimum 500ms to prevent flickering
 
     // Watch for session check completion, then navigate based on isLoggedIn
     LaunchedEffect(isSessionChecked, isLoggedIn) {
         if (launchState == LaunchState.SPLASH && isSessionChecked) {
-            launchState = if (isLoggedIn) LaunchState.DASHBOARD else LaunchState.LOGIN
+            // Calculate remaining time to meet minimum splash duration
+            val elapsed = System.currentTimeMillis() - splashStartTime
+            val remaining = (minSplashDuration - elapsed).coerceAtLeast(0)
+            if (remaining > 0) {
+                delay(remaining)
+            }
+            // Navigate based on login state
+            launchState = if (isLoggedIn) LaunchState.LOADING else LaunchState.LOGIN
         }
     }
 
@@ -226,8 +235,8 @@ fun AppRoot(
     AppTheme(themePreference = themePreference) {
         when (launchState) {
             LaunchState.SPLASH -> {
-                // Show loading while checking session, then auto-redirect
-                LoadingTransitionScreen(onFinished = {})
+                // Empty screen during session check - system launcher logo is already showing
+                Box(modifier = Modifier.fillMaxSize())
             }
 
             LaunchState.LOGIN -> {
@@ -314,7 +323,8 @@ fun AppRoot(
             }
 
             LaunchState.LOADING -> {
-                LoadingTransitionScreen(
+                // Show dashboard loading screen after successful authentication
+                DashboardLoadingScreen(
                     onFinished = {
                         launchState = LaunchState.DASHBOARD
                     }
@@ -341,8 +351,12 @@ fun AppRoot(
     }
 }
 
+/**
+ * Dashboard loading screen shown after successful authentication
+ * while preparing the dashboard content.
+ */
 @Composable
-private fun LoadingTransitionScreen(
+private fun DashboardLoadingScreen(
     onFinished: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -450,6 +464,7 @@ private fun DashboardScaffold(
     when (route) {
         DashboardRoute.Profile -> {
             val hasPassword by sessionVm.hasPassword.collectAsState()
+            val hasGoogleIdentity = sessionVm.isGoogleUser()
 
             // Refresh password status when entering profile screen
             LaunchedEffect(Unit) {
@@ -463,6 +478,7 @@ private fun DashboardScaffold(
                 remindersEnabled = remindersEnabled,
                 aiSuggestionsEnabled = aiSuggestionsEnabled,
                 hasPassword = hasPassword,
+                hasGoogleIdentity = hasGoogleIdentity,
                 onBack = { route = DashboardRoute.Main },
                 onSaveProfile = { name ->
                     sessionVm.updateDisplayName(name) { success ->
@@ -917,6 +933,7 @@ private fun AppBottomBar(
  * @param remindersEnabled Whether reminder alerts are enabled
  * @param aiSuggestionsEnabled Whether AI quick suggestions are enabled
  * @param hasPassword Whether the user already has a password set
+ * @param hasGoogleIdentity Whether the user has a Google identity (regardless of sign-in method)
  * @param onBack Callback when user navigates back
  * @param onSaveProfile Callback to save the display name
  * @param onUploadAvatar Callback to upload a new avatar image
@@ -935,6 +952,7 @@ private fun ProfileScreen(
     remindersEnabled: Boolean,
     aiSuggestionsEnabled: Boolean,
     hasPassword: Boolean = false,
+    hasGoogleIdentity: Boolean = false,
     onBack: () -> Unit,
     onSaveProfile: (String) -> Unit,
     onUploadAvatar: (Uri) -> Unit,
@@ -953,7 +971,7 @@ private fun ProfileScreen(
     val displayName = userProfile?.getDisplayNameOrDefault() ?: "Pet Owner"
     val email = userProfile?.email ?: ""
     val avatarUrl = userProfile?.avatarUrl
-    val isGoogleUser = userProfile?.authProvider == AuthProvider.GOOGLE
+    // Note: hasGoogleIdentity is passed as parameter, not derived from potentially null userProfile
 
     var editedName by remember(displayName) { mutableStateOf(displayName) }
     var showAddPasswordDialog by remember { mutableStateOf(false) }
@@ -1167,22 +1185,8 @@ private fun ProfileScreen(
                         shape = RoundedCornerShape(16.dp)
                     )
 
-                    // Show "Add Password" button for Google-only users
-                    if (isGoogleUser && !hasPassword) {
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        OutlinedButton(
-                            onClick = { showAddPasswordDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f))
-                        ) {
-                            Text("Add Password for Email Login")
-                        }
-                    }
-
-                    // Show "Change Password" button for users who already have a password
-                    if (isGoogleUser && hasPassword) {
+                    // Show "Change Password" button if user has a password (regardless of provider)
+                    if (hasPassword) {
                         Spacer(modifier = Modifier.height(14.dp))
 
                         OutlinedButton(
@@ -1192,6 +1196,20 @@ private fun ProfileScreen(
                             border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f))
                         ) {
                             Text("Change Password")
+                        }
+                    }
+
+                    // Show "Add Password" button only for Google users without a password
+                    if (hasGoogleIdentity && !hasPassword) {
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        OutlinedButton(
+                            onClick = { showAddPasswordDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f))
+                        ) {
+                            Text("Add Password for Email Login")
                         }
                     }
                 }

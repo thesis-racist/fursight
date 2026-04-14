@@ -154,6 +154,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 if (restored) {
                     Log.d("SessionViewModel", "Session restored from DataStore")
                     _isLoggedIn.value = true
+                    // Sync hasPassword from both metadata and identity for reliability
+                    val fromMetadata = authRepository.getHasPasswordFromMetadata()
+                    val fromIdentity = authRepository.hasPassword()
+                    _hasPassword.value = fromMetadata || fromIdentity
                 } else {
                     _isLoggedIn.value = false
                 }
@@ -187,13 +191,16 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Refreshes the password status from the authentication repository.
+     * Refreshes the password status from user_metadata and email identity.
      * Call this after sign-in or when profile data needs to be reloaded.
+     * Uses both metadata and identity check for reliability across devices.
      */
     fun refreshPasswordStatus() {
         viewModelScope.launch {
-            _hasPassword.value = authRepository.hasPassword()
-            Log.d("SessionViewModel", "Password status refreshed: ${_hasPassword.value}")
+            // Check both metadata and email identity for maximum reliability
+            val fromMetadata = authRepository.getHasPasswordFromMetadata()
+            val fromIdentity = authRepository.hasPassword()
+            _hasPassword.value = fromMetadata || fromIdentity
         }
     }
 
@@ -205,6 +212,16 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setHasPasswordLocally(value: Boolean) {
         _hasPassword.value = value
+    }
+
+    /**
+     * Checks if the current user has a Google identity.
+     * Used to determine if user is a Google account (regardless of how they signed in).
+     *
+     * @return true if user has Google provider identity
+     */
+    fun isGoogleUser(): Boolean {
+        return authRepository.isGoogleUser()
     }
 
     /**
@@ -245,6 +262,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         if (sessionJson != null) {
                             saveSession(sessionJson, rememberMe)
                         }
+                        _hasPassword.value = true
+                        // Refresh profile to ensure authProvider is loaded correctly
+                        refreshUserProfile()
                         _isLoading.value = false
                         onSuccess()
                         return@launch
@@ -273,6 +293,9 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                         if (sessionJson != null) {
                             saveSession(sessionJson, rememberMe)
                         }
+                        _hasPassword.value = true
+                        // Refresh profile to ensure authProvider is loaded correctly
+                        refreshUserProfile()
                         onSuccess()
                     }
                     is SignInResult.NeedsVerification -> {
@@ -629,6 +652,11 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                     if (sessionJson != null) {
                         saveSession(sessionJson, rememberMe)
                     }
+                    // Check if Google user has added a password for email login
+                    val fromMetadata = authRepository.getHasPasswordFromMetadata()
+                    val fromIdentity = authRepository.hasPassword()
+                    _hasPassword.value = fromMetadata || fromIdentity
+                    Log.d("SessionViewModel", "Google sign-in password check - metadata: $fromMetadata, identity: $fromIdentity, result: ${_hasPassword.value}")
                     onSuccess()
                     // Create and save Google user profile with display name and avatar
                     val user = authRepository.getCurrentUserInfo()
@@ -815,11 +843,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
 
-            // Update password
-            val result = authRepository.updatePassword(newPassword)
+            // Update password with metadata flag (persists across sessions/devices)
+            val result = authRepository.updatePasswordWithMetadata(newPassword)
             result
                 .onSuccess {
-                    Log.d("SessionViewModel", "Password updated successfully")
                     // Update local flag immediately for UI refresh
                     _hasPassword.value = true
                     _authError.value = if (currentPassword != null) "Password changed successfully" else "Password added. You can now log in with email and password."

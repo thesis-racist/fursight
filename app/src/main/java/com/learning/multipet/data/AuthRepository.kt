@@ -473,14 +473,54 @@ class AuthRepository(
     }
 
     /**
-     * Checks if the current user has a password (email identity).
-     * Used to determine if user can login with email/password.
+     * Updates the current user's password AND sets has_password in user_metadata.
+     * This ensures the password flag persists across sessions and devices.
      *
-     * @return true if user has email identity, false otherwise
+     * @param newPassword The new password to set
+     * @return Result indicating success or failure
+     */
+    suspend fun updatePasswordWithMetadata(newPassword: String): Result<Unit> {
+        return try {
+            auth.updateUser {
+                password = newPassword
+                data = buildJsonObject {
+                    put("has_password", true)
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Checks if the current user has a password by reading user_metadata.
+     * This works across devices and persists after logout/login.
+     *
+     * @return true if user has password metadata flag set, false otherwise
+     */
+    fun getHasPasswordFromMetadata(): Boolean {
+        val user = auth.currentUserOrNull() ?: return false
+        val rawMetadata = user.userMetadata?.get("has_password")
+        return rawMetadata?.toString()?.toBooleanStrictOrNull() ?: false
+    }
+
+    /**
+     * Checks if the current user has a password.
+     * Uses both email identity check and metadata flag for reliability.
+     * This handles cases where a Google user adds a password (metadata is set
+     * but email identity may not be immediately visible).
+     *
+     * @return true if user has password, false otherwise
      */
     fun hasPassword(): Boolean {
         val user = auth.currentUserOrNull() ?: return false
-        return user.identities?.any { it.provider == "email" } == true
+        // Check for email identity
+        val hasEmailIdentity = user.identities?.any { it.provider == "email" } == true
+        // Also check metadata flag (set when password is added to Google account)
+        val rawMetadata = user.userMetadata?.get("has_password")
+        val hasPasswordMetadata = rawMetadata?.toString()?.toBooleanStrictOrNull() ?: false
+        return hasEmailIdentity || hasPasswordMetadata
     }
 
     /**
@@ -518,6 +558,7 @@ class AuthRepository(
 
     /**
      * Updates the current user's password after OTP verification.
+     * Also sets has_password in metadata for persistence across devices.
      * Requires an active session (user must be signed in after OTP verification).
      *
      * @param newPassword The new password to set (min 6 characters recommended)
@@ -527,6 +568,9 @@ class AuthRepository(
         return try {
             auth.updateUser {
                 password = newPassword
+                data = buildJsonObject {
+                    put("has_password", true)
+                }
             }
             Result.success(Unit)
         } catch (e: Exception) {
