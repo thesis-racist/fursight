@@ -81,10 +81,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.learning.multipet.data.Pet
 import com.learning.multipet.data.Species
 import com.learning.multipet.viewmodel.AppViewModel
@@ -771,12 +773,23 @@ private fun PetSelectionCard(
                     shape = CircleShape,
                     color = if (selected) colors.primary.copy(alpha = 0.16f) else colors.surfaceContainerHigh
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Pets,
-                        contentDescription = null,
-                        tint = if (selected) colors.primary else colors.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    if (pet.imageUri.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Default.Pets,
+                            contentDescription = null,
+                            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    } else {
+                        AsyncImage(
+                            model = pet.imageUri,
+                            contentDescription = "Pet photo",
+                            modifier = Modifier
+                                .size(52.dp)
+                                .padding(2.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                 }
 
                 if (selected) {

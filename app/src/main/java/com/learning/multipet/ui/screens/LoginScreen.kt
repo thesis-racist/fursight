@@ -44,8 +44,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,20 +68,64 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.learning.multipet.viewmodel.SessionViewModel
 
-private enum class AuthMode { Login, Register, OtpVerify }
+private enum class AuthMode {
+    Login,
+    Register,
+    OtpVerify,
+    ForgotPasswordEmail,   // Enter email for password reset
+    ForgotPasswordOtp,     // Enter 6-digit OTP
+    ForgotPasswordReset    // Enter new password
+}
 
 @Composable
 fun LoginScreen(
     onLogin: (email: String, password: String, rememberMe: Boolean) -> Unit = { _, _, _ -> },
     onRegister: (email: String, password: String) -> Unit = { _, _ -> },
-    onVerifyOtp: (email: String, otp4: String) -> Unit = { _, _ -> },
+    onVerifyOtp: (email: String, otp: String) -> Unit = { _, _ -> },
     onResendOtp: (email: String) -> Unit = { _ -> },
-    onGoogleSignIn: () -> Unit = {},
-    onAuthSuccess: () -> Unit
+    onGoogleSignIn: (rememberMe: Boolean) -> Unit = {},
+    // Password reset callbacks
+    onForgotPassword: (email: String, onSuccess: () -> Unit) -> Unit = { _, _ -> },
+    onVerifyResetOtp: (otp: String, onSuccess: () -> Unit) -> Unit = { _, _ -> },
+    onResetPassword: (newPassword: String, onSuccess: () -> Unit) -> Unit = { _, _ -> },
+    onCancelPasswordReset: () -> Unit = { },
+    emailAuthStep: SessionViewModel.EmailAuthStep = SessionViewModel.EmailAuthStep.None,
+    pendingRegistrationEmail: String = "",
+    isVerificationFromLogin: Boolean = false,
+    showResendOtpButton: Boolean = false,
+    onVerifyPasswordAndLink: ((email: String, password: String) -> Unit)? = null,
+    pendingLinkingEmail: String? = null,
+    onCancelLinking: () -> Unit = {},
+    onBackToLoginFromOtp: () -> Unit = {},
+    onAuthSuccess: () -> Unit,
+    pendingPasswordResetEmail: String = ""
 ) {
     var mode by remember { mutableStateOf(AuthMode.Login) }
     var sharedEmail by remember { mutableStateOf("") }
+    var isLoginVerification by remember { mutableStateOf(false) }
+
+    // Watch for emailAuthStep changes to automatically switch to OTP verify mode
+    LaunchedEffect(emailAuthStep) {
+        when (emailAuthStep) {
+            SessionViewModel.EmailAuthStep.RegistrationOtp -> {
+                if (pendingRegistrationEmail.isNotBlank()) {
+                    sharedEmail = pendingRegistrationEmail
+                    isLoginVerification = false
+                    mode = AuthMode.OtpVerify
+                }
+            }
+            SessionViewModel.EmailAuthStep.LoginNeedsVerification -> {
+                if (pendingRegistrationEmail.isNotBlank()) {
+                    sharedEmail = pendingRegistrationEmail
+                    isLoginVerification = true
+                    mode = AuthMode.OtpVerify
+                }
+            }
+            else -> { /* No action needed for other states */ }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedLoginBackground()
@@ -122,7 +168,10 @@ fun LoginScreen(
                     text = when (mode) {
                         AuthMode.Login -> "Welcome back"
                         AuthMode.Register -> "Create your account"
-                        AuthMode.OtpVerify -> "Verify your email"
+                        AuthMode.OtpVerify -> if (isLoginVerification) "Verify to continue" else "Verify your email"
+                        AuthMode.ForgotPasswordEmail -> "Reset your password"
+                        AuthMode.ForgotPasswordOtp -> "Verify reset code"
+                        AuthMode.ForgotPasswordReset -> "Create new password"
                     },
                     color = Color.White.copy(alpha = 0.96f),
                     style = MaterialTheme.typography.headlineSmall,
@@ -133,7 +182,14 @@ fun LoginScreen(
                     text = when (mode) {
                         AuthMode.Login -> "Login to continue to FurSight Dashboard"
                         AuthMode.Register -> "Register with your email to get started"
-                        AuthMode.OtpVerify -> "Enter the 4-digit code sent to your email"
+                        AuthMode.OtpVerify -> if (isLoginVerification) {
+                            "Please verify your email before logging in. Enter the 6-digit code sent to your email."
+                        } else {
+                            "Enter the 6-digit code sent to your email"
+                        }
+                        AuthMode.ForgotPasswordEmail -> "Enter your email to receive a password reset code"
+                        AuthMode.ForgotPasswordOtp -> "Enter the 6-digit code we sent to your email"
+                        AuthMode.ForgotPasswordReset -> "Enter and confirm your new password"
                     },
                     color = Color.White.copy(alpha = 0.74f),
                     style = MaterialTheme.typography.bodyMedium
@@ -150,14 +206,15 @@ fun LoginScreen(
                                 onLogin(email, pass, rememberMe)
                             },
                             onGoogleSignIn = onGoogleSignIn,
-                            onGoRegister = { mode = AuthMode.Register }
+                            onGoRegister = { mode = AuthMode.Register },
+                            onForgotPassword = { mode = AuthMode.ForgotPasswordEmail }
                         )
 
                         AuthMode.Register -> RegisterForm(
                             onCreateAccount = { email, pass ->
                                 sharedEmail = email
                                 onRegister(email, pass)
-                                mode = AuthMode.OtpVerify
+                                // Note: Navigation to OTP screen is handled by emailAuthStep LaunchedEffect
                             },
                             onGoogleSignIn = onGoogleSignIn,
                             onBackToLogin = { mode = AuthMode.Login }
@@ -165,6 +222,9 @@ fun LoginScreen(
 
                         AuthMode.OtpVerify -> OtpVerifyForm(
                             email = sharedEmail,
+                            isSixDigit = true,
+                            title = "",
+                            subtitle = "",
                             onVerify = { otp ->
                                 onVerifyOtp(sharedEmail, otp)
                             },
@@ -173,7 +233,53 @@ fun LoginScreen(
                                 sharedEmail = ""
                                 mode = AuthMode.Register
                             },
-                            onBackToLogin = { mode = AuthMode.Login }
+                            onBackToLogin = {
+                                mode = AuthMode.Login
+                                onBackToLoginFromOtp()
+                            }
+                        )
+
+                        AuthMode.ForgotPasswordEmail -> ForgotPasswordEmailForm(
+                            onSubmit = { email ->
+                                sharedEmail = email
+                                onForgotPassword(email, { mode = AuthMode.ForgotPasswordOtp })
+                            },
+                            onBackToLogin = {
+                                mode = AuthMode.Login
+                                onCancelPasswordReset()
+                            }
+                        )
+
+                        AuthMode.ForgotPasswordOtp -> OtpVerifyForm(
+                            email = sharedEmail,
+                            isSixDigit = true,
+                            title = "Verify Reset Code",
+                            subtitle = "Enter the 6-digit code sent to your email",
+                            onVerify = { otp ->
+                                onVerifyResetOtp(otp, { mode = AuthMode.ForgotPasswordReset })
+                            },
+                            onResend = {
+                                onForgotPassword(sharedEmail, {})
+                            },
+                            onChangeEmail = {
+                                mode = AuthMode.ForgotPasswordEmail
+                            },
+                            onBackToLogin = {
+                                mode = AuthMode.Login
+                                onCancelPasswordReset()
+                            }
+                        )
+
+                        AuthMode.ForgotPasswordReset -> ForgotPasswordResetForm(
+                            onSubmit = { newPassword ->
+                                onResetPassword(newPassword) {
+                                    mode = AuthMode.Login
+                                }
+                            },
+                            onBackToLogin = {
+                                mode = AuthMode.Login
+                                onCancelPasswordReset()
+                            }
                         )
                     }
                 }
@@ -312,8 +418,9 @@ private fun FloatingOrbs() {
 @Composable
 private fun LoginForm(
     onLogin: (String, String, Boolean) -> Unit,
-    onGoogleSignIn: () -> Unit,
-    onGoRegister: () -> Unit
+    onGoogleSignIn: (Boolean) -> Unit,
+    onGoRegister: () -> Unit,
+    onForgotPassword: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -353,8 +460,8 @@ private fun LoginForm(
             )
             Text("Remember me", color = Color.White.copy(alpha = 0.90f))
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { }) {
-                Text("Forgot?", color = Color.White)
+            TextButton(onClick = onForgotPassword) {
+                Text("Forgot Password?", color = Color.White)
             }
         }
 
@@ -370,7 +477,7 @@ private fun LoginForm(
             Text("Login", fontWeight = FontWeight.ExtraBold)
         }
 
-        GoogleButton(onClick = onGoogleSignIn)
+        GoogleButton(onClick = { onGoogleSignIn(rememberMe) })
 
         TextButton(
             onClick = onGoRegister,
@@ -384,7 +491,7 @@ private fun LoginForm(
 @Composable
 private fun RegisterForm(
     onCreateAccount: (String, String) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: (Boolean) -> Unit,
     onBackToLogin: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
@@ -436,7 +543,7 @@ private fun RegisterForm(
             Text("Create account", fontWeight = FontWeight.ExtraBold)
         }
 
-        GoogleButton(onClick = onGoogleSignIn)
+        GoogleButton(onClick = { onGoogleSignIn(true) })
 
         TextButton(
             onClick = onBackToLogin,
@@ -450,7 +557,10 @@ private fun RegisterForm(
 @Composable
 private fun OtpVerifyForm(
     email: String,
-    onVerify: (otp4: String) -> Unit,
+    isSixDigit: Boolean = false,
+    title: String = "",
+    subtitle: String = "",
+    onVerify: (otp: String) -> Unit,
     onResend: () -> Unit,
     onChangeEmail: () -> Unit,
     onBackToLogin: () -> Unit
@@ -461,18 +571,36 @@ private fun OtpVerifyForm(
     var d2 by remember { mutableStateOf("") }
     var d3 by remember { mutableStateOf("") }
     var d4 by remember { mutableStateOf("") }
+    var d5 by remember { mutableStateOf("") }
+    var d6 by remember { mutableStateOf("") }
 
-    val otp = (d1 + d2 + d3 + d4).trim()
-    val canVerify = otp.length == 4 && otp.all { it.isDigit() }
+    val otp = if (isSixDigit) {
+        (d1 + d2 + d3 + d4 + d5 + d6).trim()
+    } else {
+        (d1 + d2 + d3 + d4).trim()
+    }
+    val requiredLength = if (isSixDigit) 6 else 4
+    val canVerify = otp.length == requiredLength && otp.all { it.isDigit() }
+
+    // Auto-submit when all digits are entered
+    LaunchedEffect(otp) {
+        if (canVerify) {
+            onVerify(otp)
+        }
+    }
+
+    // Use provided title/subtitle or defaults
+    val displayTitle = title.takeIf { it.isNotBlank() } ?: "Code sent to:"
+    val displaySubtitle = subtitle.takeIf { it.isNotBlank() } ?: email
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            text = "Code sent to:",
+            text = displayTitle,
             color = Color.White.copy(alpha = 0.75f),
             style = MaterialTheme.typography.bodySmall
         )
         Text(
-            text = if (email.isBlank()) "—" else email,
+            text = if (displaySubtitle.isBlank()) "—" else displaySubtitle,
             color = Color.White,
             fontWeight = FontWeight.Bold
         )
@@ -481,12 +609,16 @@ private fun OtpVerifyForm(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OtpBox(d1, onValue = { d1 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
             OtpBox(d2, onValue = { d2 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
             OtpBox(d3, onValue = { d3 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
-            OtpBox(d4, onValue = { d4 = it; if (it.isNotEmpty()) focusManager.clearFocus() }, focusManager)
+            OtpBox(d4, onValue = { d4 = it; if (it.isNotEmpty() && !isSixDigit) focusManager.clearFocus() else if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+            if (isSixDigit) {
+                OtpBox(d5, onValue = { d5 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+                OtpBox(d6, onValue = { d6 = it; if (it.isNotEmpty()) focusManager.clearFocus() }, focusManager)
+            }
         }
 
         Button(
@@ -544,8 +676,8 @@ private fun OtpBox(
             onNext = { focusManager.moveFocus(FocusDirection.Next) }
         ),
         modifier = Modifier
-            .width(56.dp)
-            .height(56.dp),
+            .width(48.dp)
+            .height(52.dp),
         shape = RoundedCornerShape(14.dp),
         colors = authFieldColors()
     )
@@ -617,3 +749,183 @@ private fun authFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Color.White.copy(alpha = 0.08f),
     unfocusedContainerColor = Color.White.copy(alpha = 0.06f)
 )
+
+/**
+ * Dialog for entering password to link Google account with existing email/password account.
+ *
+ * @param email The email address of the existing account
+ * @param onConfirm Callback when user confirms with password
+ * @param onDismiss Callback when user cancels the dialog
+ */
+@Composable
+fun LinkAccountPasswordDialog(
+    email: String,
+    onConfirm: (password: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                "Connect Your Accounts",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "We found another account with this email ($email). To connect them, please enter your password."
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = "Toggle password"
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(password) },
+                enabled = password.isNotBlank()
+            ) {
+                Text("Connect")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+/**
+ * Form for entering email address to request password reset.
+ */
+@Composable
+private fun ForgotPasswordEmailForm(
+    onSubmit: (String) -> Unit,
+    onBackToLogin: () -> Unit
+) {
+    var email by remember { mutableStateOf("") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AuthTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = "Email",
+            keyboardType = KeyboardType.Email
+        )
+
+        Button(
+            onClick = { onSubmit(email.trim()) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = email.isNotBlank(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF14B8A6),
+                contentColor = Color.Black
+            ),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Send Reset Code", fontWeight = FontWeight.ExtraBold)
+        }
+
+        TextButton(
+            onClick = onBackToLogin,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text("Back to Login", color = Color.White)
+        }
+    }
+}
+
+/**
+ * Form for entering and confirming new password after OTP verification.
+ */
+@Composable
+private fun ForgotPasswordResetForm(
+    onSubmit: (String) -> Unit,
+    onBackToLogin: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showConfirm by remember { mutableStateOf(false) }
+
+    val canSubmit = password.isNotBlank() &&
+                    password.length >= 6 &&
+                    password == confirmPassword
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AuthTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = "New password",
+            keyboardType = KeyboardType.Password,
+            isPassword = true,
+            showPassword = showPassword,
+            onTogglePassword = { showPassword = !showPassword }
+        )
+
+        AuthTextField(
+            value = confirmPassword,
+            onValueChange = { confirmPassword = it },
+            label = "Confirm password",
+            keyboardType = KeyboardType.Password,
+            isPassword = true,
+            showPassword = showConfirm,
+            onTogglePassword = { showConfirm = !showConfirm }
+        )
+
+        // Validation hint
+        if (password.isNotBlank() && password.length < 6) {
+            Text(
+                text = "Password must be at least 6 characters",
+                color = Color(0xFFFF6B6B),
+                style = MaterialTheme.typography.bodySmall
+            )
+        } else if (confirmPassword.isNotBlank() && password != confirmPassword) {
+            Text(
+                text = "Passwords do not match",
+                color = Color(0xFFFF6B6B),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        Button(
+            onClick = { onSubmit(password) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = canSubmit,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF14B8A6),
+                contentColor = Color.Black
+            ),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Reset Password", fontWeight = FontWeight.ExtraBold)
+        }
+
+        TextButton(
+            onClick = onBackToLogin,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text("Back to Login", color = Color.White)
+        }
+    }
+}
