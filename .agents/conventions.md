@@ -1,43 +1,102 @@
 # Conventions — Standard
 
-These are the **universal coding standards** for FurSight. Legacy code may not comply, but new files and any file you modify should be brought into alignment.
+These are the **universal coding standards** for FurSight. Follow Kotlin official conventions and Android best practices. Architecture standards are defined in `architecture.md`.
 
-## Naming
+## Naming Conventions
 
 | Type | Convention | Example |
 |------|------------|---------|
-| Class / Interface | PascalCase | `PetRepository`, `AppViewModel` |
+| Class / Interface | PascalCase | `PetRepository`, `AuthViewModel` |
 | Function / Property | camelCase | `savePet()`, `isLoading` |
 | Constants | SCREAMING_SNAKE_CASE | `MAX_RETRY_COUNT` |
 | Packages | lowercase, no underscores | `com.learning.multipet.data` |
 | Composable Function | PascalCase | `@Composable fun PetListScreen()` |
-| ViewModel Class | `<Feature>ViewModel` | `AppViewModel`, `AuthViewModel` |
-| Repository Interface | `<Domain>Repository` | `PetRepository` |
-| Repository Implementation | `<Domain>RepositoryImpl` or `Default<Domain>Repository` | `DefaultPetRepository` |
-| DataStore Wrapper | `<Domain>LocalStore` | `UserProfileLocalStore` |
+| ViewModel Class | `<Feature>ViewModel` | `AuthViewModel`, `HomeViewModel` |
+| Repository Interface | `<Feature>Repository` | `PetRepository`, `AuthRepository` |
+| Repository Implementation | `Default<Feature>Repository` | `DefaultPetRepository` |
+| Use Case | `<Action>UseCase` | `SignInUseCase`, `CompleteSignUpUseCase` |
 
-## Kotlin & Compose
+## Kotlin Code Style
 
-- **Imports:** Order: `android.*` → `androidx.*` → `com.*` → `org.*` → `kotlin.*` → `java.*`. Avoid wildcard imports (e.g., `.*`).
-- **Modifier Order:** Place common modifiers first: `Modifier.fillMaxSize().padding(16.dp).background(...)`.
-- **State Hoisting:** Composables must be stateless. All mutable state lives in the ViewModel and flows down via parameters.
-- **Recomposition:** Avoid unnecessary lambda allocations inside Composables. Use `remember` for expensive objects.
+### File Organization
+- One class/interface per file (name matches class)
+- Multiple closely related declarations allowed in same file
+- Class layout: properties → secondary constructors → methods → companion object
+- Keep related methods together, not alphabetically
 
-## Error Handling (Mandatory)
+### Naming Rules
+- Packages: lowercase, no underscores (`com.learning.multipet.data`)
+- Classes: PascalCase, descriptive nouns (`PetRepository`, `UserProfile`)
+- Functions: camelCase, descriptive verbs (`savePet`, `loadUserData`)
+- Constants: SCREAMING_SNAKE_CASE (`MAX_RETRY_COUNT`, `DEFAULT_TIMEOUT`)
+- Private backing properties: underscore prefix (`_elementList`)
 
-All asynchronous operations (network, DB) must use a sealed `UiState<T>` to represent loading, success, and error states uniformly.
+### Imports
+- Order: `android.*` → `androidx.*` → `com.*` → `org.*` → `kotlin.*` → `java.*`
+- Avoid wildcard imports (`.*`)
+- Remove unused imports
 
-**Define it once** (`ui/UiState.kt`):
+### Formatting
+- 4-space indentation (no tabs)
+- Opening brace at end of line, closing brace on new line
+- Line length: ~120 characters max
+- One statement per line
+
+## Jetpack Compose Conventions
+
+### Composable Functions
+- PascalCase naming (`PetListScreen`, `UserProfileCard`)
+- Add `@Composable` annotation
+- Keep functions small and focused
+- State hoisting: lift state to caller when possible
+
+### Modifier Order
+Place common modifiers first:
 ```kotlin
-sealed class UiState<out T> {
-    object Loading : UiState<Nothing>()
-    data class Success<T>(val data: T) : UiState<T>()
-    data class Error(val message: String, val throwable: Throwable? = null) : UiState<Nothing>()
-}
+Modifier
+    .fillMaxSize()
+    .padding(16.dp)
+    .background(Color.White)
+    .clickable { onClick() }
 ```
-Usage in ViewModel:
+
+### State Management
+- Use `remember` for local state
+- Use `rememberSaveable` for state that survives recomposition
+- Collect `StateFlow` with `collectAsState()`
+- Avoid unnecessary lambda allocations
+
+### Performance
+- Use `key()` parameters in list composables
+- Prefer stable types for parameters
+- Avoid expensive calculations in composable bodies
+- Use `derivedStateOf` for computed state
+
+## Android Conventions
+
+### Resource Naming
+- Layouts: `snake_case` (`activity_main.xml`, `item_pet.xml`)
+- Strings: `snake_case` with prefixes (`pet_name_hint`, `error_message`)
+- Drawables: `snake_case` (`ic_pet_icon`, `bg_card_background`)
+
+### ViewModel Best Practices
+- Expose `StateFlow` for UI state
+- Use `SharedFlow` for one-off events
+- Coroutines in `viewModelScope`
+- No Android framework imports in ViewModels (except Lifecycle)
+
+### Coroutines
+- Use structured concurrency
+- Prefer `viewModelScope` in ViewModels
+- Use appropriate dispatchers (IO for network/database, Main for UI)
+- Handle exceptions properly
+
+## Error Handling
+
+Use `UiState<T>` pattern for async operations (defined in `core/ui/UiState.kt`):
 
 ```kotlin
+// ViewModel
 private val _uiState = MutableStateFlow<UiState<List<Pet>>>(UiState.Loading)
 val uiState: StateFlow<UiState<List<Pet>>> = _uiState.asStateFlow()
 
@@ -48,64 +107,56 @@ fun loadPets() = viewModelScope.launch {
         UiState.Error("Failed to load pets", e)
     }
 }
-```
-Usage in Composable:
 
-```kotlin
+// Composable
 when (val state = viewModel.uiState.collectAsState().value) {
     is UiState.Loading -> CircularProgressIndicator()
     is UiState.Success -> PetList(state.data)
     is UiState.Error -> Text("Error: ${state.message}")
 }
 ```
+
 ## Dependency Injection (Koin)
-- Use Koin constructor injection for all ViewModels and Repositories.
-- Do not use object singletons for dependencies (use Koin single { }).
-- Do not use default argument values for injected dependencies.
+
+- Constructor injection only
+- No default argument values for dependencies
+- Use Koin `single { }` instead of object singletons
 
 ```kotlin
 // ✅ Correct
-class AppViewModel(
-    private val petRepo: PetRepository,
-    private val authRepo: AuthRepository,
-    private val phiRepo: PhiRepository
+class AuthViewModel(
+    private val authRepository: AuthRepository,
+    private val sessionStore: SessionStore
 ) : ViewModel()
 
-// ❌ Incorrect (Legacy pattern to avoid)
-class AppViewModel(
-    private val repo: Repository = Repository()
+// ❌ Incorrect
+class AuthViewModel(
+    private val repo: AuthRepository = AuthRepository()
 ) : ViewModel()
 ```
-## Repository Pattern
-- Define an interface for each repository.
-- Implement with Impl or Default suffix.
-- Repository exposes Flow<T> or StateFlow<T> for reactive state.
-- Repository decides whether to fetch from network (Supabase) or local (cache/DataStore).
 
-```kotlin
-// ✅ Correct
-interface PetRepository {
-    suspend fun getPets(): List<Pet>
-    suspend fun insertPet(pet: Pet): Pet
-    fun observePets(): Flow<List<Pet>> // if using reactive cache
-}
+## Testing Conventions
 
-class DefaultPetRepository(
-    private val supabaseClient: SupabaseClient,
-    private val localCache: MutableStateFlow<List<Pet>> // or DataStore
-) : PetRepository { ... }
-```
-## Testing (Target)
-- Unit Tests: Use `kotlinx-coroutines-test` and `MockK` for ViewModels and Repositories. Place in `src/test/`.
-- Instrumentation Tests: Use Compose Test APIs. Place in `src/androidTest/`.
-- Rule: Every new Repository must have unit tests. Every new ViewModel must have unit tests for its state flow.
+### Unit Tests
+- Place in `src/test/`
+- Use `kotlinx-coroutines-test` for coroutines
+- Use MockK for mocking
+- Test naming: `` `should do something when condition` ``
 
-## Development Checklist (Definition of Done)
-Before submitting a change (new feature, bug fix, or refactor), ensure:
-- [ ] No default-arg constructors for ViewModels.
-- [ ] Uses `UiState<T>` sealed class for loading/error in async operations.
-- [ ] No direct Supabase/network client calls in UI or ViewModel (goes through Repository).
-- [ ] Compose functions are stateless.
-- [ ] Secrets are not hardcoded (Maps key moved to `local.properties`).
-- [ ] Follows naming conventions defined above.
-- [ ] New repositories/ViewModels include basic unit tests.
+### Instrumentation Tests
+- Place in `src/androidTest/`
+- Use Compose Test APIs for UI tests
+- Test naming with underscores: `test_login_with_valid_credentials`
+
+## Code Quality Checklist
+
+Before submitting changes:
+- [ ] Follows naming conventions
+- [ ] No wildcard imports
+- [ ] Proper error handling with `UiState<T>`
+- [ ] No hardcoded secrets
+- [ ] Composables are stateless where possible
+- [ ] ViewModels use constructor injection
+- [ ] Coroutines use appropriate scopes
+- [ ] Code is properly formatted
+- [ ] Comments added only when necessary
