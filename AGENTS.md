@@ -1,8 +1,8 @@
 # FurSight
 
-Android pet-care management thesis project (`com.learning.multipet`). Users manage pets (dogs/cats), track health logs, get AI-powered advice (Phi-4), and find nearby vets.
+Native Android pet-care management thesis project (`com.learning.multipet`). Users manage pets (dogs/cats), track health logs, get AI-powered advice (Phi-4), and find nearby vets.
 
-**Project Context:** The codebase is transitioning from a legacy prototype (in-memory caches, manual DI) to a clean, maintainable architecture. The `architecture.md` and `conventions.md` files define the **standards** to follow for all work — new features, bug fixes, and code cleanup.
+**Project Context:** The codebase follows a hybrid layer-based with feature grouping architecture (Google-recommended approach). The `architecture.md` and `conventions.md` files define the **standards** to follow for all work — new features, bug fixes, and code cleanup.
 
 ## Tech Stack (Target)
 - Language: Kotlin 2.0.21
@@ -10,7 +10,7 @@ Android pet-care management thesis project (`com.learning.multipet`). Users mana
 - Build: Gradle (Kotlin DSL), AGP 8.7.3
 - Platforms: minSdk 24, targetSdk 35
 - Backend: **Supabase** (Auth, PostgREST, Storage) with Ktor HTTP client
-- AI: **Phi-4-mini-instruct** (OkHttp client) — Gemini is a placeholder and will be removed.
+- AI: **Phi-4-mini-instruct** (OkHttp client) — Gemini is a placeholder and will be removed in the future.
 - Maps: Google Maps Compose + Play Services Location
 - DI: **Koin** (standard for new code)
 - Persistence: DataStore (preferences) + Supabase (remote)
@@ -41,6 +41,15 @@ adb shell am start -n com.learning.multipet/.MainActivity
 
 # Run emulator
 emulator -avd Pixel_8
+
+# Run unit tests
+.\gradlew test
+
+# Run instrumentation tests
+.\gradlew connectedAndroidTest
+
+# Run lint
+.\gradlew lint
 ```
 ## Code Style & Architecture
 - Follow Kotlin coding conventions in `conventions.md`.
@@ -49,7 +58,16 @@ emulator -avd Pixel_8
 
 ## Security
 - Secrets live in `local.properties` (gitignored). Never commit real keys.
-- Critical: Move the Google Maps API key out of `AndroidManifest.xml` into `local.properties` (use `BuildConfig` or manifest placeholders).
+- Move Google Maps API key from `AndroidManifest.xml` to `local.properties` (use `BuildConfig` or manifest placeholders).
+- Never log sensitive data (tokens, passwords, PII).
+- Use Supabase Row Level Security (RLS) policies for data access control.
+- Validate all user inputs before processing or storage.
+
+## Testing
+- Unit tests for ViewModels and Repositories using `kotlinx-coroutines-test` and `MockK`.
+- Instrumentation tests for Compose UI using Compose Test APIs.
+- Test coverage target: 70% for new features.
+- Place unit tests in `src/test/`, instrumentation tests in `src/androidTest/`.
 
 ## Permissions (Agent Scope)
 - Allowed without asking: Edit Kotlin/XML/Gradle files, add resources, run gradlew commands.
