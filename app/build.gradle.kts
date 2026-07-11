@@ -15,11 +15,11 @@ val localProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.learning.multipet"
+    namespace = "com.thesis.fursight"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.learning.multipet"
+        applicationId = "com.thesis.fursight"
         minSdk = 24
         targetSdk = 35
         versionCode = 1

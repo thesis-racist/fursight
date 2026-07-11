@@ -9,7 +9,7 @@ These are the **universal coding standards** for FurSight. Follow Kotlin officia
 | Class / Interface | PascalCase | `PetRepository`, `AuthViewModel` |
 | Function / Property | camelCase | `savePet()`, `isLoading` |
 | Constants | SCREAMING_SNAKE_CASE | `MAX_RETRY_COUNT` |
-| Packages | lowercase, no underscores | `com.learning.multipet.data` |
+| Packages | lowercase, no underscores | `com.thesis.fursight.feature.pet.data` |
 | Composable Function | PascalCase | `@Composable fun PetListScreen()` |
 | ViewModel Class | `<Feature>ViewModel` | `AuthViewModel`, `HomeViewModel` |
 | Repository Interface | `<Feature>Repository` | `PetRepository`, `AuthRepository` |
@@ -25,7 +25,7 @@ These are the **universal coding standards** for FurSight. Follow Kotlin officia
 - Keep related methods together, not alphabetically
 
 ### Naming Rules
-- Packages: lowercase, no underscores (`com.learning.multipet.data`)
+- Packages: lowercase, no underscores (`com.thesis.fursight.feature.pet.data`)
 - Classes: PascalCase, descriptive nouns (`PetRepository`, `UserProfile`)
 - Functions: camelCase, descriptive verbs (`savePet`, `loadUserData`)
 - Constants: SCREAMING_SNAKE_CASE (`MAX_RETRY_COUNT`, `DEFAULT_TIMEOUT`)
