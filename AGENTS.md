@@ -1,8 +1,8 @@
 # FurSight
 
-Native Android pet-care management thesis project (`com.learning.multipet`). Users manage pets (dogs/cats), track health logs, get AI-powered advice (Phi-4), and find nearby vets.
+Native Android pet-care management thesis project (`com.thesis.fursight`). Users manage pets (dogs/cats), track health logs, get AI-powered advice (Phi-4), and find nearby vets.
 
-**Project Context:** The codebase follows a hybrid layer-based with feature grouping architecture (Google-recommended approach). The `architecture.md` and `conventions.md` files define the **standards** to follow for all work — new features, bug fixes, and code cleanup.
+**Project Context:** The codebase follows a feature-first architecture (see `architecture.md`). The `architecture.md` and `conventions.md` files define the **standards** to follow for all work — new features, bug fixes, and code cleanup. This file, not those, is where current reality (as opposed to the target standard) is tracked — see "Current State & Migration Notes" below before assuming any file matches the standard.
 
 ## Tech Stack (Target)
 - Language: Kotlin 2.0.21
@@ -37,7 +37,7 @@ Ensure the Google Maps API key is never hardcoded in the manifest for production
 .\gradlew installDebug
 
 # Launch app
-adb shell am start -n com.learning.multipet/.MainActivity
+adb shell am start -n com.thesis.fursight/.MainActivity
 
 # Run emulator
 emulator -avd Pixel_8
@@ -53,8 +53,26 @@ emulator -avd Pixel_8
 ```
 ## Code Style & Architecture
 - Follow Kotlin coding conventions in `conventions.md`.
-- Target architecture is defined in `architecture.md`.
-- All new code must align with these standards; when touching legacy files, bring them toward compliance.
+- Target architecture is defined in `architecture.md` — feature-first (`feature/<name>/{data,domain,presentation,di}`), not yet fully realized. See below for what's actually live today.
+- New code should follow `architecture.md` from the start. Don't rewrite an untouched file just because it doesn't match yet — see Migration Policy.
+
+## Current State & Migration Notes
+
+Traced directly against the codebase — verify before assuming either "legacy" or "new-looking" implies live or dead.
+
+**Live, despite not matching the target structure yet:**
+- `viewmodel/AppViewModel.kt` and `viewmodel/SessionViewModel.kt` are the real production ViewModels — constructed via `koinViewModel()` in `MainActivity.kt`, used by every real screen. Not legacy in the sense of "safe to ignore," just not yet moved into `feature/*/presentation/`.
+- `data/Repository.kt`, `data/PetRepository.kt`, `data/UserProfileRepository.kt`, `data/GoogleSignInManager.kt`, `data/UserProfileStore.kt`, `data/PetProfile.kt` are live and deliberately kept — the `Default*Repository` classes in `data/*/repository/` wrap them (documented in their own KDoc as an intentional adapter over the legacy implementation, not accidental duplication). Don't delete these without checking whether a `Default*` class still depends on them.
+
+**Built, wired into Koin, but not connected to any screen — orphaned, not "the new version in progress":**
+- `presentation/auth/viewmodel/AuthViewModel.kt` (+ `presentation/auth/state/AuthUiState.kt`)
+- `presentation/home/viewmodel/HomeViewModel.kt` (+ `presentation/home/state/HomeUiState.kt`)
+- `presentation/settings/viewmodel/SettingsViewModel.kt`
+- `domain/auth/usecases/SignInUseCase.kt`
+
+Before writing any new `feature/auth/presentation/` or `feature/pet/presentation/` code: decide whether these four files are the starting point or get deleted and rebuilt. Don't assume either way, and don't leave a fifth orphaned file next to them — this has already happened once.
+
+**Migration Policy:** conservative. New code and explicit refactor requests follow `architecture.md`. Don't restructure a file into the new `feature/` layout just because you're touching it for an unrelated reason — migrate one feature at a time, deliberately, not opportunistically.
 
 ## Security
 - Secrets live in `local.properties` (gitignored). Never commit real keys.

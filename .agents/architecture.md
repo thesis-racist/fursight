@@ -1,277 +1,166 @@
 # Architecture — Standard
 
-This document defines the **standard architecture** for FurSight. The project follows a **hybrid layer-based with feature grouping** approach combining clean architecture principles with practical single-module organization.
+This document defines the **standard architecture** for FurSight: feature-first, clean-architecture layering, Koin DI. It describes what all code — new or touched — should look like. It does not track current implementation status or migration progress; that lives in `AGENTS.md`.
 
 ## Core Principles
-- **Single-Activity** with Jetpack Compose navigation
-- **Hybrid structure** — Top-level packages are layers (`data/`, `domain/`, `presentation/`); each layer is organized by feature (`auth/`, `pet/`, `log/`, `ai/`)
-- **Unidirectional Data Flow** — UI events → ViewModel → State updates → UI recomposition
-- **Repository Pattern** — Single source of truth per domain; interface in domain, implementation in data
-- **Dependency Injection** — Koin for constructor injection
-- **Pure Domain Layer** — No Android framework dependencies
+
+- **Single-Activity** with Compose, single-module app.
+- **Feature-first** — top-level packages are features (`auth/`, `pet/`, `log/`, `ai/`, `user/`, `vets/`); each feature contains its own `data/domain/presentation/di`.
+- **Unidirectional Data Flow (MVVM)** — UI events → ViewModel → `StateFlow<UiState<T>>` → recomposition.
+- **Repository Pattern** — interface in `domain/repository`, implementation in `data/repository`.
+- **Dependency Injection** — Koin, constructor injection, one module per feature.
+- **Pure Domain Layer** — no Android framework imports in `domain/`.
 
 ## Package Structure
 
-Single-module app with hybrid layer-based + feature grouping:
-
 ```
-com.learning.multipet/
-├── data/                          # Data layer implementations
-│   ├── auth/                      # Auth feature data
-│   │   ├── datasource/            # Supabase, DataStore, etc.
-│   │   └── repository/            # Repository implementations
-│   ├── pet/                       # Pet feature data
-│   │   ├── datasource/
-│   │   └── repository/
-│   ├── log/                       # Log feature data
-│   │   ├── datasource/
-│   │   └── repository/
-│   ├── user/                      # User profile data
-│   │   ├── datasource/
-│   │   └── repository/
-│   └── ai/                        # AI feature data
-│       └── repository/
-├── domain/                        # Domain layer (pure Kotlin)
-│   ├── auth/                      # Auth feature domain
-│   │   ├── models/                # Domain models
-│   │   ├── repository/            # Repository interfaces
-│   │   └── usecases/              # Optional use cases
-│   ├── pet/                       # Pet feature domain
-│   │   ├── models/
-│   │   ├── repository/
-│   │   └── usecases/
-│   ├── log/                       # Log feature domain
-│   │   ├── models/
-│   │   ├── repository/
-│   │   └── usecases/
-│   ├── user/                      # User profile domain
-│   │   ├── models/
-│   │   └── repository/
-│   └── ai/                        # AI feature domain
-│       ├── models/
-│       └── repository/
-├── presentation/                  # Presentation layer
-│   ├── auth/                      # Auth feature presentation
-│   │   ├── viewmodel/             # AuthViewModel
-│   │   └── state/                 # AuthUiState, AuthStep
-│   ├── pet/                       # Pet feature presentation
-│   │   ├── viewmodel/
-│   │   └── state/
-│   ├── log/                       # Log feature presentation
-│   │   ├── viewmodel/
-│   │   └── state/
-│   ├── home/                      # Home/dashboard presentation
-│   │   ├── viewmodel/
-│   │   └── state/
-│   └── settings/                  # Settings presentation
-│       └── viewmodel/
-├── ui/                            # Shared UI components
-│   ├── common/                    # Reusable composables
-│   ├── screens/                   # Legacy screens (migrate to presentation)
-│   └── Theme.kt                   # App theming
-├── di/                            # Dependency injection
-│   └── AppModule.kt               # Koin modules
-├── core/                          # Core utilities
-│   └── ui/                        # UiState, common UI utilities
-├── MainActivity.kt                # Single activity entry point
-└── MyApp.kt                       # Application class
+com.thesis.fursight/
+├── feature/
+│   ├── auth/
+│   │   ├── data/
+│   │   │   ├── local/          # DataStore (session), device-local auth state
+│   │   │   ├── remote/         # Supabase Auth calls
+│   │   │   ├── mapper/         # remote/local model → domain model
+│   │   │   └── repository/     # AuthRepository implementation
+│   │   ├── domain/
+│   │   │   ├── model/          # pure Kotlin: AuthProvider, etc.
+│   │   │   ├── repository/     # AuthRepository interface
+│   │   │   └── usecase/        # optional — see Use Case Guidelines
+│   │   ├── presentation/
+│   │   │   ├── screen/         # LoginScreen, etc.
+│   │   │   ├── viewmodel/
+│   │   │   └── components/     # composables used only within auth
+│   │   └── di/                 # this feature's Koin module
+│   ├── pet/                    # same shape — Pet, Species, pet CRUD
+│   ├── log/                    # same shape — LogEntry, LogType, health logging
+│   ├── ai/                     # same shape — PhiRepository, ChatMessage
+│   ├── user/                   # same shape — UserProfile (no screen yet — build when needed)
+│   └── vets/                   # same shape — VetMapScreen exists; data/domain built when
+│                                # the feature needs more than a direct Maps SDK call
+├── core/
+│   ├── network/                 # Supabase client setup, shared network config
+│   ├── ui/                      # cross-feature composables + theme (Theme.kt, ThemeViewModel, etc.)
+│   ├── common/                  # cross-cutting concerns used by 2+ features (e.g. permission
+│   │                             # request flow) — not a dumping ground, only real cross-feature code
+│   ├── model/                   # only for a model genuinely shared across 2+ features — don't
+│   │                             # scaffold this empty
+│   └── util/                    # pure stateless helpers (formatting, validation) — no Android
+│                                 # framework dependency beyond basics, no shared state
+├── di/
+│   └── AppModule.kt             # aggregates each feature's di/ module
+├── MainActivity.kt
+└── MyApp.kt
 ```
 
-## Layer Responsibilities
+`core/common` vs. `core/util`, settled: `common` is cross-cutting logic tied to Android/UI (e.g. the permission flow used by both `pet` and `vets`); `util` is pure functions with no framework dependency. If something could live in either, it's `util`.
 
-### Data Layer (`data/`)
-Provide data to domain layer, abstracting Supabase/DataStore/cache.
+## Layer Responsibilities (within each feature)
 
-**Per feature:** `datasource/` (raw access), `repository/` (implementations)
+| Layer | Responsibility | Depends on | Must not depend on |
+|---|---|---|---|
+| `presentation/screen` | Composables. Stateless, render state, forward events. | `presentation/viewmodel`, `presentation/components`, `core/ui` | `data`, `domain` directly |
+| `presentation/viewmodel` | Owns `StateFlow<UiState<T>>`, orchestrates `domain`/`data` calls, `viewModelScope`. | `domain` (or `data` directly if no use case) | Compose imports |
+| `domain/usecase` | Optional — see Use Case Guidelines. | `domain/repository`, `domain/model` | `data`, `presentation`, Android framework |
+| `domain/repository` | Interface only. | `domain/model` | `data`, `presentation` |
+| `data/repository` | Implements `domain/repository`, combines `local`+`remote`. | `data/local`, `data/remote`, `data/mapper` | `domain/usecase`, `presentation` |
+| `data/mapper` | Converts remote/local models → `domain/model`. | `domain/model` | — |
 
-**Rules:**
-- Repository implementations live here (`DefaultAuthRepository`)
-- Android-specific code allowed (Context, Uri)
-- Expose domain models, not data source models
-- All network operations are `suspend`
+## Use Case Guidelines
 
-### Domain Layer (`domain/`)
-Business logic and use cases. Pure Kotlin, no Android dependencies.
-
-**Per feature:** `models/` (domain models), `repository/` (interfaces), `usecases/` (optional)
-
-**Rules:**
-- Repository interfaces defined here (`AuthRepository`)
-- Platform-agnostic models (no Context, Uri)
-- Use cases optional for complex logic only
-
-### Presentation Layer (`presentation/`)
-UI logic and state management per feature.
-
-**Per feature:** `viewmodel/` (ViewModels), `state/` (UiState)
-
-**Rules:**
-- Expose `StateFlow<UiState<T>>` for UI state
-- No direct repository calls
-- No Compose imports in ViewModels
-- Resolve via `koinViewModel()`
-
-### UI Layer (`ui/`)
-Shared components and screens.
-
-**Structure:** `common/` (reusable composables), `screens/` (legacy, migrate), `Theme.kt`
-
-**Rules:**
-- Stateless composables
-- No business logic
-- Collect state from ViewModels
-
-## Use Cases (Optional)
-
-Use cases for complex business logic involving multiple repositories or cross-feature coordination. Skip for simple CRUD operations.
-
-**Example:**
-```kotlin
-class CompleteSignUpUseCase(
-    private val authRepository: AuthRepository,
-    private val userProfileRepository: UserProfileRepository
-) {
-    suspend operator fun invoke(
-        email: String,
-        password: String,
-        profile: UserProfile
-    ): Result<Unit> {
-        return authRepository.signUp(email, password)
-            .flatMap { userProfileRepository.createProfile(profile) }
-    }
-}
-```
+Optional. Add a `usecase` only when logic is genuinely reused across ViewModels or combines multiple repositories with real complexity. Simple pass-through calls stay direct — `viewmodel → repository`, no use case in between.
 
 ## Dependency Rules
 
-**Allowed:** Presentation → Domain, Presentation → UI, Data → Domain, Data → Data
-**Prohibited:** Domain → Data, Domain → Presentation, Data → Presentation, Presentation → Data
+- `presentation → domain → data`, or `presentation → data` directly when there's no use case.
+- No feature imports another feature's `data`/`domain`/`presentation` directly. Cross-feature needs go through `core/`.
+- `core/*` may be depended on by any feature. Nothing in `core/` depends on a feature.
+- `domain/` never imports Android framework classes, `data/`, or `presentation/`.
 
-## Repository Pattern
+## Repository Pattern Standards
 
-**Interface (domain):**
+**Interface (`domain/repository`):**
 ```kotlin
-// domain/auth/repository/AuthRepository.kt
+// feature/auth/domain/repository/AuthRepository.kt
 interface AuthRepository {
     suspend fun signIn(email: String, password: String): Result<Unit>
-    suspend fun signUp(email: String, password: String): Result<Unit>
     fun getCurrentUserId(): String?
 }
 ```
 
-**Implementation (data):**
+**Implementation (`data/repository`):**
 ```kotlin
-// data/auth/repository/DefaultAuthRepository.kt
+// feature/auth/data/repository/DefaultAuthRepository.kt
 class DefaultAuthRepository(
-    private val authDataSource: SupabaseAuthDataSource,
-    private val sessionStore: SessionStore
+    private val remote: SupabaseAuthDataSource,
+    private val local: SessionStore
 ) : AuthRepository {
-    override suspend fun signIn(email: String, password: String): Result<Unit> {
-        return runCatching { authDataSource.signInWithEmail(email, password) }
-    }
+    override suspend fun signIn(email: String, password: String): Result<Unit> =
+        runCatching { remote.signInWithEmail(email, password) }
 }
 ```
 
-**Naming:** Interface: `<Feature>Repository`, Implementation: `Default<Feature>Repository`
+**Naming:** interface `<Feature>Repository`, implementation `Default<Feature>Repository`.
 
 ## State Management
 
-Use `UiState<T>` pattern (defined in `conventions.md`):
+One sealed `UiState<T>` per screen/concern, defined once in `core/ui`:
 
 ```kotlin
-// ViewModel
-private val _uiState = MutableStateFlow<UiState<List<Pet>>>(UiState.Loading)
-val uiState: StateFlow<UiState<List<Pet>>> = _uiState.asStateFlow()
-
-fun loadPets() = viewModelScope.launch {
-    _uiState.value = try {
-        UiState.Success(petRepository.getPets())
-    } catch (e: Exception) {
-        UiState.Error("Failed to load pets", e)
-    }
+sealed class UiState<out T> {
+    object Loading : UiState<Nothing>()
+    data class Success<T>(val data: T) : UiState<T>()
+    data class Error(val message: String, val throwable: Throwable? = null) : UiState<Nothing>()
 }
 ```
 
-Feature-specific state in `presentation/<feature>/state/`:
-```kotlin
-sealed class AuthUiState {
-    object Idle : AuthUiState()
-    object Loading : AuthUiState()
-    data class Success(val message: String = "") : AuthUiState()
-    data class Error(val message: String) : AuthUiState()
-}
-```
+## Koin DI Organization
 
-## Koin DI
-
-Organize by feature in `di/AppModule.kt`:
+One module per feature, aggregated at the root:
 
 ```kotlin
-val appModule = module {
-    // Data sources
-    single { SupabaseClient.client }
-    single { SessionStore(androidContext()) }
-
-    // Auth feature
-    single { SupabaseAuthDataSource(get()) }
+// feature/auth/di/AuthModule.kt
+val authModule = module {
+    single { SupabaseAuthDataSource() }
     single<AuthRepository> { DefaultAuthRepository(get(), get()) }
-    viewModel { AuthViewModel(get(), get(), get()) }
-
-    // Pet feature
-    single { PetLocalCache() }
-    single<PetRepository> { DefaultPetRepository(get(), get()) }
-    viewModel { HomeViewModel(get(), get(), get()) }
+    viewModel { AuthViewModel(get()) }
 }
+
+// di/AppModule.kt
+val appModule = module {} // shared/core bindings only
+val allModules = listOf(appModule, authModule, petModule, logModule, aiModule, userModule, vetsModule)
 ```
 
 ## Data Flow Example
 
 ```kotlin
-// 1. UI emits event
-AddPetScreen(onSaveClick = { petData, imageUri -> viewModel.addPet(petData, imageUri) })
+// feature/pet/presentation/screen/AddPetScreen.kt
+AddPetScreen(onSaveClick = { pet, imageUri -> viewModel.addPet(pet, imageUri) })
 
-// 2. ViewModel processes
-fun addPet(pet: Pet, imageUri: Uri? = null) {
-    viewModelScope.launch {
-        _uiState.value = HomeUiState.Loading
-        val result = petRepository.createPet(pet)
-        result.onSuccess { _uiState.value = HomeUiState.Success(it) }
-              .onFailure { _uiState.value = HomeUiState.Error(it.message ?: "Failed") }
+// feature/pet/presentation/viewmodel/PetViewModel.kt
+fun addPet(pet: Pet, imageUri: Uri?) = viewModelScope.launch {
+    _uiState.value = UiState.Loading
+    _uiState.value = try {
+        UiState.Success(petRepository.createPet(pet))
+    } catch (e: Exception) {
+        UiState.Error(e.message ?: "Failed to add pet", e)
     }
 }
 
-// 3. Repository abstracts data sources
-override suspend fun createPet(pet: Pet): Result<Pet> {
-    return remoteDataSource.createPet(pet.toLegacyPet())
-        .map { it.toDomainPet().also { localCache.addPet(it) } }
-}
-
-// 4. State flows to UI
-when (val state = viewModel.uiState.collectAsState().value) {
-    is HomeUiState.Loading -> CircularProgressIndicator()
-    is HomeUiState.Success -> ShowSuccessMessage(state.data)
-    is HomeUiState.Error -> ShowError(state.message)
+// feature/pet/data/repository/DefaultPetRepository.kt
+override suspend fun createPet(pet: Pet): Pet {
+    val remotePet = remote.createPet(mapper.toRemote(pet))
+    local.addPet(mapper.toDomain(remotePet))
+    return mapper.toDomain(remotePet)
 }
 ```
 
-## Migration Strategy
-
-**Current state:** Mixed architecture with legacy files (`data/`, `ui/screens/`) and new clean architecture (`domain/`, `presentation/`).
-
-**Approach:**
-- New features: Follow hybrid structure immediately
-- Existing features: Migrate when touched (interfaces → domain, implementations → data, ViewModels → presentation)
-- Keep legacy working during migration
-
-**Priority:** Auth → Pet → Log → AI → User profile
-
 ## Prohibited Patterns
 
-- ❌ Default-arg constructors for ViewModels
-- ❌ Multiple StateFlow booleans for loading/error - use sealed UiState
-- ❌ Direct Supabase/OkHttp calls in UI/ViewModels
-- ❌ Business logic in UI layer
-- ❌ Hardcoded secrets - use local.properties
-- ❌ Domain → Data/Presentation dependencies
-- ❌ Repository implementations in domain layer
-- ❌ Object singletons - use Koin `single { }`
+- ❌ Room, or any local database — Supabase is the only persistence backend.
+- ❌ Cross-feature imports — a feature depending on another feature's internals directly.
+- ❌ Default-arg constructors for ViewModels or Repositories — Koin provides everything.
+- ❌ Multiple `StateFlow` booleans for loading/error — use sealed `UiState`.
+- ❌ Business logic in `presentation/screen` — Composables stay stateless.
+- ❌ Hardcoded secrets — `local.properties` only.
+- ❌ `domain/` depending on Android framework, `data/`, or `presentation/`.
+- ❌ Empty `usecase/`, `core/model`, or `core/util` folders scaffolded "for consistency" — only create them when something real goes in them.
