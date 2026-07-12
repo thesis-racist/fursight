@@ -31,10 +31,10 @@ com.thesis.fursight/
 │   │   │   ├── viewmodel/
 │   │   │   └── components/     # composables used only within auth
 │   │   └── di/                 # this feature's Koin module
-│   ├── pet/                    # same shape — Pet, Species, pet CRUD
-│   ├── log/                    # same shape — LogEntry, LogType, health logging
-│   ├── ai/                     # same shape — PhiRepository, ChatMessage
-│   ├── user/                   # same shape — UserProfile (no screen yet — build when needed)
+│   ├── pets/                   # same shape — Pet, Species, pet CRUD
+│   ├── logs/                   # same shape — LogEntry, LogType, health logging
+│   ├── chatbot/                # same shape — PhiRepository, ChatMessage
+│   ├── users/                  # same shape — UserProfile (no screen yet — build when needed)
 │   └── vets/                   # same shape — VetMapScreen exists; data/domain built when
 │                                # the feature needs more than a direct Maps SDK call
 ├── core/

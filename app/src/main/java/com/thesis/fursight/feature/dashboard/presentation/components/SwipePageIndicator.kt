@@ -1,0 +1,42 @@
+package com.thesis.fursight.feature.dashboard.presentation.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun SwipePageIndicator(
+    pageCount: Int,
+    currentPage: Int
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(pageCount) { index ->
+            val selected = index == currentPage
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(
+                        width = if (selected) 18.dp else 8.dp,
+                        height = 8.dp
+                    )
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(
+                        if (selected) colors.primary
+                        else colors.outline.copy(alpha = 0.30f)
+                    )
+            )
+        }
+    }
+}

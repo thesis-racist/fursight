@@ -1,0 +1,109 @@
+package com.thesis.fursight.feature.auth.presentation.components
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun OtpVerifyForm(
+    email: String,
+    isSixDigit: Boolean = false,
+    title: String = "",
+    subtitle: String = "",
+    onVerify: (otp: String) -> Unit,
+    onResend: () -> Unit,
+    onChangeEmail: () -> Unit,
+    onBackToLogin: () -> Unit
+) {
+    val focusManager = LocalFocusManager.current
+
+    var d1 by remember { mutableStateOf("") }
+    var d2 by remember { mutableStateOf("") }
+    var d3 by remember { mutableStateOf("") }
+    var d4 by remember { mutableStateOf("") }
+    var d5 by remember { mutableStateOf("") }
+    var d6 by remember { mutableStateOf("") }
+
+    val otp = if (isSixDigit) {
+        (d1 + d2 + d3 + d4 + d5 + d6).trim()
+    } else {
+        (d1 + d2 + d3 + d4).trim()
+    }
+    val requiredLength = if (isSixDigit) 6 else 4
+    val canVerify = otp.length == requiredLength && otp.all { it.isDigit() }
+
+    // Auto-submit when all digits are entered
+    LaunchedEffect(otp) {
+        if (canVerify) {
+            onVerify(otp)
+        }
+    }
+
+    // Use provided title/subtitle or defaults
+    val displayTitle = title.takeIf { it.isNotBlank() } ?: "Code sent to:"
+    val displaySubtitle = subtitle.takeIf { it.isNotBlank() } ?: email
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = displayTitle,
+            color = Color.White.copy(alpha = 0.75f),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            text = if (displaySubtitle.isBlank()) "—" else displaySubtitle,
+            color = Color.White,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OtpBox(d1, onValue = { d1 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+            OtpBox(d2, onValue = { d2 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+            OtpBox(d3, onValue = { d3 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+            OtpBox(d4, onValue = { d4 = it; if (it.isNotEmpty() && !isSixDigit) focusManager.clearFocus() else if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+            if (isSixDigit) {
+                OtpBox(d5, onValue = { d5 = it; if (it.isNotEmpty()) focusManager.moveFocus(FocusDirection.Next) }, focusManager)
+                OtpBox(d6, onValue = { d6 = it; if (it.isNotEmpty()) focusManager.clearFocus() }, focusManager)
+            }
+        }
+
+        Button(
+            onClick = { onVerify(otp) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = canVerify,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF14B8A6),
+                contentColor = Color.Black
+            ),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Verify", fontWeight = FontWeight.ExtraBold)
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TextButton(onClick = onResend) { Text("Resend code", color = Color.White) }
+            TextButton(onClick = onChangeEmail) { Text("Change email", color = Color.White) }
+        }
+
+        TextButton(
+            onClick = onBackToLogin,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text("Back to Login", color = Color.White.copy(alpha = 0.9f))
+        }
+    }
+}
