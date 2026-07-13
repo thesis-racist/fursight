@@ -1,14 +1,9 @@
 package com.thesis.fursight.feature.users.data.remote
 
-import android.util.Log
-import com.thesis.fursight.core.network.SupabaseClient
-import com.thesis.fursight.feature.users.data.UserProfileRepository as LegacyUserProfileRepo
-import com.thesis.fursight.feature.users.domain.model.UserProfileStore
-import io.github.jan.supabase.postgrest.postgrest
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.thesis.fursight.feature.users.data.local.UserProfileStore
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.thesis.fursight.feature.users.data.UserProfileRepository as LegacyUserProfileRepo
 
 /**
  * Data source for user profile operations against Supabase.

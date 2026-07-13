@@ -1,29 +1,52 @@
-package com.thesis.fursight.feature.dashboard.presentation.components
+package com.thesis.fursight.feature.logs.presentation.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.dashboard.domain.model.DataLogType
-import com.thesis.fursight.feature.dashboard.domain.model.LogEntry
-import com.thesis.fursight.feature.dashboard.domain.model.Species
-import com.thesis.fursight.feature.dashboard.presentation.util.*
+import com.thesis.fursight.feature.calendar.presentation.screen.appetiteIconFromNote
+import com.thesis.fursight.feature.calendar.presentation.screen.energyEmotionIconFromNote
+import com.thesis.fursight.feature.calendar.presentation.screen.stoolIconFromNote
+import com.thesis.fursight.feature.dashboard.presentation.screen.formatLogDate
+import com.thesis.fursight.feature.dashboard.presentation.screen.formatLogTime
+import com.thesis.fursight.feature.logs.domain.model.LogEntry
+import com.thesis.fursight.feature.pets.domain.model.Species
+import com.thesis.fursight.feature.logs.domain.model.LogType as DataLogType
 
 @Composable
-private fun PetLogCard(
+internal fun PetLogCard(
     modifier: Modifier = Modifier,
     log: LogEntry,
     petSpecies: Species,
-    onEditClick: (() -> Unit)? = null
+    onEditClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val typeText = log.type.name.replace("_", " ")
@@ -41,7 +64,7 @@ private fun PetLogCard(
         DataLogType.STOOL -> stoolIconFromNote(log.note)
         DataLogType.ENERGY -> energyEmotionIconFromNote(
             note = log.note,
-            species = petSpecies
+            species = petSpecies,
         )
         else -> null
     }

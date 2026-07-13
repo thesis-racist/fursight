@@ -1,18 +1,17 @@
-package com.thesis.fursight.feature.dashboard.presentation.components
+package com.thesis.fursight.core.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 
 @Composable
-fun SmallInfoBadge(text: String) {
+internal fun SmallInfoBadge(text: String) {
     val colors = MaterialTheme.colorScheme
 
     Surface(

@@ -1,8 +1,8 @@
 package com.thesis.fursight.feature.logs.data.repository
 
-import com.thesis.fursight.feature.pets.domain.model.Pet
 import com.thesis.fursight.feature.logs.domain.model.LogEntry
 import com.thesis.fursight.feature.logs.domain.model.LogType
+import com.thesis.fursight.feature.pets.domain.model.Pet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update

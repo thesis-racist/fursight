@@ -1,7 +1,9 @@
-package com.thesis.fursight.feature.dashboard.presentation.components
+package com.thesis.fursight.feature.logs.presentation.components.quicklog
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,7 +11,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun QuickLogChip(
+internal fun QuickLogChip(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit

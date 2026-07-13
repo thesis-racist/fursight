@@ -5,152 +5,61 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
-
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.filled.Vaccines
-import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import coil.compose.rememberAsyncImagePainter
 import com.thesis.fursight.R
+import com.thesis.fursight.core.ui.viewmodel.AppViewModel
+import com.thesis.fursight.feature.dashboard.presentation.components.AccurateAiRecommendationHeroCard
+import com.thesis.fursight.feature.logs.presentation.components.EditLogDialog
+import com.thesis.fursight.feature.dashboard.presentation.components.FullScreenPetProfile
+import com.thesis.fursight.feature.dashboard.presentation.components.HomeEmptyStateCard
+import com.thesis.fursight.feature.dashboard.presentation.components.ModernPetGridCard
+import com.thesis.fursight.feature.dashboard.presentation.components.ModernPetListCard
+import com.thesis.fursight.feature.dashboard.presentation.components.PetFilterChips
+import com.thesis.fursight.feature.dashboard.presentation.components.PremiumSectionShell
+import com.thesis.fursight.feature.dashboard.presentation.components.QuickActionsRow
+import com.thesis.fursight.feature.logs.presentation.components.quicklog.QuickLogDialog
+import com.thesis.fursight.feature.dashboard.presentation.components.SlimPetCareOverviewCard
+import com.thesis.fursight.feature.dashboard.presentation.components.ViewToggleButton
+import com.thesis.fursight.feature.dashboard.presentation.components.buildRecommendationHeroState
 import com.thesis.fursight.feature.logs.domain.model.LogEntry
 import com.thesis.fursight.feature.pets.domain.model.Pet
 import com.thesis.fursight.feature.pets.domain.model.Species
-import com.thesis.fursight.unrefactored.viewmodel.AppViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Calendar
-import java.util.Locale
-import kotlin.math.absoluteValue
 import com.thesis.fursight.feature.logs.domain.model.LogType as DataLogType
-import com.thesis.fursight.feature.dashboard.presentation.component.AppetiteSwipeCard
-import com.thesis.fursight.feature.dashboard.presentation.component.AppetiteSwipeSelector
-import com.thesis.fursight.feature.dashboard.presentation.component.CompactStatCard
-import com.thesis.fursight.feature.dashboard.presentation.component.DashboardLoadingScreen
-import com.thesis.fursight.feature.dashboard.presentation.component.DashboardOverviewCard
-import com.thesis.fursight.feature.dashboard.presentation.component.DashboardScaffold
-import com.thesis.fursight.feature.dashboard.presentation.component.EditLogDialog
-import com.thesis.fursight.feature.dashboard.presentation.component.EmotionSwipeCard
-import com.thesis.fursight.feature.dashboard.presentation.component.EmotionSwipeSelector
-import com.thesis.fursight.feature.dashboard.presentation.component.FullScreenPetProfile
-import com.thesis.fursight.feature.dashboard.presentation.component.HomeEmptyStateCard
-import com.thesis.fursight.feature.dashboard.presentation.component.ModernPetGridCard
-import com.thesis.fursight.feature.dashboard.presentation.component.ModernPetListCard
-import com.thesis.fursight.feature.dashboard.presentation.component.PetFilterChips
-import com.thesis.fursight.feature.dashboard.presentation.component.PetLogCard
-import com.thesis.fursight.feature.dashboard.presentation.component.PremiumPetCardContainer
-import com.thesis.fursight.feature.dashboard.presentation.component.PremiumQuickActionCard
-import com.thesis.fursight.feature.dashboard.presentation.component.PremiumSectionShell
-import com.thesis.fursight.feature.dashboard.presentation.component.PremiumToggleChip
-import com.thesis.fursight.feature.dashboard.presentation.component.ProfileMetaChip
-import com.thesis.fursight.feature.dashboard.presentation.component.QuickActionsRow
-import com.thesis.fursight.feature.dashboard.presentation.component.QuickLogActionCard
-import com.thesis.fursight.feature.dashboard.presentation.component.QuickLogChip
-import com.thesis.fursight.feature.dashboard.presentation.component.QuickLogDialog
-import com.thesis.fursight.feature.dashboard.presentation.component.QuickLogGrid
-import com.thesis.fursight.feature.dashboard.presentation.component.SmallInfoBadge
-import com.thesis.fursight.feature.dashboard.presentation.component.SmallStatusBadge
-import com.thesis.fursight.feature.dashboard.presentation.component.StatusCheckboxRow
-import com.thesis.fursight.feature.dashboard.presentation.component.StoolSwipeCard
-import com.thesis.fursight.feature.dashboard.presentation.component.StoolSwipeSelector
-import com.thesis.fursight.feature.dashboard.presentation.component.SwipePageIndicator
-import com.thesis.fursight.feature.dashboard.presentation.component.SwipeToDeleteLogCard
-import com.thesis.fursight.feature.dashboard.presentation.component.ViewToggleButton
 
 enum class ProfileQuickLogType { Appetite, Stool, Energy, Weight, VaccineDeworm }
 
@@ -159,7 +68,7 @@ enum class PetViewMode {
     LIST
 }
 
-private enum class PetFilter {
+internal enum class PetFilter {
     ALL, DOGS, CATS, VACCINATED, NEEDS_VACCINE
 }
 
@@ -193,7 +102,7 @@ enum class PetEmotion(
     LOVE("Affection", "😻", "🥰")
 }
 
-private fun energyIconResForSpecies(species: Species): Int = when (species) {
+internal fun energyIconResForSpecies(species: Species): Int = when (species) {
     Species.DOG -> R.drawable.ic_energy_dog
     Species.CAT -> R.drawable.ic_energy_cat
 }
@@ -262,28 +171,28 @@ enum class VaccineLogAction(val label: String) {
     DEWORMED("Dewormed")
 }
 
-private data class EmotionUiModel(
+internal data class EmotionUiModel(
     val emotion: PetEmotion,
     val title: String,
     val description: String,
     val accent: Color
 )
 
-private data class AppetiteUiModel(
+internal data class AppetiteUiModel(
     val level: AppetiteLevel,
     val title: String,
     val subtitle: String,
     @DrawableRes val iconRes: Int
 )
 
-private data class StoolUiModel(
+data class StoolUiModel(
     val level: StoolLevel,
     val title: String,
     val subtitle: String,
     @DrawableRes val iconRes: Int
 )
 
-private fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion) {
+internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion) {
     PetEmotion.JOY -> EmotionUiModel(
         emotion = emotion,
         title = "Joy",
@@ -316,7 +225,7 @@ private fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion)
     )
 }
 
-private fun appetiteUiModel(level: AppetiteLevel): AppetiteUiModel = when (level) {
+internal fun appetiteUiModel(level: AppetiteLevel): AppetiteUiModel = when (level) {
     AppetiteLevel.VERY_POOR -> AppetiteUiModel(
         level = level,
         title = "Very poor",
@@ -349,7 +258,7 @@ private fun appetiteUiModel(level: AppetiteLevel): AppetiteUiModel = when (level
     )
 }
 
-private fun stoolUiModel(level: StoolLevel): StoolUiModel = when (level) {
+internal fun stoolUiModel(level: StoolLevel): StoolUiModel = when (level) {
     StoolLevel.NORMAL -> StoolUiModel(
         level = level,
         title = "Normal",
@@ -727,7 +636,7 @@ fun HomeScreen(
                 onSaveWeight = { weightText, note ->
                     val weightValue = weightText.toDoubleOrNull()
                     if (weightValue != null) {
-                        val finalNote = "${weightText} kg${if (note.isNotBlank()) " • $note" else ""}"
+                        val finalNote = "$weightText kg${if (note.isNotBlank()) " • $note" else ""}"
 
                         vm.addLog(
                             petId = latestPet.id,
@@ -760,12 +669,13 @@ fun HomeScreen(
                     val dataType = when (action) {
                         VaccineLogAction.VACCINATED -> DataLogType.VACCINE
                         VaccineLogAction.DEWORMED -> DataLogType.DEWORM
+                        else -> {}
                     }
 
                     vm.addLog(
                         petId = latestPet.id,
                         date = LocalDate.now(),
-                        type = dataType,
+                        type = dataType as DataLogType,
                         note = finalNote
                     )
 
@@ -792,7 +702,7 @@ fun HomeScreen(
     }
 }
 
-private fun formatLogDate(createdAtMillis: Long): String {
+internal fun formatLogDate(createdAtMillis: Long): String {
     val dateTime = Instant.ofEpochMilli(createdAtMillis)
         .atZone(ZoneId.systemDefault())
         .toLocalDateTime()
@@ -800,7 +710,7 @@ private fun formatLogDate(createdAtMillis: Long): String {
     return dateTime.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
 }
 
-private fun formatLogTime(createdAtMillis: Long): String {
+internal fun formatLogTime(createdAtMillis: Long): String {
     val dateTime = Instant.ofEpochMilli(createdAtMillis)
         .atZone(ZoneId.systemDefault())
         .toLocalDateTime()
@@ -808,7 +718,7 @@ private fun formatLogTime(createdAtMillis: Long): String {
     return dateTime.format(DateTimeFormatter.ofPattern("h:mm a"))
 }
 
-private fun emotionImageRes(
+internal fun emotionImageRes(
     pet: Pet,
     emotion: PetEmotion
 ): Int {
@@ -831,7 +741,7 @@ private fun emotionImageRes(
     }
 }
 
-private fun formatShortBirthDate(birthDateMillis: Long): String {
+internal fun formatShortBirthDate(birthDateMillis: Long): String {
     val calendar = Calendar.getInstance().apply {
         timeInMillis = birthDateMillis
     }
@@ -842,7 +752,7 @@ private fun formatShortBirthDate(birthDateMillis: Long): String {
     return "$month $day, $year"
 }
 
-private fun formatPetAge(birthDateMillis: Long): String {
+internal fun formatPetAge(birthDateMillis: Long): String {
     val birthCalendar = Calendar.getInstance().apply {
         timeInMillis = birthDateMillis
     }

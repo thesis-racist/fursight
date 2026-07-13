@@ -3,11 +3,14 @@ package com.thesis.fursight.feature.pets.data
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.thesis.fursight.core.network.SupabaseClient
+import com.thesis.fursight.feature.pets.domain.model.Pet
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.Result.Companion.success
 
 /**
  * Repository for managing pet profile data with Supabase Database and Storage.
@@ -66,7 +69,7 @@ class PetRepository(
                 .decodeList<PetRow>()
 
             val pets = rows.map { it.toPet() }
-            Result.success(pets)
+            success(pets)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -91,7 +94,7 @@ class PetRepository(
             postgrest.from("pets")
                 .insert(row)
 
-            Result.success(pet)
+            success(pet)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -130,7 +133,7 @@ class PetRepository(
             postgrest.from("pets")
                 .insert(row)
 
-            Result.success(petWithImage)
+            success(petWithImage)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -159,7 +162,7 @@ class PetRepository(
                     }
                 }
 
-            Result.success(Unit)
+            success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -213,7 +216,7 @@ class PetRepository(
                     }
                 }
 
-            Result.success(Unit)
+            success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -240,7 +243,7 @@ class PetRepository(
                     }
                 }
 
-            Result.success(Unit)
+            success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -277,7 +280,7 @@ class PetRepository(
                 deletePetImage(imageUrl)
             }
 
-            Result.success(Unit)
+            success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -331,7 +334,7 @@ class PetRepository(
             // Get public URL
             val publicUrl = bucket.publicUrl(path)
 
-            Result.success(publicUrl)
+            success(publicUrl)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -353,11 +356,11 @@ class PetRepository(
                 ?: return@withContext Result.failure(Exception("Invalid image URL"))
 
             storage.from(BUCKET_NAME).delete(path)
-            Result.success(Unit)
+            success(Unit)
         } catch (e: Exception) {
             // Don't fail if image doesn't exist (already deleted), but log for debugging
             Log.w("PetRepository", "Image deletion failed (may already be deleted): ${e.message}")
-            Result.success(Unit)
+            success(Unit)
         }
     }
 }

@@ -2,12 +2,12 @@ package com.thesis.fursight.feature.pets.data.repository
 
 import android.content.Context
 import android.net.Uri
-import com.thesis.fursight.feature.pets.data.datasource.PetLocalCache
-import com.thesis.fursight.feature.pets.data.PetRepository as LegacyPetRepository
+import com.thesis.fursight.feature.pets.data.local.PetLocalCache
 import com.thesis.fursight.feature.pets.domain.model.Pet
 import com.thesis.fursight.feature.pets.domain.repository.PetRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.thesis.fursight.feature.pets.data.PetRepository as LegacyPetRepository
 
 /**
  * Implementation of [PetRepository] combining Supabase persistence with local cache.

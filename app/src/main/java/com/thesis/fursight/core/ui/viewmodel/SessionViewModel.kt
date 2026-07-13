@@ -6,13 +6,13 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.thesis.fursight.feature.auth.data.local.SessionStore
+import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
 import com.thesis.fursight.feature.auth.domain.model.AuthProvider
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
-import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
-import com.thesis.fursight.feature.auth.data.local.SessionStore
-import com.thesis.fursight.feature.users.domain.model.UserProfile
-import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
+import com.thesis.fursight.feature.users.data.UserProfileRepository
 import com.thesis.fursight.feature.users.data.local.UserProfileStore
+import com.thesis.fursight.feature.users.domain.model.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -378,9 +378,7 @@ class SessionViewModel(
             }
 
             // Proceed with sign up - Edge Function succeeded so we know it's safe
-            val signUpResult = authRepository.signUpWithVerificationCheck(email, password)
-
-            when (signUpResult) {
+            when (val signUpResult = authRepository.signUpWithVerificationCheck(email, password)) {
                 is AuthRepository.SignUpResult.Success -> {
                     Log.d("SessionViewModel", "Account created and confirm email sent for: $email")
                     _pendingEmailForOtp.value = email

@@ -1,20 +1,17 @@
 package com.thesis.fursight.feature.auth.presentation.viewmodel
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
-import com.thesis.fursight.feature.users.domain.model.UserProfileStore
 import com.thesis.fursight.feature.auth.data.remote.SupabaseAuthDataSource
 import com.thesis.fursight.feature.auth.domain.model.AuthProvider
-import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.AuthStep
 import com.thesis.fursight.feature.auth.presentation.state.AuthUiState
+import com.thesis.fursight.feature.users.data.local.UserProfileStore
+import com.thesis.fursight.feature.users.domain.model.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -152,12 +149,12 @@ class AuthViewModel(
             )
             _userProfile.value = profile
             profileStore.saveUserProfile(
-                com.thesis.fursight.feature.users.domain.model.UserProfile(
+                UserProfile(
                     id = userId,
                     displayName = profile.displayName,
                     avatarUrl = profile.avatarUrl,
                     email = profile.email,
-                    authProvider = if (provider == AuthProvider.GOOGLE) com.thesis.fursight.feature.auth.domain.model.AuthProvider.GOOGLE else com.thesis.fursight.feature.auth.domain.model.AuthProvider.EMAIL
+                    authProvider = if (provider == AuthProvider.GOOGLE) AuthProvider.GOOGLE else AuthProvider.EMAIL
                 )
             )
         }

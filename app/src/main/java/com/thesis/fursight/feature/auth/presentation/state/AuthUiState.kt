@@ -1,8 +1,5 @@
 package com.thesis.fursight.feature.auth.presentation.state
 
-import com.thesis.fursight.core.ui.UiState
-import com.thesis.fursight.feature.users.domain.model.UserProfile
-
 /**
  * UI state for the authentication screen.
  */

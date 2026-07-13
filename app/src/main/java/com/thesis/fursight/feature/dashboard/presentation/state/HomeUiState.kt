@@ -1,6 +1,5 @@
 package com.thesis.fursight.feature.dashboard.presentation.state
 
-import com.thesis.fursight.core.ui.UiState
 import com.thesis.fursight.feature.logs.domain.model.LogEntry
 import com.thesis.fursight.feature.pets.domain.model.Pet
 

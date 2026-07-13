@@ -1,28 +1,45 @@
-package com.thesis.fursight.feature.dashboard.presentation.components
+package com.thesis.fursight
 
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsState
-import com.thesis.fursight.feature.dashboard.domain.model.BottomTab
-import com.thesis.fursight.feature.dashboard.domain.model.DashboardRoute
-import com.thesis.fursight.feature.dashboard.domain.model.PetViewMode
-import com.thesis.fursight.feature.dashboard.presentation.viewmodel.AppViewModel
-import com.thesis.fursight.feature.dashboard.presentation.viewmodel.SessionViewModel
-import com.thesis.fursight.feature.dashboard.presentation.viewmodel.ThemeViewModel
-import com.thesis.fursight.feature.profile.presentation.components.ProfileScreen
-import com.thesis.fursight.feature.settings.presentation.components.SettingsScreen
-import kotlinx.coroutines.delay
+import com.thesis.fursight.core.ui.components.AppBottomBar
+import com.thesis.fursight.core.ui.components.AppTopBar
+import com.thesis.fursight.core.ui.theme.ThemeViewModel
+import com.thesis.fursight.core.ui.viewmodel.AppViewModel
+import com.thesis.fursight.feature.calendar.presentation.screen.CalendarScreen
+import com.thesis.fursight.feature.chatbot.presentation.screen.ChatbotScreen
+import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
+import com.thesis.fursight.feature.dashboard.presentation.screen.PetViewMode
+import com.thesis.fursight.feature.pets.presentation.screen.ManagePetsScreen
+import com.thesis.fursight.feature.users.presentation.screen.ProfileScreen
+import com.thesis.fursight.feature.vets.presentation.screen.VetMapScreen
+import com.thesis.fursight.unrefactored.viewmodel.SessionViewModel
+
+private enum class DashboardRoute {
+    Main,
+    Profile,
+    Ai
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DashboardScaffold(
+internal fun DashboardScaffold(
     vm: AppViewModel,
     sessionVm: SessionViewModel,
     themeVm: ThemeViewModel,
@@ -53,7 +70,6 @@ private fun DashboardScaffold(
     var aiSuggestionsEnabled by rememberSaveable { mutableStateOf(true) }
 
     val vaccinesDue = state.pets.count { !it.vaccinated }
-    val attentionCount = vaccinesDue
 
     // Refresh user profile when entering profile screen
     LaunchedEffect(route) {
@@ -142,9 +158,9 @@ private fun DashboardScaffold(
                     AppTopBar(
                         title = tab.title,
                         subtitle = tab.subtitle,
-                        notificationCount = attentionCount,
+                        notificationCount = vaccinesDue,
                         showNotifications = showNotifications,
-                        attentionCount = attentionCount,
+                        attentionCount = vaccinesDue,
                         vaccinesDue = vaccinesDue,
                         onNotificationsClick = { showNotifications = !showNotifications },
                         onDismissNotifications = { showNotifications = false },

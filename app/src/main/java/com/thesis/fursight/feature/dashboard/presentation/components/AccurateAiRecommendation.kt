@@ -1,4 +1,4 @@
-package com.thesis.fursight.feature.dashboard.presentation.screen
+package com.thesis.fursight.feature.dashboard.presentation.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,12 +35,9 @@ import com.thesis.fursight.feature.logs.domain.model.LogEntry
 import com.thesis.fursight.feature.logs.domain.model.LogType
 import com.thesis.fursight.feature.pets.domain.model.Pet
 import java.time.LocalDate
-import com.thesis.fursight.feature.dashboard.presentation.components.RecommendationChip
-import com.thesis.fursight.feature.dashboard.presentation.components.SlimOverviewStat
-import com.thesis.fursight.feature.dashboard.presentation.components.SlimPetCareOverviewCard
 
 @Immutable
-data class RecommendationHeroState(
+internal data class RecommendationHeroState(
     val title: String,
     val subtitle: String,
     val helperText: String,
@@ -69,7 +67,7 @@ private data class PrioritizedRecommendation(
     val accentColor: Color
 )
 
-fun buildRecommendationHeroState(
+internal fun buildRecommendationHeroState(
     pets: List<Pet>,
     logs: List<LogEntry>
 ): RecommendationHeroState {
@@ -89,7 +87,7 @@ fun buildRecommendationHeroState(
         entry.date >= LocalDate.now().minusDays(7)
     }
 
-    val petById: Map<String, Pet> = pets.associateBy { it.id }
+    pets.associateBy { it.id }
 
     for (pet in pets) {
         val petLogs: List<LogEntry> = recentLogs.filter { entry ->
@@ -239,7 +237,7 @@ private fun containsAny(
 }
 
 @Composable
-fun AccurateAiRecommendationHeroCard(
+internal fun AccurateAiRecommendationHeroCard(
     state: RecommendationHeroState,
     onOpenRecommendation: () -> Unit,
     onOpenRecords: () -> Unit,
@@ -282,7 +280,7 @@ fun AccurateAiRecommendationHeroCard(
                         modifier = Modifier.size(52.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        androidx.compose.material3.Icon(
+                        Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "AI Recommendation",
                             tint = state.accentColor,
@@ -358,7 +356,7 @@ fun AccurateAiRecommendationHeroCard(
                     ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
                 ) {
-                    androidx.compose.material3.Icon(
+                    Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)

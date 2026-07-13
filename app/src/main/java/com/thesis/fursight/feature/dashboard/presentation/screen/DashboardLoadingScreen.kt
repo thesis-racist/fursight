@@ -1,5 +1,6 @@
-package com.thesis.fursight.feature.dashboard.presentation.components
+package com.thesis.fursight.feature.dashboard.presentation.screen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -26,7 +27,7 @@ import kotlinx.coroutines.delay
  * while preparing the dashboard content.
  */
 @Composable
-private fun DashboardLoadingScreen(
+internal fun DashboardLoadingScreen(
     onFinished: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme

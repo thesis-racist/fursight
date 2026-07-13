@@ -1,7 +1,38 @@
 package com.thesis.fursight.feature.pets.presentation.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults.buttonColors
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -10,21 +41,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.thesis.fursight.feature.dashboard.presentation.screen.formatPetAge
 import com.thesis.fursight.feature.pets.domain.model.Pet
 import com.thesis.fursight.feature.pets.domain.model.Species
-import kotlinx.coroutines.launch
+import com.thesis.fursight.feature.pets.presentation.screen.CAT_BREEDS
+import com.thesis.fursight.feature.pets.presentation.screen.DOG_BREEDS
+import com.thesis.fursight.feature.pets.presentation.screen.defaultBirthDateMillis
+import com.thesis.fursight.feature.pets.presentation.screen.formatWeight
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddEditPetSheet(
+internal fun AddEditPetSheet(
     initialPet: Pet?,
     onDismiss: () -> Unit,
-    onSave: (Pet, android.net.Uri?, String?) -> Unit
+    onSave: (Pet, Uri?, String?) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -50,7 +92,7 @@ private fun AddEditPetSheet(
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
-    ) { uri: android.net.Uri? ->
+    ) { uri: Uri? ->
         if (uri != null) {
             imageUri = uri.toString()
         }
@@ -69,7 +111,7 @@ private fun AddEditPetSheet(
         LaunchedEffect(showDatePicker) {
             if (showDatePicker) {
                 val calendar = Calendar.getInstance().apply {
-                    timeInMillis = if (birthDateMillis > 0L) {
+                    if (birthDateMillis > 0L) {
                         birthDateMillis
                     } else {
                         System.currentTimeMillis()
@@ -264,7 +306,9 @@ private fun AddEditPetSheet(
                 BirthDatePickerCard(
                     birthDateMillis = birthDateMillis,
                     ageLabel = ageLabel,
-                    onClick = { showDatePicker = true }
+                    onClick = {
+                        showDatePicker = true
+                    }
                 )
 
                 StyledField(
@@ -302,19 +346,17 @@ private fun AddEditPetSheet(
 
             Button(
                 onClick = {
-                    val petToSave: Pet = if (initialPet != null) {
-                        initialPet.copy(
-                            species = species,
-                            name = name.trim(),
-                            breed = breed.trim(),
-                            sex = sex,
-                            birthDateMillis = birthDateMillis,
-                            weightKg = weightValue,
-                            vaccinated = vaccinated,
-                            imageUri = imageUri
-                        )
-                    } else {
-                        Pet(
+                    val petToSave: Pet = initialPet?.copy(
+                        species = species,
+                        name = name.trim(),
+                        breed = breed.trim(),
+                        sex = sex,
+                        birthDateMillis = birthDateMillis,
+                        weightKg = weightValue,
+                        vaccinated = vaccinated,
+                        imageUri = imageUri
+                    )
+                        ?: Pet(
                             id = java.util.UUID.randomUUID().toString(),
                             species = species,
                             name = name.trim(),
@@ -325,12 +367,11 @@ private fun AddEditPetSheet(
                             vaccinated = vaccinated,
                             imageUri = imageUri
                         )
-                    }
                     // Parse imageUri to Uri if it's a local file, null if remote URL
                     val newImageUri = imageUri?.let { uriString ->
                         // If it's already a remote URL (starts with http), don't pass as new image
                         if (uriString.startsWith("http")) null
-                        else android.net.Uri.parse(uriString)
+                        else Uri.parse(uriString)
                     }
                     val oldImageUrl = initialPet?.imageUri?.takeIf { it.startsWith("http") }
                     onSave(petToSave, newImageUri, oldImageUrl)
@@ -338,7 +379,7 @@ private fun AddEditPetSheet(
                 enabled = canSave,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
+                colors = buttonColors(
                     containerColor = colors.primary,
                     contentColor = colors.onPrimary
                 )

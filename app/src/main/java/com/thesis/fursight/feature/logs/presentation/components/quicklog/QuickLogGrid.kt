@@ -1,26 +1,28 @@
-package com.thesis.fursight.feature.dashboard.presentation.components
+package com.thesis.fursight.feature.logs.presentation.components.quicklog
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.weight
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.thesis.fursight.feature.dashboard.domain.model.Species
+import androidx.compose.ui.unit.dp
+import com.thesis.fursight.R
+import com.thesis.fursight.feature.pets.domain.model.Species
 
 @Composable
-fun QuickLogGrid(
+internal fun QuickLogGrid(
     petSpecies: Species,
     onAppetite: () -> Unit,
     onStool: () -> Unit,
     onEnergy: () -> Unit,
     onWeight: () -> Unit,
-    onVaccine: () -> Unit
+    onVaccine: () -> Unit,
+    energyIconResForSpecies: (Species) -> Int?
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -58,7 +60,7 @@ fun QuickLogGrid(
                 modifier = Modifier.weight(1f),
                 label = "Weight",
                 subtitle = "Save current kg",
-                icon = Icons.Default.ShowChart,
+                icon = Icons.AutoMirrored.Filled.ShowChart,
                 onClick = onWeight
             )
         }

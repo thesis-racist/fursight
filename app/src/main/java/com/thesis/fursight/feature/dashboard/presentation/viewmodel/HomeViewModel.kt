@@ -4,14 +4,14 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.thesis.fursight.feature.pets.domain.model.Pet.datasource.PetLocalCache
-import com.thesis.fursight.feature.logs.data.local.LogLocalCache
+import com.thesis.fursight.feature.dashboard.presentation.state.HomeUiState
 import com.thesis.fursight.feature.logs.domain.model.LogEntry
 import com.thesis.fursight.feature.logs.domain.model.LogType
 import com.thesis.fursight.feature.logs.domain.repository.LogRepository
+import com.thesis.fursight.feature.pets.data.local.PetLocalCache
+import com.thesis.fursight.feature.pets.data.repository.DefaultPetRepository
 import com.thesis.fursight.feature.pets.domain.model.Pet
 import com.thesis.fursight.feature.pets.domain.repository.PetRepository
-import com.thesis.fursight.feature.dashboard.presentation.state.HomeUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,8 +81,12 @@ class HomeViewModel(
             _errorMessage.value = null
 
             val result = if (imageUri != null && context != null) {
-                (petRepository as? com.thesis.fursight.feature.pets.domain.model.Pet.repository.DefaultPetRepository)
-                    ?.createPetWithImage(pet, imageUri, context)
+                (petRepository as? DefaultPetRepository)
+                    ?.createPetWithImage(
+                        pet = pet,
+                        imageUri = imageUri,
+                        context = context
+                    )
                     ?: petRepository.createPet(pet)
             } else {
                 petRepository.createPet(pet)

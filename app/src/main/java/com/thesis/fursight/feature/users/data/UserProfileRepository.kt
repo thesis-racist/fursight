@@ -2,6 +2,8 @@ package com.thesis.fursight.feature.users.data
 
 import android.content.Context
 import android.net.Uri
+import com.thesis.fursight.core.network.SupabaseClient
+import com.thesis.fursight.feature.users.domain.model.UserProfile
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.postgrest.Postgrest
@@ -10,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.thesis.fursight.feature.auth.domain.model.AuthProvider as DomainAuthProvider
+import com.thesis.fursight.feature.users.domain.model.UserProfile as DomainUserProfile
 
 /**
  * Serializable data class representing a user profile row in Supabase Database.
@@ -77,8 +81,12 @@ class UserProfileRepository(
      *
      * @return AuthProvider.GOOGLE if Google sign-in, AuthProvider.EMAIL otherwise
      */
-    fun getAuthProvider(): AuthProvider {
-        return if (isGoogleUser()) AuthProvider.GOOGLE else AuthProvider.EMAIL
+    fun getAuthProvider(): DomainAuthProvider {
+        return if (isGoogleUser()) {
+            DomainAuthProvider.GOOGLE
+        } else {
+            DomainAuthProvider.EMAIL
+        }
     }
 
     /**
@@ -89,8 +97,8 @@ class UserProfileRepository(
      * @param userId The user's UUID
      * @return Result containing the UserProfile, or failure if database error
      */
-    suspend fun getUserProfile(userId: String): Result<UserProfile> = withContext(Dispatchers.IO) {
-        try {
+    suspend fun getUserProfile(userId: String): Result<DomainUserProfile> {
+        return try {
             // Query user profile from database using eq filter
             val row = postgrest.from("user_profiles")
                 .select {
@@ -105,7 +113,7 @@ class UserProfileRepository(
 
             val profile = if (row != null) {
                 // Profile exists in database - merge with auth metadata for Google users
-                if (provider == AuthProvider.GOOGLE) {
+                if (provider == DomainAuthProvider.GOOGLE) {
                     // For Google users, use database values if present, otherwise fall back to auth metadata
                     val metadata = user?.userMetadata
                     val dbDisplayName = row.displayName
@@ -127,7 +135,7 @@ class UserProfileRepository(
                         ?: getMetadataString("avatar_url")
                         ?: getMetadataString("picture")
 
-                    UserProfile(
+                    DomainUserProfile(
                         id = row.id,
                         displayName = effectiveDisplayName,
                         avatarUrl = effectiveAvatarUrl,
@@ -136,7 +144,7 @@ class UserProfileRepository(
                     )
                 } else {
                     // For email users, use database values directly
-                    UserProfile(
+                    DomainUserProfile(
                         id = row.id,
                         displayName = row.displayName,
                         avatarUrl = row.avatarUrl,
@@ -161,7 +169,7 @@ class UserProfileRepository(
      * @param profile The user profile to upsert
      * @return Result indicating success or failure
      */
-    suspend fun upsertUserProfile(profile: UserProfile): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun upsertUserProfile(profile: DomainUserProfile): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val row = UserProfileRow(
                 id = profile.id,
@@ -306,7 +314,7 @@ class UserProfileRepository(
      * @param user The Supabase Auth UserInfo (may be null)
      * @return A UserProfile populated from auth metadata
      */
-    private fun createProfileFromAuth(userId: String, user: UserInfo?): UserProfile {
+    private fun createProfileFromAuth(userId: String, user: UserInfo?): DomainUserProfile {
         val provider = getAuthProvider()
         val metadata = user?.userMetadata
 
@@ -317,18 +325,18 @@ class UserProfileRepository(
 
         // For Google users, extract name and avatar from user metadata
         val displayName = when (provider) {
-            AuthProvider.GOOGLE -> {
+            DomainAuthProvider.GOOGLE -> {
                 // Try multiple possible field names for Google profile data
                 getMetadataString("full_name")
                     ?: getMetadataString("name")
                     ?: getMetadataString("user_name")
             }
-            AuthProvider.EMAIL -> null // Email users start with default "Pet Owner"
+            DomainAuthProvider.EMAIL -> null // Email users start with default "Pet Owner"
         }
 
         val avatarUrl = when (provider) {
-            AuthProvider.GOOGLE -> getMetadataString("avatar_url") ?: getMetadataString("picture")
-            AuthProvider.EMAIL -> null
+            DomainAuthProvider.GOOGLE -> getMetadataString("avatar_url") ?: getMetadataString("picture")
+            DomainAuthProvider.EMAIL -> null
         }
 
         return UserProfile(

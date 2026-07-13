@@ -18,13 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import com.thesis.fursight.feature.auth.presentation.components.AuthTextField
+import androidx.compose.ui.unit.dp
 
 /**
  * Form for entering email address to request password reset.
  */
 @Composable
-private fun ForgotPasswordEmailForm(
+internal fun ForgotPasswordEmailForm(
     onSubmit: (String) -> Unit,
     onBackToLogin: () -> Unit
 ) {

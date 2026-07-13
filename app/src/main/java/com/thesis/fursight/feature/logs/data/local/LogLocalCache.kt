@@ -1,7 +1,6 @@
 package com.thesis.fursight.feature.logs.data.local
 
 import com.thesis.fursight.feature.logs.domain.model.LogEntry
-import com.thesis.fursight.feature.logs.domain.model.LogType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

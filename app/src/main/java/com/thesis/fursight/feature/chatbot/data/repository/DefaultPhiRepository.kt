@@ -1,6 +1,5 @@
 package com.thesis.fursight.feature.chatbot.data.repository
 
-import com.thesis.fursight.feature.chatbot.data.repository.PhiRepository as LegacyPhiRepository
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
 import com.thesis.fursight.feature.logs.domain.model.LogEntry
 import com.thesis.fursight.feature.pets.domain.model.Pet

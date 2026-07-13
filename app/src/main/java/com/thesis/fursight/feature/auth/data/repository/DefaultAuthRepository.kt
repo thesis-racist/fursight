@@ -2,9 +2,9 @@ package com.thesis.fursight.feature.auth.data.repository
 
 import android.util.Log
 import com.thesis.fursight.feature.auth.data.local.SessionStore
-import com.thesis.fursight.feature.auth.data.remote.SupabaseAuthDataSource
 import com.thesis.fursight.feature.auth.data.remote.SignInResult
 import com.thesis.fursight.feature.auth.data.remote.SignUpResult
+import com.thesis.fursight.feature.auth.data.remote.SupabaseAuthDataSource
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import io.github.jan.supabase.auth.user.UserInfo
 
@@ -93,16 +93,14 @@ class DefaultAuthRepository(
     }
 
     override suspend fun signInWithVerificationCheck(email: String, password: String): AuthRepository.SignInResult {
-        val result = authDataSource.signInWithVerificationCheck(email, password)
-        return when (result) {
+        return when (val result = authDataSource.signInWithVerificationCheck(email, password)) {
             is SignInResult.Success -> AuthRepository.SignInResult.Success
             is SignInResult.NeedsVerification -> AuthRepository.SignInResult.NeedsVerification(result.email)
         }
     }
 
     override suspend fun signUpWithVerificationCheck(email: String, password: String): AuthRepository.SignUpResult {
-        val result = authDataSource.signUpWithVerificationCheck(email, password)
-        return when (result) {
+        return when (val result = authDataSource.signUpWithVerificationCheck(email, password)) {
             is SignUpResult.Success -> AuthRepository.SignUpResult.Success(result.userInfo)
             is SignUpResult.NeedsVerification -> AuthRepository.SignUpResult.NeedsVerification(result.email)
             is SignUpResult.Error -> AuthRepository.SignUpResult.Error(result.throwable)

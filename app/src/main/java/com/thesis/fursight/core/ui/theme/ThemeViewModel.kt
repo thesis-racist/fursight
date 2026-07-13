@@ -15,7 +15,7 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
     val themePreference: StateFlow<ThemePreference> =
         store.themePreference.stateIn(
             scope = viewModelScope,
-            started = SharingStarted.Companion.WhileSubscribed(5000),
+            started = SharingStarted.WhileSubscribed(5000),
             initialValue = ThemePreference.LIGHT
         )
 

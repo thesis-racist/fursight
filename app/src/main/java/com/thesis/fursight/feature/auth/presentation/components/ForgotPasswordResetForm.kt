@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 
 /**
  * Form for entering and confirming new password after OTP verification.
@@ -71,29 +72,6 @@ fun ForgotPasswordResetForm(
                 color = Color(0xFFFF6B6B),
                 style = MaterialTheme.typography.bodySmall
             )
-        }
-
-        Button(
-            onClick = { onSubmit(password) },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = canSubmit,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black
-            ),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Text("Reset Password", fontWeight = FontWeight.ExtraBold)
-        }
-
-        TextButton(
-            onClick = onBackToLogin,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Text("Back to Login", color = Color.White)
-        }
-    }
-}
         }
 
         Button(

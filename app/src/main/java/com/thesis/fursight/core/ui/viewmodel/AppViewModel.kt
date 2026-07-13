@@ -1,16 +1,18 @@
-package com.thesis.fursight.viewmodel
+package com.thesis.fursight.core.ui.viewmodel
 
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.thesis.fursight.feature.chatbot.data.repository.PhiRepository
+import com.thesis.fursight.feature.chatbot.data.repository.LegacyPhiRepository
+import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
+import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 import com.thesis.fursight.feature.logs.data.repository.AppState
+import com.thesis.fursight.feature.logs.data.repository.Repository
 import com.thesis.fursight.feature.logs.domain.model.LogEntry
 import com.thesis.fursight.feature.logs.domain.model.LogType
-import com.thesis.fursight.feature.pets.domain.model.Pet
 import com.thesis.fursight.feature.pets.data.PetRepository
-import com.thesis.fursight.feature.logs.data.repository.Repository
+import com.thesis.fursight.feature.pets.domain.model.Pet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,32 +20,16 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.UUID
 
-/**
- * Chat message data class for UI display.
- */
-data class ChatMessage(
-    val role: ChatRole,
-    val text: String
-)
-
-enum class ChatRole {
-    USER,
-    AI,
-}
-
-/**
- * ViewModel for pet management and AI chat functionality.
- * Uses domain repositories via Koin injection.
- */
 class AppViewModel(
+    application: Application,
     private val repository: Repository,
-    private val petRepository: DomainPetRepository,
-    private val phiRepository: PhiRepository
-) : AndroidViewModel(Application()) {
+    private val petRepository: PetRepository,
+    private val phiRepository: LegacyPhiRepository
+) : AndroidViewModel(application) {
 
     val state: StateFlow<AppState> = repository.state
 
-    private val _chatMessages: MutableStateFlow<List<ChatMessage>> = MutableStateFlow(
+    private val _chatMessages = MutableStateFlow(
         listOf(
             ChatMessage(
                 role = ChatRole.AI,
@@ -53,73 +39,110 @@ class AppViewModel(
     )
     val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
 
-    private val _isAiLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    private val _isAiLoading = MutableStateFlow(false)
     val isAiLoading: StateFlow<Boolean> = _isAiLoading.asStateFlow()
 
-    private val _errorMessage: MutableStateFlow<String?> = MutableStateFlow(null)
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
     fun clearErrorMessage() {
         _errorMessage.value = null
     }
 
-    /**
-     * Loads pets from Supabase for the current authenticated user.
-     */
     fun loadPets() {
         viewModelScope.launch {
-            try {
-                val result = petRepository.getPetsForCurrentUser()
-                result.onSuccess { pets ->
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            petRepository.getPetsForCurrentUser()
+                .onSuccess { pets ->
                     repository.setPets(pets)
                 }
-            } catch (e: Exception) {
-                Log.e("AppViewModel", "Failed to load pets", e)
-            }
+                .onFailure {
+                    _errorMessage.value =
+                        "Failed to load pets. Please check your internet connection."
+                }
+
+            _isLoading.value = false
         }
     }
 
-    /**
-     * Adds a new pet to Supabase and local state.
-     */
-    fun addPet(pet: Pet) {
+    fun addPet(pet: Pet, imageUri: Uri? = null) {
         viewModelScope.launch {
-            try {
-                val result = petRepository.createPet(pet)
-                result.onSuccess { createdPet ->
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            val result = if (imageUri != null) {
+                petRepository.createPetWithImage(
+                    pet = pet,
+                    imageUri = imageUri,
+                    context = getApplication<Application>().applicationContext
+                )
+            } else {
+                petRepository.createPet(pet)
+            }
+
+            result
+                .onSuccess { createdPet ->
                     repository.addPet(createdPet)
                 }
-            } catch (e: Exception) {
-                Log.e("AppViewModel", "Failed to add pet", e)
-            }
+                .onFailure {
+                    _errorMessage.value =
+                        "Failed to add pet. Please check your internet connection."
+                }
+
+            _isLoading.value = false
         }
     }
 
-    /**
-     * Updates an existing pet in Supabase and local state.
-     */
-    fun updatePet(pet: Pet) {
+    fun updatePet(pet: Pet, newImageUri: Uri? = null, oldImageUrl: String? = null) {
         viewModelScope.launch {
-            try {
-                petRepository.updatePet(pet)
-                repository.updatePet(pet)
-            } catch (e: Exception) {
-                Log.e("AppViewModel", "Failed to update pet", e)
-            }
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            val result = petRepository.updatePetWithImage(
+                pet = pet,
+                newImageUri = newImageUri,
+                oldImageUrl = oldImageUrl,
+                context = getApplication<Application>().applicationContext
+            )
+
+            result
+                .onSuccess {
+                    repository.updatePet(
+                        pet.copy(
+                            imageUri = newImageUri?.toString() ?: pet.imageUri
+                        )
+                    )
+                }
+                .onFailure {
+                    _errorMessage.value =
+                        "Failed to update pet. Please check your internet connection."
+                }
         }
     }
 
-    /**
-     * Deletes a pet from Supabase and local state.
-     */
-    fun deletePet(petId: String) {
+    fun deletePet(petId: String, imageUrl: String? = null) {
         viewModelScope.launch {
-            try {
-                petRepository.deletePet(petId)
-                repository.deletePet(petId)
-            } catch (e: Exception) {
-                Log.e("AppViewModel", "Failed to delete pet", e)
-            }
+            _isLoading.value = true
+            _errorMessage.value = null
+
+            petRepository.deletePetWithImage(
+                petId = petId,
+                imageUrl = imageUrl
+            )
+                .onSuccess {
+                    repository.deletePet(petId)
+                }
+                .onFailure {
+                    _errorMessage.value =
+                        "Failed to delete pet. Please check your internet connection."
+                }
+
+            _isLoading.value = false
         }
     }
 
@@ -127,24 +150,40 @@ class AppViewModel(
         repository.selectPet(petId)
     }
 
-    fun upsertPet(pet: Pet) {
+    fun upsertPet(pet: Pet, imageUri: Uri? = null, oldImageUrl: String? = null) {
         val existingPet = state.value.pets.find { it.id == pet.id }
+
         if (existingPet != null) {
-            updatePet(pet)
+            updatePet(
+                pet = pet,
+                newImageUri = imageUri,
+                oldImageUrl = oldImageUrl
+            )
         } else {
-            addPet(pet)
+            addPet(
+                pet = pet,
+                imageUri = imageUri
+            )
         }
     }
 
-    fun addLog(petId: String, date: LocalDate, type: LogType, note: String) {
-        val newLog = LogEntry(
-            id = UUID.randomUUID().toString(),
-            petId = petId,
-            date = date,
-            type = type,
-            note = note
+    fun addLog(
+        petId: String,
+        date: LocalDate,
+        type: LogType,
+        note: String,
+        createdAtMillis: Long = System.currentTimeMillis()
+    ) {
+        repository.addLog(
+            LogEntry(
+                id = UUID.randomUUID().toString(),
+                petId = petId,
+                date = date,
+                type = type,
+                note = note,
+                createdAtMillis = createdAtMillis
+            )
         )
-        repository.addLog(newLog)
     }
 
     fun updateLog(updatedLog: LogEntry) {
@@ -161,17 +200,34 @@ class AppViewModel(
             return
         }
 
-        _chatMessages.value = _chatMessages.value + ChatMessage(
+        _chatMessages.value += ChatMessage(
             role = ChatRole.USER,
             text = trimmedMessage
         )
 
         viewModelScope.launch {
             _isAiLoading.value = true
+
             try {
-                val currentState: AppState = state.value
-                val selectedPets: List<Pet> = currentState.pets.filter { it.id in selectedPetIds }
-                val relatedLogs: List<LogEntry> = currentState.logs
+                val currentState = state.value
+                val selectedPets = currentState.pets.filter {
+                    it.id in selectedPetIds
+                }
+
+                val relatedLogs = if (selectedPets.isEmpty()) {
+                    currentState.logs
+                        .sortedByDescending { it.createdAtMillis }
+                        .take(12)
+                } else {
+                    val selectedIds = selectedPets
+                        .map { it.id }
+                        .toSet()
+
+                    currentState.logs
+                        .filter { it.petId in selectedIds }
+                        .sortedByDescending { it.createdAtMillis }
+                        .take(12)
+                }
 
                 val reply: String = phiRepository.generatePetCareReply(
                     selectedPets = selectedPets,
@@ -179,12 +235,12 @@ class AppViewModel(
                     userMessage = trimmedMessage
                 )
 
-                _chatMessages.value = _chatMessages.value + ChatMessage(
+                _chatMessages.value += ChatMessage(
                     role = ChatRole.AI,
                     text = reply
                 )
             } catch (exception: Exception) {
-                _chatMessages.value = _chatMessages.value + ChatMessage(
+                _chatMessages.value += ChatMessage(
                     role = ChatRole.AI,
                     text = "Error: ${exception.message ?: "Unknown error"}"
                 )

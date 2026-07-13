@@ -1,6 +1,6 @@
 package com.thesis.fursight.feature.logs.data.repository
 
-import com.thesis.fursight.feature.logs.data.datasource.LogLocalCache
+import com.thesis.fursight.feature.logs.data.local.LogLocalCache
 import com.thesis.fursight.feature.logs.domain.model.LogEntry
 import com.thesis.fursight.feature.logs.domain.model.LogType
 import com.thesis.fursight.feature.logs.domain.repository.LogRepository

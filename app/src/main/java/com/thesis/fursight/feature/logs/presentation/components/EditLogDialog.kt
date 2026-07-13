@@ -1,4 +1,4 @@
-package com.thesis.fursight.feature.dashboard.presentation.components
+package com.thesis.fursight.feature.logs.presentation.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,8 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,12 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.dashboard.domain.model.LogEntry
-import com.thesis.fursight.feature.dashboard.presentation.util.formatLogDate
-import com.thesis.fursight.feature.dashboard.presentation.util.formatLogTime
+import com.thesis.fursight.feature.dashboard.presentation.screen.formatLogDate
+import com.thesis.fursight.feature.dashboard.presentation.screen.formatLogTime
+import com.thesis.fursight.feature.logs.domain.model.LogEntry
 
 @Composable
-fun EditLogDialog(
+internal fun EditLogDialog(
     log: LogEntry,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit

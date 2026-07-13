@@ -8,7 +8,19 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 val userModule = module {
-    single { UserProfileStore(androidContext()) }
-    single { UserProfileRemoteDataSource() }
-    single<UserProfileRepository> { DefaultUserProfileRepository(androidContext(), get()) }
+    single { UserProfileStore(
+        context = androidContext()
+    ) }
+
+    single { UserProfileRemoteDataSource(
+        legacyRepo = get(),
+        localStore = get()
+    ) }
+
+    single<UserProfileRepository> {
+        DefaultUserProfileRepository(
+            context = androidContext(),
+            legacyRepository = get()
+        )
+    }
 }

@@ -1,4 +1,4 @@
-package com.thesis.fursight.feature.settings.data.local
+package com.thesis.fursight.core.ui.theme
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit

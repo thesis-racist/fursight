@@ -1,19 +1,20 @@
 package com.thesis.fursight.feature.vets.presentation.components
 
+import android.annotation.SuppressLint
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.MarkerState
+import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
-import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.rememberCameraPositionState
-import com.thesis.fursight.feature.vets.domain.model.VetClinicUi
+import com.google.maps.android.compose.MarkerState
+import com.thesis.fursight.feature.vets.presentation.screen.VetClinicUi
 
 @SuppressLint("MissingPermission")
 @Composable
-private fun SafeVetMap(
+fun SafeVetMap(
     userLocation: LatLng,
     nearbyClinics: List<VetClinicUi>,
     cameraPositionState: CameraPositionState,

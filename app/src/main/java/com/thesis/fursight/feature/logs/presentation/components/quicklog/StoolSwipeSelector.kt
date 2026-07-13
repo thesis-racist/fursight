@@ -1,19 +1,27 @@
-package com.thesis.fursight.feature.dashboard.presentation.components
+package com.thesis.fursight.feature.logs.presentation.components.quicklog
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.dashboard.domain.model.StoolLevel
+import com.thesis.fursight.feature.dashboard.presentation.screen.StoolLevel
+import kotlin.math.absoluteValue
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun StoolSwipeSelector(
+internal fun StoolSwipeSelector(
     selected: StoolLevel,
     onSelected: (StoolLevel) -> Unit
 ) {
@@ -61,7 +69,7 @@ fun StoolSwipeSelector(
                     scaleX = scale
                     scaleY = scale
                     this.alpha = alpha
-                }
+                },
             )
         }
 

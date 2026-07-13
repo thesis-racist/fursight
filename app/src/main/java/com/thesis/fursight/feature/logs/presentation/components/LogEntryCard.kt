@@ -1,10 +1,27 @@
-package com.thesis.fursight.feature.calendar.presentation.components
+package com.thesis.fursight.feature.logs.presentation.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -13,13 +30,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.calendar.domain.model.LogEntry
-import com.thesis.fursight.feature.calendar.domain.model.LogType
-import com.thesis.fursight.feature.calendar.presentation.util.*
-import com.thesis.fursight.feature.pet.domain.model.Species
+import com.thesis.fursight.feature.calendar.presentation.screen.appetiteIconFromNote
+import com.thesis.fursight.feature.calendar.presentation.screen.energyEmotionIconFromNote
+import com.thesis.fursight.feature.calendar.presentation.screen.formatLogDate
+import com.thesis.fursight.feature.calendar.presentation.screen.formatLogTime
+import com.thesis.fursight.feature.calendar.presentation.screen.formatLogType
+import com.thesis.fursight.feature.calendar.presentation.screen.stoolIconFromNote
+import com.thesis.fursight.feature.logs.domain.model.LogEntry
+import com.thesis.fursight.feature.logs.domain.model.LogType
+import com.thesis.fursight.feature.pets.domain.model.Species
 
 @Composable
-fun LogEntryCard(
+internal fun LogEntryCard(
     entry: LogEntry,
     petName: String,
     petSpecies: Species?
@@ -29,18 +51,17 @@ fun LogEntryCard(
     val noteText = entry.note.ifBlank { "No details provided." }
 
     val logIconVector = when (entry.type) {
-        LogType.WEIGHT -> Icons.Default.ShowChart
+        LogType.WEIGHT -> Icons.AutoMirrored.Filled.ShowChart
         LogType.VACCINE -> Icons.Default.Vaccines
         LogType.DEWORM -> Icons.Default.Vaccines
         else -> null
     }
 
-    val logIconRes = when (entry.type) {
+    val logIconRes: Int? = when (entry.type) {
         LogType.APPETITE -> appetiteIconFromNote(entry.note)
         LogType.STOOL -> stoolIconFromNote(entry.note)
         LogType.ENERGY -> energyEmotionIconFromNote(entry.note, petSpecies)
-        else -> null
-    }
+        else -> null }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -82,6 +103,7 @@ fun LogEntryCard(
                                         contentScale = ContentScale.Fit
                                     )
                                 }
+
                                 logIconVector != null -> {
                                     Icon(
                                         imageVector = logIconVector,
@@ -89,8 +111,7 @@ fun LogEntryCard(
                                         tint = colors.primary,
                                         modifier = Modifier.size(24.dp)
                                     )
-                                }
-                                else -> {
+                                } else -> {
                                     Icon(
                                         imageVector = Icons.Default.Pets,
                                         contentDescription = typeText,

@@ -1,5 +1,7 @@
 package com.thesis.fursight.feature.pets.data
 
+import com.thesis.fursight.feature.pets.domain.model.Pet
+import com.thesis.fursight.feature.pets.domain.model.Species
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -13,7 +15,7 @@ import kotlinx.serialization.Serializable
  * @property name The pet's display name
  * @property breed The pet's breed
  * @property sex The pet's sex (e.g., "Male", "Female", "Unknown")
- * @property birthDateMillis Birth date in milliseconds since epoch
+ * @property birthDateMillis Birthdate in milliseconds since epoch
  * @property weightKg Optional weight in kilograms
  * @property vaccinated Whether the pet has been vaccinated
  * @property imageUrl Optional URL to the pet's photo in Supabase Storage

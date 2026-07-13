@@ -10,81 +10,71 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.thesis.fursight.feature.auth.domain.model.AuthProvider as DomainAuthProvider
+import com.thesis.fursight.feature.users.data.AuthProvider as StoredAuthProvider
+import com.thesis.fursight.feature.users.data.UserProfile as StoredUserProfile
+import com.thesis.fursight.feature.users.domain.model.UserProfile as DomainUserProfile
 
-/**
- * DataStore name for user profile preferences.
- */
-private val Context.userProfileDataStore: DataStore<Preferences> by preferencesDataStore(name = "user_profile")
+private val Context.userProfileDataStore: DataStore<Preferences> by
+    preferencesDataStore(name = "user_profile")
 
-/**
- * Keys for user profile preferences.
- */
 private object UserProfileKeys {
     val PROFILE_JSON = stringPreferencesKey("user_profile_json")
 }
 
-/**
- * Local data store for caching user profile information.
- *
- * This class provides local persistence of user profile data using DataStore,
- * allowing quick access to profile information without network calls.
- * The cached data is used as a fallback when offline and for immediate UI updates.
- *
- * @param context The application context for accessing DataStore
- */
-class UserProfileStore(private val context: Context) {
+class UserProfileStore(
+    private val context: Context
+) {
 
-    /**
-     * Flow of the cached user profile, emits null if no profile is cached.
-     */
-    val userProfileFlow: Flow<UserProfile?> = context.userProfileDataStore.data
-        .map { preferences ->
-            val json = preferences[UserProfileKeys.PROFILE_JSON]
-            json?.let { deserializeProfile(it) }
+    val userProfileFlow: Flow<DomainUserProfile?> =
+        context.userProfileDataStore.data.map { preferences ->
+            preferences[UserProfileKeys.PROFILE_JSON]
+                ?.let(::deserializeProfile)
+                ?.toDomain()
         }
 
-    /**
-     * Saves the user profile to local DataStore cache.
-     *
-     * @param profile The user profile to cache
-     */
-    suspend fun saveUserProfile(profile: UserProfile) {
+    suspend fun saveUserProfile(profile: DomainUserProfile) {
         context.userProfileDataStore.edit { preferences ->
-            preferences[UserProfileKeys.PROFILE_JSON] = serializeProfile(profile)
+            preferences[UserProfileKeys.PROFILE_JSON] =
+                Json.encodeToString(profile.toStored())
         }
     }
 
-    /**
-     * Clears the cached user profile.
-     * Call this when the user signs out.
-     */
     suspend fun clearUserProfile() {
         context.userProfileDataStore.edit { preferences ->
             preferences.remove(UserProfileKeys.PROFILE_JSON)
         }
     }
 
-    /**
-     * Serializes a UserProfile to JSON string.
-     *
-     * @param profile The profile to serialize
-     * @return JSON string representation
-     */
-    private fun serializeProfile(profile: UserProfile): String {
-        return Json.encodeToString(profile)
+    private fun deserializeProfile(json: String): StoredUserProfile? {
+        return runCatching {
+            Json.decodeFromString<StoredUserProfile>(json)
+        }.getOrNull()
     }
+}
 
-    /**
-     * Deserializes a JSON string to UserProfile.
-     *
-     * @param json The JSON string to deserialize
-     * @return The deserialized UserProfile, or null if parsing fails
-     */
-    private fun deserializeProfile(json: String): UserProfile? {
-        return try {
-            Json.decodeFromString<UserProfile>(json)
-        } catch (e: Exception) {
-            null
+private fun StoredUserProfile.toDomain(): DomainUserProfile {
+    return DomainUserProfile(
+        id = id,
+        displayName = displayName,
+        avatarUrl = avatarUrl,
+        email = email,
+        authProvider = when (authProvider) {
+            StoredAuthProvider.EMAIL -> DomainAuthProvider.EMAIL
+            StoredAuthProvider.GOOGLE -> DomainAuthProvider.GOOGLE
         }
-    }
+    )
+}
+
+private fun DomainUserProfile.toStored(): StoredUserProfile {
+    return StoredUserProfile(
+        id = id,
+        displayName = displayName,
+        avatarUrl = avatarUrl,
+        email = email,
+        authProvider = when (authProvider) {
+            DomainAuthProvider.EMAIL -> StoredAuthProvider.EMAIL
+            DomainAuthProvider.GOOGLE -> StoredAuthProvider.GOOGLE
+        }
+    )
 }
