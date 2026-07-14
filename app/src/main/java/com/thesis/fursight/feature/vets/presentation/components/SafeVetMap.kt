@@ -10,11 +10,11 @@ import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
-import com.thesis.fursight.feature.vets.presentation.screen.VetClinicUi
+import com.thesis.fursight.feature.vets.presentation.state.VetClinicUi
 
 @SuppressLint("MissingPermission")
 @Composable
-fun SafeVetMap(
+internal fun SafeVetMap(
     userLocation: LatLng,
     nearbyClinics: List<VetClinicUi>,
     cameraPositionState: CameraPositionState,

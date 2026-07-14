@@ -32,9 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.thesis.fursight.feature.pets.domain.model.Pet
-import com.thesis.fursight.feature.pets.presentation.screen.formatPetAge
-import com.thesis.fursight.feature.pets.presentation.screen.formatWeight
+import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.util.formatPetAge
 
 
 @Composable

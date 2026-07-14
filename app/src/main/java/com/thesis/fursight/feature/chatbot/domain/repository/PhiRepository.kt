@@ -1,7 +1,7 @@
 package com.thesis.fursight.feature.chatbot.domain.repository
 
-import com.thesis.fursight.feature.logs.domain.model.LogEntry
-import com.thesis.fursight.feature.pets.domain.model.Pet
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.Pet
 
 /**
  * Repository interface for AI-powered pet care advice.

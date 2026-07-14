@@ -32,10 +32,11 @@ import com.thesis.fursight.feature.auth.presentation.components.AnimatedLoginBac
 import com.thesis.fursight.feature.auth.presentation.components.FloatingOrbs
 import com.thesis.fursight.feature.auth.presentation.components.ForgotPasswordEmailForm
 import com.thesis.fursight.feature.auth.presentation.components.ForgotPasswordResetForm
+import com.thesis.fursight.feature.auth.presentation.components.LinkAccountPasswordDialog
 import com.thesis.fursight.feature.auth.presentation.components.LoginForm
 import com.thesis.fursight.feature.auth.presentation.components.OtpVerifyForm
 import com.thesis.fursight.feature.auth.presentation.components.RegisterForm
-import com.thesis.fursight.unrefactored.viewmodel.SessionViewModel
+import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 
 private enum class AuthMode {
     Login,
@@ -58,16 +59,12 @@ fun LoginScreen(
     onVerifyResetOtp: (otp: String, onSuccess: () -> Unit) -> Unit = { _, _ -> },
     onResetPassword: (newPassword: String, onSuccess: () -> Unit) -> Unit = { _, _ -> },
     onCancelPasswordReset: () -> Unit = { },
-    emailAuthStep: SessionViewModel.EmailAuthStep = SessionViewModel.EmailAuthStep.None,
+    emailAuthStep: EmailAuthStep = EmailAuthStep.None,
     pendingRegistrationEmail: String = "",
-    isVerificationFromLogin: Boolean = false,
-    showResendOtpButton: Boolean = false,
     onVerifyPasswordAndLink: ((email: String, password: String) -> Unit)? = null,
     pendingLinkingEmail: String? = null,
     onCancelLinking: () -> Unit = {},
     onBackToLoginFromOtp: () -> Unit = {},
-    onAuthSuccess: () -> Unit,
-    pendingPasswordResetEmail: String = ""
 ) {
     var mode by remember { mutableStateOf(AuthMode.Login) }
     var sharedEmail by remember { mutableStateOf("") }
@@ -76,14 +73,14 @@ fun LoginScreen(
     // Watch for emailAuthStep changes to automatically switch to OTP verify mode
     LaunchedEffect(emailAuthStep) {
         when (emailAuthStep) {
-            SessionViewModel.EmailAuthStep.RegistrationOtp -> {
+            EmailAuthStep.RegistrationOtp -> {
                 if (pendingRegistrationEmail.isNotBlank()) {
                     sharedEmail = pendingRegistrationEmail
                     isLoginVerification = false
                     mode = AuthMode.OtpVerify
                 }
             }
-            SessionViewModel.EmailAuthStep.LoginNeedsVerification -> {
+            EmailAuthStep.LoginNeedsVerification -> {
                 if (pendingRegistrationEmail.isNotBlank()) {
                     sharedEmail = pendingRegistrationEmail
                     isLoginVerification = true
@@ -252,5 +249,24 @@ fun LoginScreen(
                 }
             }
         }
+    }
+
+    val linkingEmail = pendingLinkingEmail
+    val verifyPasswordAndLink = onVerifyPasswordAndLink
+
+    if (
+        linkingEmail != null &&
+        verifyPasswordAndLink != null
+    ) {
+        LinkAccountPasswordDialog(
+            email = linkingEmail,
+            onConfirm = { password ->
+                verifyPasswordAndLink(
+                    linkingEmail,
+                    password
+                )
+            },
+            onDismiss = onCancelLinking
+        )
     }
 }

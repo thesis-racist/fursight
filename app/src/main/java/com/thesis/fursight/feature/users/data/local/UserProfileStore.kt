@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import com.thesis.fursight.feature.auth.domain.model.AuthProvider as DomainAuthProvider
+import com.thesis.fursight.core.model.AuthProvider as DomainAuthProvider
 import com.thesis.fursight.feature.users.data.AuthProvider as StoredAuthProvider
 import com.thesis.fursight.feature.users.data.UserProfile as StoredUserProfile
 import com.thesis.fursight.feature.users.domain.model.UserProfile as DomainUserProfile

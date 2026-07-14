@@ -9,28 +9,13 @@ import androidx.credentials.GetCredentialResponse
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.thesis.fursight.BuildConfig
+import com.thesis.fursight.core.model.GoogleSignInProfile
 import com.thesis.fursight.core.network.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-/**
- * Data class containing Google Sign-In result information.
- *
- * This holds the user's Google profile data obtained during sign-in,
- * which is used to populate the user profile in the app.
- *
- * @property idToken The Google ID token for Supabase authentication
- * @property displayName The user's Google account display name
- * @property profilePictureUri The URL to the user's Google profile photo
- */
-data class GoogleSignInResult(
-    val idToken: String,
-    val displayName: String?,
-    val profilePictureUri: String?
-)
 
 /**
  * Manager class that handles Google Sign-In using Android Credential Manager.
@@ -65,7 +50,7 @@ class GoogleSignInManager(
      *
      * @return Result containing GoogleSignInResult on success, or an exception on failure
      */
-    suspend fun signIn(): Result<GoogleSignInResult> = withContext(Dispatchers.IO) {
+    suspend fun signIn(): Result<GoogleSignInProfile> = withContext(Dispatchers.IO) {
         try {
             // Create the Google ID option for the credential request
             val googleIdOption = GetGoogleIdOption.Builder()
@@ -98,7 +83,7 @@ class GoogleSignInManager(
      * @param result The GetCredentialResponse from CredentialManager
      * @return Result containing GoogleSignInResult on success, or an exception on failure
      */
-    private suspend fun handleSignIn(result: GetCredentialResponse): Result<GoogleSignInResult> {
+    private suspend fun handleSignIn(result: GetCredentialResponse): Result<GoogleSignInProfile> {
         val credential = result.credential
 
         // Verify we received a custom credential (Google ID token)
@@ -125,10 +110,9 @@ class GoogleSignInManager(
             }
 
             Result.success(
-                GoogleSignInResult(
-                    idToken = idToken,
+                GoogleSignInProfile(
                     displayName = displayName,
-                    profilePictureUri = profilePictureUri
+                    avatarUrl = profilePictureUri
                 )
             )
         } catch (e: Exception) {

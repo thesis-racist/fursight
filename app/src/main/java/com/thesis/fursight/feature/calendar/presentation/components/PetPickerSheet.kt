@@ -39,7 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.thesis.fursight.feature.calendar.presentation.screen.CalendarPetFilterItem
+import com.thesis.fursight.feature.calendar.presentation.state.CalendarPetFilterItem
 
 
 @Composable

@@ -1,71 +1,47 @@
 package com.thesis.fursight.feature.calendar.presentation.screen
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.R
-import com.thesis.fursight.core.ui.viewmodel.AppViewModel
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.core.ui.logging.LogEntryCard
 import com.thesis.fursight.feature.calendar.presentation.components.CalendarEmptyStateCard
+import com.thesis.fursight.feature.calendar.presentation.components.CalendarMonthCard
+import com.thesis.fursight.feature.calendar.presentation.components.CalendarPetPickerBottomSheet
 import com.thesis.fursight.feature.calendar.presentation.components.LogsHeader
-import com.thesis.fursight.feature.calendar.presentation.components.ModernCalendar
 import com.thesis.fursight.feature.calendar.presentation.components.MonthHeaderModern
-import com.thesis.fursight.feature.calendar.presentation.components.PetPickerSheet
 import com.thesis.fursight.feature.calendar.presentation.components.SelectedPetBanner
 import com.thesis.fursight.feature.calendar.presentation.components.SmartFilterSection
-import com.thesis.fursight.feature.logs.domain.model.LogEntry
-import com.thesis.fursight.feature.logs.presentation.components.LogEntryCard
-import com.thesis.fursight.feature.pets.domain.model.Species
-import java.time.Instant
+import com.thesis.fursight.feature.calendar.presentation.state.CalendarPetFilterItem
+import com.thesis.fursight.feature.calendar.presentation.state.CalendarPetFilterType
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-
-enum class CalendarPetFilterType {
-    ALL,
-    DOGS,
-    CATS,
-    SINGLE
-}
-
-internal data class CalendarPetFilterItem(
-    val id: String,
-    val name: String,
-    val species: Species?,
-    val imageUri: String?
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen(
-    vm: AppViewModel,
+    pets: List<Pet>,
+    logs: List<LogEntry>,
     onGoManage: () -> Unit
 ) {
-    val state by vm.state.collectAsState()
     val colors = MaterialTheme.colorScheme
 
     var month by remember { mutableStateOf(YearMonth.now()) }
@@ -75,8 +51,8 @@ fun CalendarScreen(
     var selectedPetId by remember { mutableStateOf<String?>(null) }
     var showPetPickerSheet by remember { mutableStateOf(false) }
 
-    val petItems = remember(state.pets) {
-        state.pets.map { pet ->
+    val petItems = remember(pets) {
+        pets.map { pet ->
             CalendarPetFilterItem(
                 id = pet.id,
                 name = pet.name,
@@ -105,8 +81,8 @@ fun CalendarScreen(
         }
     }
 
-    val logsForDate = remember(state.logs, selectedDate, filteredPetIds) {
-        state.logs
+    val logsForDate = remember(logs, selectedDate, filteredPetIds) {
+        logs
             .filter { it.date == selectedDate }
             .filter { it.petId in filteredPetIds }
             .sortedWith(
@@ -121,7 +97,7 @@ fun CalendarScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
-        if (state.pets.isEmpty()) {
+        if (pets.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -182,25 +158,19 @@ fun CalendarScreen(
             }
 
             item {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.30f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        ModernCalendar(
-                            month = month,
-                            selected = selectedDate,
-                            hasLog = { date ->
-                                state.logs.any { log ->
-                                    log.date == date && log.petId in filteredPetIds
-                                }
-                            },
-                            onSelect = { selectedDate = it }
-                        )
+                CalendarMonthCard(
+                    month = month,
+                    selectedDate = selectedDate,
+                    hasLog = { date ->
+                        logs.any { log ->
+                            log.date == date &&
+                                    log.petId in filteredPetIds
+                        }
+                    },
+                    onSelectDate = {
+                        selectedDate = it
                     }
-                }
+                )
             }
 
             item {
@@ -261,7 +231,7 @@ fun CalendarScreen(
                     items = logsForDate,
                     key = { it.id }
                 ) { entry ->
-                    val pet = state.pets.find { it.id == entry.petId }
+                    val pet = pets.find { it.id == entry.petId }
                     val petName = pet?.name ?: "Pet"
                     val petSpecies = pet?.species
 
@@ -277,113 +247,18 @@ fun CalendarScreen(
         }
 
         if (showPetPickerSheet) {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-            ModalBottomSheet(
-                onDismissRequest = { showPetPickerSheet = false },
-                sheetState = sheetState,
-                containerColor = colors.surface,
-                tonalElevation = 0.dp
-            ) {
-                PetPickerSheet(
-                    pets = petItems,
-                    selectedPetId = selectedPetId,
-                    onSelectPet = { petId ->
-                        selectedPetId = petId
-                        filterType = CalendarPetFilterType.SINGLE
-                        showPetPickerSheet = false
-                    },
-                    onDismiss = { showPetPickerSheet = false }
-                )
-            }
+            CalendarPetPickerBottomSheet(
+                pets = petItems,
+                selectedPetId = selectedPetId,
+                onSelectPet = { petId ->
+                    selectedPetId = petId
+                    filterType = CalendarPetFilterType.SINGLE
+                    showPetPickerSheet = false
+                },
+                onDismiss = {
+                    showPetPickerSheet = false
+                }
+            )
         }
-    }
-}
-
-@Composable
-internal fun filterChipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-    containerColor = MaterialTheme.colorScheme.surfaceVariant
-)
-
-@Composable
-internal fun filterChipBorder(selected: Boolean): BorderStroke {
-    val colors = MaterialTheme.colorScheme
-    return BorderStroke(
-        width = 1.dp,
-        color = if (selected) colors.primary else colors.outline
-    )
-}
-
-internal fun formatLogType(raw: String): String {
-    return raw
-        .replace("_", " ")
-        .lowercase()
-        .replaceFirstChar { it.uppercase() }
-}
-
-internal fun formatLogDate(createdAtMillis: Long): String {
-    val dateTime = Instant.ofEpochMilli(createdAtMillis)
-        .atZone(ZoneId.systemDefault())
-        .toLocalDateTime()
-    return dateTime.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
-}
-
-internal fun formatLogTime(createdAtMillis: Long): String {
-    val dateTime = Instant.ofEpochMilli(createdAtMillis)
-        .atZone(ZoneId.systemDefault())
-        .toLocalDateTime()
-    return dateTime.format(DateTimeFormatter.ofPattern("h:mm a"))
-}
-
-internal fun appetiteIconFromNote(note: String): Int {
-    val value = note.lowercase()
-    return when {
-        "very poor" in value -> R.drawable.ic_appetite_very_poor
-        "very good" in value -> R.drawable.ic_appetite_very_good
-        "low" in value -> R.drawable.ic_appetite_low
-        "good" in value -> R.drawable.ic_appetite_good
-        "normal" in value -> R.drawable.ic_appetite_normal
-        else -> R.drawable.ic_appetite_normal
-    }
-}
-
-internal fun stoolIconFromNote(note: String): Int {
-    val value = note.lowercase()
-    return when {
-        "blood" in value -> R.drawable.ic_stool_blood
-        "mucus" in value -> R.drawable.ic_stool_mucus
-        "diarrhea" in value -> R.drawable.ic_stool_diarrhea
-        "loose" in value -> R.drawable.ic_stool_loose
-        "soft" in value -> R.drawable.ic_stool_soft
-        "hard" in value -> R.drawable.ic_stool_hard
-        "normal" in value -> R.drawable.ic_stool_normal
-        else -> R.drawable.ic_stool_normal
-    }
-}
-
-internal fun energyEmotionIconFromNote(
-    note: String,
-    species: Species?
-): Int {
-    val value = note.lowercase()
-    return when (species) {
-        Species.CAT -> when {
-            "joy" in value -> R.drawable.cat_joy
-            "fear" in value -> R.drawable.cat_sad
-            "anger" in value -> R.drawable.cat_anger
-            "anxiety" in value -> R.drawable.cat_anxiety
-            "love" in value || "affection" in value -> R.drawable.cat_love
-            else -> R.drawable.ic_energy_cat
-        }
-        Species.DOG -> when {
-            "joy" in value -> R.drawable.dog_joy
-            "fear" in value -> R.drawable.dog_sad
-            "anger" in value -> R.drawable.dog_anger
-            "anxiety" in value -> R.drawable.dog_anxiety
-            "love" in value || "affection" in value -> R.drawable.dog_love
-            else -> R.drawable.ic_energy_dog
-        }
-        else -> R.drawable.ic_energy_dog
     }
 }

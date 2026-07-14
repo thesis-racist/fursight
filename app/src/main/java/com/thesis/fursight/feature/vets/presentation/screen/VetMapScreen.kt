@@ -28,15 +28,8 @@ import com.thesis.fursight.core.common.permission.PermissionScreen
 import com.thesis.fursight.feature.vets.presentation.components.VetClinicDetailSheet
 import com.thesis.fursight.feature.vets.presentation.components.VetMapContent
 import com.thesis.fursight.feature.vets.presentation.components.VetMapLoadingState
+import com.thesis.fursight.feature.vets.presentation.state.VetClinicUi
 import kotlinx.coroutines.launch
-
-data class VetClinicUi(
-    val id: String,
-    val name: String,
-    val address: String,
-    val distanceLabel: String,
-    val position: LatLng
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

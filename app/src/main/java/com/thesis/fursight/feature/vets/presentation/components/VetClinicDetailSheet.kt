@@ -17,10 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.vets.presentation.screen.VetClinicUi
+import com.thesis.fursight.feature.vets.presentation.state.VetClinicUi
 
 @Composable
-fun VetClinicDetailSheet(
+internal fun VetClinicDetailSheet(
     clinic: VetClinicUi,
     onClose: () -> Unit
 ) {

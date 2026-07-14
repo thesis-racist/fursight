@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.calendar.presentation.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -20,10 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.calendar.presentation.screen.CalendarPetFilterItem
-import com.thesis.fursight.feature.calendar.presentation.screen.CalendarPetFilterType
-import com.thesis.fursight.feature.calendar.presentation.screen.filterChipBorder
-import com.thesis.fursight.feature.calendar.presentation.screen.filterChipColors
+import com.thesis.fursight.feature.calendar.presentation.state.CalendarPetFilterItem
+import com.thesis.fursight.feature.calendar.presentation.state.CalendarPetFilterType
 
 @Composable
 internal fun SmartFilterSection(
@@ -139,4 +139,19 @@ internal fun SmartFilterSection(
             )
         }
     }
+}
+
+@Composable
+private fun filterChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+    containerColor = MaterialTheme.colorScheme.surfaceVariant
+)
+
+@Composable
+private fun filterChipBorder(selected: Boolean): BorderStroke {
+    val colors = MaterialTheme.colorScheme
+    return BorderStroke(
+        width = 1.dp,
+        color = if (selected) colors.primary else colors.outline
+    )
 }

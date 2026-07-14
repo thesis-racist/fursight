@@ -4,308 +4,37 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import com.thesis.fursight.R
-import com.thesis.fursight.core.ui.viewmodel.AppViewModel
-import com.thesis.fursight.feature.dashboard.presentation.components.AccurateAiRecommendationHeroCard
-import com.thesis.fursight.feature.logs.presentation.components.EditLogDialog
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.core.ui.logging.EditLogDialog
+import com.thesis.fursight.core.ui.logging.quicklog.QuickLogCategory
+import com.thesis.fursight.core.ui.logging.quicklog.QuickLogDialog
+import com.thesis.fursight.core.ui.logging.quicklog.VaccineLogAction
 import com.thesis.fursight.feature.dashboard.presentation.components.FullScreenPetProfile
-import com.thesis.fursight.feature.dashboard.presentation.components.HomeEmptyStateCard
-import com.thesis.fursight.feature.dashboard.presentation.components.ModernPetGridCard
-import com.thesis.fursight.feature.dashboard.presentation.components.ModernPetListCard
-import com.thesis.fursight.feature.dashboard.presentation.components.PetFilterChips
-import com.thesis.fursight.feature.dashboard.presentation.components.PremiumSectionShell
-import com.thesis.fursight.feature.dashboard.presentation.components.QuickActionsRow
-import com.thesis.fursight.feature.logs.presentation.components.quicklog.QuickLogDialog
-import com.thesis.fursight.feature.dashboard.presentation.components.SlimPetCareOverviewCard
-import com.thesis.fursight.feature.dashboard.presentation.components.ViewToggleButton
-import com.thesis.fursight.feature.dashboard.presentation.components.buildRecommendationHeroState
-import com.thesis.fursight.feature.logs.domain.model.LogEntry
-import com.thesis.fursight.feature.pets.domain.model.Pet
-import com.thesis.fursight.feature.pets.domain.model.Species
-import java.time.Instant
+import com.thesis.fursight.feature.dashboard.presentation.components.HomeContent
+import com.thesis.fursight.feature.dashboard.presentation.state.PetFilter
+import com.thesis.fursight.feature.dashboard.presentation.state.PetViewMode
+import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
+import com.thesis.fursight.feature.dashboard.presentation.state.buildRecommendationHeroState
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Calendar
-import com.thesis.fursight.feature.logs.domain.model.LogType as DataLogType
-
-enum class ProfileQuickLogType { Appetite, Stool, Energy, Weight, VaccineDeworm }
-
-enum class PetViewMode {
-    GRID,
-    LIST
-}
-
-internal enum class PetFilter {
-    ALL, DOGS, CATS, VACCINATED, NEEDS_VACCINE
-}
-
-enum class QuickLogCategory {
-    EMOTION,
-    APPETITE,
-    STOOL,
-    WEIGHT,
-    VACCINE
-}
-
-enum class StoolLevel(val label: String) {
-    NORMAL("Normal"),
-    SOFT("Soft"),
-    LOOSE("Loose"),
-    DIARRHEA("Diarrhea"),
-    HARD("Hard"),
-    BLOOD_PRESENT("Blood present"),
-    MUCUS_PRESENT("Mucus present")
-}
-
-enum class PetEmotion(
-    val label: String,
-    val catEmoji: String,
-    val dogEmoji: String
-) {
-    JOY("Joy", "😺", "😄"),
-    FEAR("Fear", "😿", "😨"),
-    ANGER("Anger", "😾", "😠"),
-    ANXIETY("Anxiety", "🙀", "😬"),
-    LOVE("Affection", "😻", "🥰")
-}
-
-internal fun energyIconResForSpecies(species: Species): Int = when (species) {
-    Species.DOG -> R.drawable.ic_energy_dog
-    Species.CAT -> R.drawable.ic_energy_cat
-}
-
-private fun appetiteIconFromNote(note: String): Int {
-    val value = note.lowercase()
-    return when {
-        "very poor" in value -> R.drawable.ic_appetite_very_poor
-        "very good" in value -> R.drawable.ic_appetite_very_good
-        "low" in value -> R.drawable.ic_appetite_low
-        "good" in value -> R.drawable.ic_appetite_good
-        "normal" in value -> R.drawable.ic_appetite_normal
-        else -> R.drawable.ic_appetite_normal
-    }
-}
-
-private fun stoolIconFromNote(note: String): Int {
-    val value = note.lowercase()
-    return when {
-        "blood" in value -> R.drawable.ic_stool_blood
-        "mucus" in value -> R.drawable.ic_stool_mucus
-        "diarrhea" in value -> R.drawable.ic_stool_diarrhea
-        "loose" in value -> R.drawable.ic_stool_loose
-        "soft" in value -> R.drawable.ic_stool_soft
-        "hard" in value -> R.drawable.ic_stool_hard
-        "normal" in value -> R.drawable.ic_stool_normal
-        else -> R.drawable.ic_stool_normal
-    }
-}
-
-private fun energyEmotionIconFromNote(note: String, species: Species): Int {
-    val value = note.lowercase()
-    return when (species) {
-        Species.CAT -> when {
-            "joy" in value -> R.drawable.cat_joy
-            "fear" in value || "sad" in value -> R.drawable.cat_sad
-            "anger" in value -> R.drawable.cat_anger
-            "anxiety" in value -> R.drawable.cat_anxiety
-            "love" in value || "affection" in value -> R.drawable.cat_love
-            else -> energyIconResForSpecies(species)
-        }
-        Species.DOG -> when {
-            "joy" in value -> R.drawable.dog_joy
-            "fear" in value || "sad" in value -> R.drawable.dog_sad
-            "anger" in value -> R.drawable.dog_anger
-            "anxiety" in value -> R.drawable.dog_anxiety
-            "love" in value || "affection" in value -> R.drawable.dog_love
-            else -> energyIconResForSpecies(species)
-        }
-    }
-}
-
-enum class AppetiteLevel(
-    val label: String,
-    val score: Int
-) {
-    VERY_POOR("Very poor", 1),
-    LOW("Low", 2),
-    NORMAL("Normal", 3),
-    GOOD("Good", 4),
-    VERY_GOOD("Very good", 5)
-}
-
-enum class VaccineLogAction(val label: String) {
-    VACCINATED("Vaccinated"),
-    DEWORMED("Dewormed")
-}
-
-internal data class EmotionUiModel(
-    val emotion: PetEmotion,
-    val title: String,
-    val description: String,
-    val accent: Color
-)
-
-internal data class AppetiteUiModel(
-    val level: AppetiteLevel,
-    val title: String,
-    val subtitle: String,
-    @DrawableRes val iconRes: Int
-)
-
-data class StoolUiModel(
-    val level: StoolLevel,
-    val title: String,
-    val subtitle: String,
-    @DrawableRes val iconRes: Int
-)
-
-internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion) {
-    PetEmotion.JOY -> EmotionUiModel(
-        emotion = emotion,
-        title = "Joy",
-        description = "Playful, relaxed, and feeling good.",
-        accent = Color(0xFFFFC857)
-    )
-    PetEmotion.FEAR -> EmotionUiModel(
-        emotion = emotion,
-        title = "Fear",
-        description = "Sad, uneasy, or needing comfort.",
-        accent = Color(0xFF7AA2F7)
-    )
-    PetEmotion.ANGER -> EmotionUiModel(
-        emotion = emotion,
-        title = "Anger",
-        description = "Irritated, defensive, or tense.",
-        accent = Color(0xFFE57373)
-    )
-    PetEmotion.ANXIETY -> EmotionUiModel(
-        emotion = emotion,
-        title = "Anxiety",
-        description = "Restless, worried, or stressed.",
-        accent = Color(0xFF9FA8DA)
-    )
-    PetEmotion.LOVE -> EmotionUiModel(
-        emotion = emotion,
-        title = "Affection",
-        description = "Clingy, sweet, and seeking comfort.",
-        accent = Color(0xFFF48FB1)
-    )
-}
-
-internal fun appetiteUiModel(level: AppetiteLevel): AppetiteUiModel = when (level) {
-    AppetiteLevel.VERY_POOR -> AppetiteUiModel(
-        level = level,
-        title = "Very poor",
-        subtitle = "Barely ate or refused food",
-        iconRes = R.drawable.ic_appetite_very_poor
-    )
-    AppetiteLevel.LOW -> AppetiteUiModel(
-        level = level,
-        title = "Low",
-        subtitle = "Ate only a small amount",
-        iconRes = R.drawable.ic_appetite_low
-    )
-    AppetiteLevel.NORMAL -> AppetiteUiModel(
-        level = level,
-        title = "Normal",
-        subtitle = "Usual appetite today",
-        iconRes = R.drawable.ic_appetite_normal
-    )
-    AppetiteLevel.GOOD -> AppetiteUiModel(
-        level = level,
-        title = "Good",
-        subtitle = "Ate well without concern",
-        iconRes = R.drawable.ic_appetite_good
-    )
-    AppetiteLevel.VERY_GOOD -> AppetiteUiModel(
-        level = level,
-        title = "Very good",
-        subtitle = "Strong appetite today",
-        iconRes = R.drawable.ic_appetite_very_good
-    )
-}
-
-internal fun stoolUiModel(level: StoolLevel): StoolUiModel = when (level) {
-    StoolLevel.NORMAL -> StoolUiModel(
-        level = level,
-        title = "Normal",
-        subtitle = "Healthy and expected",
-        iconRes = R.drawable.ic_stool_normal
-    )
-    StoolLevel.SOFT -> StoolUiModel(
-        level = level,
-        title = "Soft",
-        subtitle = "Softer than usual",
-        iconRes = R.drawable.ic_stool_soft
-    )
-    StoolLevel.LOOSE -> StoolUiModel(
-        level = level,
-        title = "Loose",
-        subtitle = "Less formed than normal",
-        iconRes = R.drawable.ic_stool_loose
-    )
-    StoolLevel.DIARRHEA -> StoolUiModel(
-        level = level,
-        title = "Diarrhea",
-        subtitle = "Watery or frequent stool",
-        iconRes = R.drawable.ic_stool_diarrhea
-    )
-    StoolLevel.HARD -> StoolUiModel(
-        level = level,
-        title = "Hard",
-        subtitle = "Dry or difficult to pass",
-        iconRes = R.drawable.ic_stool_hard
-    )
-    StoolLevel.BLOOD_PRESENT -> StoolUiModel(
-        level = level,
-        title = "Blood present",
-        subtitle = "Visible blood noticed",
-        iconRes = R.drawable.ic_stool_blood
-    )
-    StoolLevel.MUCUS_PRESENT -> StoolUiModel(
-        level = level,
-        title = "Mucus present",
-        subtitle = "Visible mucus noticed",
-        iconRes = R.drawable.ic_stool_mucus
-    )
-}
+import com.thesis.fursight.core.model.LogType as DataLogType
 
 @Composable
-fun HomeScreen(
-    vm: AppViewModel,
+internal fun HomeScreen(
+    pets: List<Pet>,
+    logs: List<LogEntry>,
+    onSelectPet: (String) -> Unit,
+    onUpdatePet: (Pet) -> Unit,
+    onAddLog: (String, LocalDate, DataLogType, String) -> Unit,
+    onUpdateLog: (LogEntry) -> Unit,
+    onDeleteLog: (String) -> Unit,
     onGoManage: () -> Unit,
     onOpenAi: () -> Unit,
     onFindVet: () -> Unit,
@@ -313,16 +42,6 @@ fun HomeScreen(
     viewMode: PetViewMode,
     onViewModeChange: (PetViewMode) -> Unit
 ) {
-    val state by vm.state.collectAsState()
-    val colors = MaterialTheme.colorScheme
-    val backgroundBrush = Brush.verticalGradient(
-        colors = listOf(
-            colors.background,
-            colors.surfaceContainerLowest,
-            colors.background
-        )
-    )
-
     var selectedFilter by remember { mutableStateOf(PetFilter.ALL) }
     var selectedPet by remember { mutableStateOf<Pet?>(null) }
     var quickLogPet by remember { mutableStateOf<Pet?>(null) }
@@ -350,10 +69,10 @@ fun HomeScreen(
         }
     }
 
-    val vaccinesDue = state.pets.count { !it.vaccinated }
+    val vaccinesDue = pets.count { !it.vaccinated }
 
-    val attentionNeeded = remember(state.logs, state.pets) {
-        val recentLogs = state.logs.filter { entry ->
+    val attentionNeeded = remember(logs, pets) {
+        val recentLogs = logs.filter { entry ->
             entry.date >= LocalDate.now().minusDays(7)
         }
 
@@ -381,193 +100,51 @@ fun HomeScreen(
         vaccinesDue + flaggedLogsCount
     }
 
-    val recommendationState = remember(state.pets, state.logs) {
-        buildRecommendationHeroState(state.pets, state.logs)
+    val recommendationState = remember(pets, logs) {
+        buildRecommendationHeroState(pets, logs)
     }
 
-    val filteredPets = remember(state.pets, selectedFilter) {
+    val filteredPets = remember(pets, selectedFilter) {
         when (selectedFilter) {
-            PetFilter.ALL -> state.pets
-            PetFilter.DOGS -> state.pets.filter { it.species == Species.DOG }
-            PetFilter.CATS -> state.pets.filter { it.species == Species.CAT }
-            PetFilter.VACCINATED -> state.pets.filter { it.vaccinated }
-            PetFilter.NEEDS_VACCINE -> state.pets.filter { !it.vaccinated }
+            PetFilter.ALL -> pets
+            PetFilter.DOGS -> pets.filter { it.species == Species.DOG }
+            PetFilter.CATS -> pets.filter { it.species == Species.CAT }
+            PetFilter.VACCINATED -> pets.filter { it.vaccinated }
+            PetFilter.NEEDS_VACCINE -> pets.filter { !it.vaccinated }
         }
     }
 
-    val gridRows = remember(filteredPets) { filteredPets.chunked(2) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundBrush)
-    ) {
-        Scaffold(
-            containerColor = Color.Transparent
-        ) { innerPadding ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 16.dp,
-                    bottom = 24.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-
-
-                item {
-                    AccurateAiRecommendationHeroCard(
-                        state = recommendationState,
-                        onOpenRecommendation = onOpenAi,
-                        onOpenRecords = onOpenCalendar
-                    )
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                item {
-                    SlimPetCareOverviewCard(
-                        petCount = state.pets.size,
-                        attentionNeeded = attentionNeeded,
-                        dueVaccines = vaccinesDue
-                    )
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                item {
-                    QuickActionsRow(
-                        onRecords = onOpenCalendar,
-                        onFindVet = onFindVet,
-                        onAiCare = onOpenAi
-                    )
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-
-                item {
-                    PremiumSectionShell {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Pets",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = colors.onSurface,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-
-                                Spacer(modifier = Modifier.height(2.dp))
-
-                                Text(
-                                    text = "${filteredPets.size} visible",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                            }
-
-                            ViewToggleButton(
-                                current = viewMode,
-                                onChange = onViewModeChange
-                            )
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            TextButton(onClick = onGoManage) {
-                                Text("Manage")
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        PetFilterChips(
-                            selected = selectedFilter,
-                            onSelected = { selectedFilter = it }
-                        )
-                    }
-                }
-
-                when {
-                    state.pets.isEmpty() -> {
-                        item {
-                            HomeEmptyStateCard(
-                                title = "No pets added yet",
-                                subtitle = "Add your first dog or cat to begin tracking care and logs.",
-                                onGoManage = onGoManage
-                            )
-                        }
-                    }
-
-                    filteredPets.isEmpty() -> {
-                        item {
-                            HomeEmptyStateCard(
-                                title = "No matching pets",
-                                subtitle = "Try another filter to view more pets.",
-                                onGoManage = null
-                            )
-                        }
-                    }
-
-                    viewMode == PetViewMode.LIST -> {
-                        items(filteredPets, key = { it.id }) { pet ->
-                            ModernPetListCard(
-                                pet = pet,
-                                onClick = {
-                                    vm.selectPet(pet.id)
-                                    selectedPet = pet
-                                }
-                            )
-                        }
-                    }
-
-                    else -> {
-                        items(gridRows) { rowPets ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                rowPets.forEach { pet ->
-                                    ModernPetGridCard(
-                                        pet = pet,
-                                        onClick = {
-                                            vm.selectPet(pet.id)
-                                            selectedPet = pet
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-
-                                if (rowPets.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    HomeContent(
+        pets = pets,
+        filteredPets = filteredPets,
+        recommendationState = recommendationState,
+        attentionNeeded = attentionNeeded,
+        vaccinesDue = vaccinesDue,
+        selectedFilter = selectedFilter,
+        viewMode = viewMode,
+        onFilterSelected = {
+            selectedFilter = it
+        },
+        onViewModeChange = onViewModeChange,
+        onGoManage = onGoManage,
+        onOpenAi = onOpenAi,
+        onFindVet = onFindVet,
+        onOpenCalendar = onOpenCalendar,
+        onPetSelected = { pet ->
+            onSelectPet(pet.id)
+            selectedPet = pet
         }
-    }
+    )
 
     selectedPet?.let { pet ->
-        val latestPet = state.pets.find { it.id == pet.id } ?: pet
+        val latestPet = pets.find { it.id == pet.id } ?: pet
         FullScreenPetProfile(
             pet = latestPet,
-            vm = vm,
+            pets = pets,
+            logs = logs,
             onClose = { selectedPet = null },
             onEditLog = { editingLog = it },
-            onDeleteLog = { vm.deleteLog(it.id) },
+            onDeleteLog = { onDeleteLog(it.id) },
             onLogClick = { logType ->
                 when (logType) {
                     ProfileQuickLogType.Appetite -> {
@@ -596,7 +173,7 @@ fun HomeScreen(
     }
 
     quickLogPet?.let { pet ->
-        val latestPet = state.pets.find { it.id == pet.id } ?: pet
+        val latestPet = pets.find { it.id == pet.id } ?: pet
         quickLogCategory?.let { category ->
             QuickLogDialog(
                 pet = latestPet,
@@ -610,11 +187,11 @@ fun HomeScreen(
                     val emoji = if (pet.species == Species.CAT) emotion.catEmoji else emotion.dogEmoji
                     val finalNote = "$emoji ${emotion.label} ($speciesLabel)${if (note.isNotBlank()) " • $note" else ""}"
 
-                    vm.addLog(
-                        petId = pet.id,
-                        date = LocalDate.now(),
-                        type = DataLogType.ENERGY,
-                        note = finalNote
+                    onAddLog(
+                        pet.id,
+                        LocalDate.now(),
+                        DataLogType.ENERGY,
+                        finalNote
                     )
 
                     quickLogPet = null
@@ -623,11 +200,11 @@ fun HomeScreen(
                 onSaveAppetite = { appetite, note ->
                     val finalNote = "${appetite.label} (${appetite.score}/5)${if (note.isNotBlank()) " • $note" else ""}"
 
-                    vm.addLog(
-                        petId = pet.id,
-                        date = LocalDate.now(),
-                        type = DataLogType.APPETITE,
-                        note = finalNote
+                    onAddLog(
+                        pet.id,
+                        LocalDate.now(),
+                        DataLogType.APPETITE,
+                        finalNote
                     )
 
                     quickLogPet = null
@@ -638,14 +215,14 @@ fun HomeScreen(
                     if (weightValue != null) {
                         val finalNote = "$weightText kg${if (note.isNotBlank()) " • $note" else ""}"
 
-                        vm.addLog(
-                            petId = latestPet.id,
-                            date = LocalDate.now(),
-                            type = DataLogType.WEIGHT,
-                            note = finalNote
+                        onAddLog(
+                            latestPet.id,
+                            LocalDate.now(),
+                            DataLogType.WEIGHT,
+                            finalNote
                         )
 
-                        vm.updatePet(latestPet.copy(weightKg = weightValue))
+                        onUpdatePet(latestPet.copy(weightKg = weightValue))
                     }
 
                     quickLogPet = null
@@ -654,11 +231,11 @@ fun HomeScreen(
                 onSaveStool = { stool, note ->
                     val finalNote = "${stool.label}${if (note.isNotBlank()) " • $note" else ""}"
 
-                    vm.addLog(
-                        petId = latestPet.id,
-                        date = LocalDate.now(),
-                        type = DataLogType.STOOL,
-                        note = finalNote
+                    onAddLog(
+                        latestPet.id,
+                        LocalDate.now(),
+                        DataLogType.STOOL,
+                        finalNote
                     )
 
                     quickLogPet = null
@@ -669,18 +246,17 @@ fun HomeScreen(
                     val dataType = when (action) {
                         VaccineLogAction.VACCINATED -> DataLogType.VACCINE
                         VaccineLogAction.DEWORMED -> DataLogType.DEWORM
-                        else -> {}
                     }
 
-                    vm.addLog(
-                        petId = latestPet.id,
-                        date = LocalDate.now(),
-                        type = dataType as DataLogType,
-                        note = finalNote
+                    onAddLog(
+                        latestPet.id,
+                        LocalDate.now(),
+                        dataType,
+                        finalNote
                     )
 
                     if (action == VaccineLogAction.VACCINATED && !latestPet.vaccinated) {
-                        vm.updatePet(latestPet.copy(vaccinated = true))
+                        onUpdatePet(latestPet.copy(vaccinated = true))
                     }
 
                     quickLogPet = null
@@ -695,97 +271,9 @@ fun HomeScreen(
             log = log,
             onDismiss = { editingLog = null },
             onSave = { updatedNote ->
-                vm.updateLog(log.copy(note = updatedNote))
+                onUpdateLog(log.copy(note = updatedNote))
                 editingLog = null
             }
         )
-    }
-}
-
-internal fun formatLogDate(createdAtMillis: Long): String {
-    val dateTime = Instant.ofEpochMilli(createdAtMillis)
-        .atZone(ZoneId.systemDefault())
-        .toLocalDateTime()
-
-    return dateTime.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
-}
-
-internal fun formatLogTime(createdAtMillis: Long): String {
-    val dateTime = Instant.ofEpochMilli(createdAtMillis)
-        .atZone(ZoneId.systemDefault())
-        .toLocalDateTime()
-
-    return dateTime.format(DateTimeFormatter.ofPattern("h:mm a"))
-}
-
-internal fun emotionImageRes(
-    pet: Pet,
-    emotion: PetEmotion
-): Int {
-    return when (pet.species) {
-        Species.CAT -> when (emotion) {
-            PetEmotion.JOY -> R.drawable.cat_joy
-            PetEmotion.FEAR -> R.drawable.cat_sad
-            PetEmotion.ANGER -> R.drawable.cat_anger
-            PetEmotion.ANXIETY -> R.drawable.cat_anxiety
-            PetEmotion.LOVE -> R.drawable.cat_love
-        }
-
-        Species.DOG -> when (emotion) {
-            PetEmotion.JOY -> R.drawable.dog_joy
-            PetEmotion.FEAR -> R.drawable.dog_sad
-            PetEmotion.ANGER -> R.drawable.dog_anger
-            PetEmotion.ANXIETY -> R.drawable.dog_anxiety
-            PetEmotion.LOVE -> R.drawable.dog_love
-        }
-    }
-}
-
-internal fun formatShortBirthDate(birthDateMillis: Long): String {
-    val calendar = Calendar.getInstance().apply {
-        timeInMillis = birthDateMillis
-    }
-    val monthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-    val month = monthNames[calendar.get(Calendar.MONTH)]
-    val day = calendar.get(Calendar.DAY_OF_MONTH)
-    val year = calendar.get(Calendar.YEAR)
-    return "$month $day, $year"
-}
-
-internal fun formatPetAge(birthDateMillis: Long): String {
-    val birthCalendar = Calendar.getInstance().apply {
-        timeInMillis = birthDateMillis
-    }
-    val todayCalendar = Calendar.getInstance()
-
-    var years = todayCalendar.get(Calendar.YEAR) - birthCalendar.get(Calendar.YEAR)
-    var months = todayCalendar.get(Calendar.MONTH) - birthCalendar.get(Calendar.MONTH)
-    val days = todayCalendar.get(Calendar.DAY_OF_MONTH) - birthCalendar.get(Calendar.DAY_OF_MONTH)
-
-    if (days < 0) {
-        months -= 1
-    }
-
-    if (months < 0) {
-        years -= 1
-        months += 12
-    }
-
-    if (years < 0) years = 0
-
-    return if (years == 0) {
-        when {
-            months <= 0 -> "0 mo"
-            months == 1 -> "1 mo"
-            else -> "$months mos"
-        }
-    } else {
-        if (months <= 0) {
-            if (years == 1) "1 yr" else "$years yrs"
-        } else {
-            val yearsText = if (years == 1) "1 yr" else "$years yrs"
-            val monthsText = if (months == 1) "1 mo" else "$months mos"
-            "$yearsText $monthsText"
-        }
     }
 }

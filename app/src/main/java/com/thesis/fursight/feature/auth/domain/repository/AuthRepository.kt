@@ -1,16 +1,13 @@
 package com.thesis.fursight.feature.auth.domain.repository
 
-import io.github.jan.supabase.auth.user.UserInfo
+import com.thesis.fursight.core.domain.CurrentUserProvider
+import com.thesis.fursight.core.model.GoogleSignInProfile
 
-/**
- * Repository interface for authentication operations.
- * Pure Kotlin — implementations reside in the data layer.
- */
-interface AuthRepository {
+interface AuthRepository : CurrentUserProvider {
     suspend fun signIn(email: String, password: String): Result<Unit>
     suspend fun signUp(email: String, password: String): Result<Unit>
     suspend fun signOut(): Result<Unit>
-    suspend fun restoreSession(sessionJson: String): Boolean
+    suspend fun restoreSavedSession(): Boolean
     suspend fun saveSession(sessionJson: String, rememberMe: Boolean)
     suspend fun sendPasswordResetEmail(email: String): Result<Unit>
     suspend fun verifyPasswordResetOtp(email: String, otp: String): Result<Unit>
@@ -18,7 +15,7 @@ interface AuthRepository {
     suspend fun updatePasswordWithMetadata(newPassword: String): Result<Unit>
     suspend fun verifyOtp(email: String, otp: String): Result<Unit>
     suspend fun resendConfirmationEmail(email: String): Result<Unit>
-    suspend fun signInWithGoogle(idToken: String): Result<Unit>
+    suspend fun signInWithGoogle(): Result<GoogleSignInProfile>
     suspend fun linkGoogleIdentity(): Result<Unit>
     suspend fun checkEmailProvider(email: String): Result<EmailProviderInfo>
     suspend fun signInWithVerificationCheck(email: String, password: String): SignInResult
@@ -26,11 +23,7 @@ interface AuthRepository {
     fun isGoogleUser(): Boolean
     fun hasPassword(): Boolean
     fun getHasPasswordFromMetadata(): Boolean
-    fun getCurrentUserId(): String?
-    fun getCurrentUserEmail(): String?
-    fun getCurrentUserInfo(): UserInfo?
     fun serializeCurrentSession(): String?
-    fun getProviderCheckEnabled(): Boolean
     fun isUserAlreadyRegisteredError(error: Throwable): Boolean
 
     data class EmailProviderInfo(
@@ -46,7 +39,7 @@ interface AuthRepository {
     }
 
     sealed class SignUpResult {
-        data class Success(val userInfo: UserInfo?) : SignUpResult()
+        data object Success : SignUpResult()
         data class NeedsVerification(val email: String) : SignUpResult()
         data class Error(val throwable: Throwable) : SignUpResult()
     }

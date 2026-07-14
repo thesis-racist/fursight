@@ -1,7 +1,7 @@
 package com.thesis.fursight.feature.logs.domain.repository
 
-import com.thesis.fursight.feature.logs.domain.model.LogEntry
-import com.thesis.fursight.feature.logs.domain.model.LogType
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.LogType
 import java.time.LocalDate
 
 /**
@@ -18,7 +18,5 @@ interface LogRepository {
     )
     suspend fun updateLog(log: LogEntry)
     suspend fun deleteLog(logId: String)
-    fun logsFor(date: LocalDate, petId: String?): List<LogEntry>
-    fun getAllLogs(): List<LogEntry>
     fun observeLogs(): kotlinx.coroutines.flow.StateFlow<List<LogEntry>>
 }

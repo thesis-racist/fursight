@@ -1,11 +1,10 @@
 package com.thesis.fursight.feature.logs.data.local
 
-import com.thesis.fursight.feature.logs.domain.model.LogEntry
+import com.thesis.fursight.core.model.LogEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.time.LocalDate
 
 /**
  * In-memory local cache for health log entries.
@@ -36,15 +35,4 @@ class LogLocalCache {
         }
     }
 
-    fun logsFor(date: LocalDate, petId: String?): List<LogEntry> {
-        return _logs.value.filter { entry ->
-            entry.date == date && (petId == null || entry.petId == petId)
-        }
-    }
-
-    fun getAllLogs(): List<LogEntry> = _logs.value
-
-    fun setLogs(logs: List<LogEntry>) {
-        _logs.value = logs
-    }
 }

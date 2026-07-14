@@ -21,15 +21,17 @@ import androidx.compose.ui.platform.LocalContext
 import com.thesis.fursight.core.ui.components.AppBottomBar
 import com.thesis.fursight.core.ui.components.AppTopBar
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
-import com.thesis.fursight.core.ui.viewmodel.AppViewModel
+import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
 import com.thesis.fursight.feature.calendar.presentation.screen.CalendarScreen
 import com.thesis.fursight.feature.chatbot.presentation.screen.ChatbotScreen
 import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
-import com.thesis.fursight.feature.dashboard.presentation.screen.PetViewMode
+import com.thesis.fursight.feature.dashboard.presentation.state.PetViewMode
+import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
 import com.thesis.fursight.feature.pets.presentation.screen.ManagePetsScreen
+import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
 import com.thesis.fursight.feature.users.presentation.screen.ProfileScreen
+import com.thesis.fursight.feature.users.presentation.viewmodel.ProfileViewModel
 import com.thesis.fursight.feature.vets.presentation.screen.VetMapScreen
-import com.thesis.fursight.unrefactored.viewmodel.SessionViewModel
 
 private enum class DashboardRoute {
     Main,
@@ -40,27 +42,31 @@ private enum class DashboardRoute {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DashboardScaffold(
-    vm: AppViewModel,
-    sessionVm: SessionViewModel,
+    petsVm: PetsViewModel,
+    logsVm: LogsViewModel,
+    authVm: AuthViewModel,
+    profileVm: ProfileViewModel,
     themeVm: ThemeViewModel,
     onRequireLogin: () -> Unit
 ) {
     val context = LocalContext.current
-    val state by vm.state.collectAsState()
+    val petsState by petsVm.state.collectAsState()
+    val logs by logsVm.logs.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
     val colors = MaterialTheme.colorScheme
-    val userProfile by sessionVm.userProfile.collectAsState()
-    val errorMessage by vm.errorMessage.collectAsState()
+    val profileState by profileVm.state.collectAsState()
+    val userProfile = profileState.profile
 
-    // Show error toast when error message is set
-    LaunchedEffect(errorMessage) {
-        errorMessage?.let { message ->
+    LaunchedEffect(petsState.errorMessage) {
+        petsState.errorMessage?.let { message ->
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            vm.clearErrorMessage()
+            petsVm.clearErrorMessage()
         }
     }
 
-    var homePetViewMode by rememberSaveable { mutableStateOf(PetViewMode.LIST) }
+    var homePetViewMode by rememberSaveable {
+        mutableStateOf(PetViewMode.LIST)
+    }
     var tab by rememberSaveable { mutableStateOf(BottomTab.Home) }
     var route by rememberSaveable { mutableStateOf(DashboardRoute.Main) }
     var showNotifications by remember { mutableStateOf(false) }
@@ -69,24 +75,19 @@ internal fun DashboardScaffold(
     var remindersEnabled by rememberSaveable { mutableStateOf(true) }
     var aiSuggestionsEnabled by rememberSaveable { mutableStateOf(true) }
 
-    val vaccinesDue = state.pets.count { !it.vaccinated }
+    val vaccinesDue = petsState.pets.count { !it.vaccinated }
 
-    // Refresh user profile when entering profile screen
     LaunchedEffect(route) {
         if (route == DashboardRoute.Profile) {
-            sessionVm.refreshUserProfile()
+            profileVm.refreshUserProfile()
+            authVm.refreshPasswordStatus()
         }
     }
 
     when (route) {
         DashboardRoute.Profile -> {
-            val hasPassword by sessionVm.hasPassword.collectAsState()
-            val hasGoogleIdentity = sessionVm.isGoogleUser()
-
-            // Refresh password status when entering profile screen
-            LaunchedEffect(Unit) {
-                sessionVm.refreshPasswordStatus()
-            }
+            val hasPassword by authVm.hasPassword.collectAsState()
+            val hasGoogleIdentity = authVm.isGoogleUser()
 
             ProfileScreen(
                 userProfile = userProfile,
@@ -98,16 +99,10 @@ internal fun DashboardScaffold(
                 hasGoogleIdentity = hasGoogleIdentity,
                 onBack = { route = DashboardRoute.Main },
                 onSaveProfile = { name ->
-                    sessionVm.updateDisplayName(name) { success ->
-                        if (success) {
-                            // Show success feedback if needed
-                        }
-                    }
+                    profileVm.updateDisplayName(name) { }
                 },
                 onUploadAvatar = { uri ->
-                    sessionVm.uploadAvatar(uri) { url ->
-                        // Avatar uploaded, profile will refresh automatically
-                    }
+                    profileVm.uploadAvatar(uri.toString()) { }
                 },
                 onThemeChange = { themeVm.setThemePreference(it) },
                 onNotificationsChange = { notificationsEnabled = it },
@@ -118,17 +113,21 @@ internal fun DashboardScaffold(
                     onRequireLogin()
                 },
                 onAddPassword = { currentPassword, newPassword, onSuccess ->
-                    sessionVm.addPasswordToGoogleAccount(
+                    authVm.addPasswordToGoogleAccount(
                         currentPassword = currentPassword,
                         newPassword = newPassword
                     ) { success, error ->
                         if (success) {
                             Toast.makeText(
                                 context,
-                                if (currentPassword != null) "Password changed successfully" else "Password added successfully",
+                                if (currentPassword != null) {
+                                    "Password changed successfully"
+                                } else {
+                                    "Password added successfully"
+                                },
                                 Toast.LENGTH_SHORT
                             ).show()
-                            onSuccess() // Close dialog
+                            onSuccess()
                         } else {
                             Toast.makeText(
                                 context,
@@ -143,7 +142,6 @@ internal fun DashboardScaffold(
 
         DashboardRoute.Ai -> {
             ChatbotScreen(
-                vm = vm,
                 onBack = { route = DashboardRoute.Main }
             )
         }
@@ -162,8 +160,12 @@ internal fun DashboardScaffold(
                         showNotifications = showNotifications,
                         attentionCount = vaccinesDue,
                         vaccinesDue = vaccinesDue,
-                        onNotificationsClick = { showNotifications = !showNotifications },
-                        onDismissNotifications = { showNotifications = false },
+                        onNotificationsClick = {
+                            showNotifications = !showNotifications
+                        },
+                        onDismissNotifications = {
+                            showNotifications = false
+                        },
                         onProfileClick = {
                             showNotifications = false
                             route = DashboardRoute.Profile
@@ -184,7 +186,20 @@ internal fun DashboardScaffold(
                 ) {
                     when (tab) {
                         BottomTab.Home -> HomeScreen(
-                            vm = vm,
+                            pets = petsState.pets,
+                            logs = logs,
+                            onSelectPet = petsVm::selectPet,
+                            onUpdatePet = petsVm::updatePet,
+                            onAddLog = { petId, date, type, note ->
+                                logsVm.addLog(
+                                    petId = petId,
+                                    date = date,
+                                    type = type,
+                                    note = note
+                                )
+                            },
+                            onUpdateLog = logsVm::updateLog,
+                            onDeleteLog = logsVm::deleteLog,
                             onGoManage = { tab = BottomTab.Pets },
                             onOpenAi = {
                                 showNotifications = false
@@ -197,11 +212,18 @@ internal fun DashboardScaffold(
                         )
 
                         BottomTab.Calendar -> CalendarScreen(
-                            vm = vm,
+                            pets = petsState.pets,
+                            logs = logs,
                             onGoManage = { tab = BottomTab.Pets }
                         )
 
-                        BottomTab.Pets -> ManagePetsScreen(vm = vm)
+                        BottomTab.Pets -> ManagePetsScreen(
+                            pets = petsState.pets,
+                            selectedPetId = petsState.selectedPetId,
+                            onSelectPet = petsVm::selectPet,
+                            onDeletePet = petsVm::deletePet,
+                            onUpsertPet = petsVm::upsertPet
+                        )
 
                         BottomTab.Vets -> VetMapScreen()
                     }

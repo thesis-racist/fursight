@@ -17,10 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.dashboard.presentation.screen.PetViewMode
+import com.thesis.fursight.feature.dashboard.presentation.state.PetViewMode
 
 @Composable
-fun ViewToggleButton(
+internal fun ViewToggleButton(
     current: PetViewMode,
     onChange: (PetViewMode) -> Unit
 ) {

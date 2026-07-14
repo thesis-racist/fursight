@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
  * @param onDismiss Callback when user cancels the dialog
  */
 @Composable
-fun LinkAccountPasswordDialog(
+internal fun LinkAccountPasswordDialog(
     email: String,
     onConfirm: (password: String) -> Unit,
     onDismiss: () -> Unit

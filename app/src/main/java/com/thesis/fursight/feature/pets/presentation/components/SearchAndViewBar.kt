@@ -13,10 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.pets.presentation.screen.ManagePetsViewMode
+import com.thesis.fursight.feature.pets.presentation.state.ManagePetsViewMode
 
 @Composable
-fun SearchAndViewBar(
+internal fun SearchAndViewBar(
     query: String,
     onQueryChange: (String) -> Unit,
     viewMode: ManagePetsViewMode,

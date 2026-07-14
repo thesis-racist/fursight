@@ -25,7 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
-import com.thesis.fursight.feature.pets.domain.model.Pet
+import com.thesis.fursight.core.model.Pet
 
 @Composable
 internal fun ModernPetGridCard(

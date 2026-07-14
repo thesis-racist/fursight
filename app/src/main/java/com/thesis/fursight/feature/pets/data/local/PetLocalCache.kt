@@ -1,6 +1,6 @@
 package com.thesis.fursight.feature.pets.data.local
 
-import com.thesis.fursight.feature.pets.domain.model.Pet
+import com.thesis.fursight.core.model.Pet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,8 +65,4 @@ class PetLocalCache {
         _lastActivePetId.value = newSelectedId
     }
 
-    fun getSelectedPet(): Pet? {
-        val id = _selectedPetId.value ?: return null
-        return _pets.value.find { it.id == id }
-    }
 }

@@ -1,14 +1,15 @@
 package com.thesis.fursight.feature.chatbot.data.repository
 
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.feature.chatbot.data.remote.PhiRemoteDataSource
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
-import com.thesis.fursight.feature.logs.domain.model.LogEntry
-import com.thesis.fursight.feature.pets.domain.model.Pet
 
 /**
  * Implementation of domain [PhiRepository] delegating to the legacy implementation.
  */
 class DefaultPhiRepository(
-    private val legacy: LegacyPhiRepository
+    private val remoteDataSource: PhiRemoteDataSource
 ) : PhiRepository {
 
     override suspend fun generatePetCareReply(
@@ -16,6 +17,6 @@ class DefaultPhiRepository(
         relatedLogs: List<LogEntry>,
         userMessage: String
     ): String {
-        return legacy.generatePetCareReply(selectedPets, relatedLogs, userMessage)
+        return remoteDataSource.generatePetCareReply(selectedPets, relatedLogs, userMessage)
     }
 }

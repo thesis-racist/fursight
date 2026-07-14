@@ -20,7 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.chatbot.presentation.screen.QuickScope
+import com.thesis.fursight.feature.chatbot.presentation.state.QuickScope
 
 @Composable
 internal fun QuickScopeRow(

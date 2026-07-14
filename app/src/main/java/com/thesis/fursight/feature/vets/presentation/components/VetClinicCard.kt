@@ -21,10 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.vets.presentation.screen.VetClinicUi
+import com.thesis.fursight.feature.vets.presentation.state.VetClinicUi
 
 @Composable
-fun VetClinicCard(
+internal fun VetClinicCard(
     clinic: VetClinicUi,
     selected: Boolean,
     onClick: () -> Unit

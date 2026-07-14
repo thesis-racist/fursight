@@ -9,7 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.dashboard.presentation.screen.PetFilter
+import com.thesis.fursight.feature.dashboard.presentation.state.PetFilter
 
 @Composable
 internal fun PetFilterChips(

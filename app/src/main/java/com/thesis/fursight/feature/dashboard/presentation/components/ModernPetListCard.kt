@@ -28,9 +28,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
+import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.components.SmallInfoBadge
-import com.thesis.fursight.feature.pets.domain.model.Pet
-import com.thesis.fursight.feature.pets.domain.model.Species
 
 @Composable
 internal fun ModernPetListCard(

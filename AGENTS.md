@@ -7,15 +7,22 @@ Native Android pet-care management thesis project (`com.thesis.fursight`). Users
 ## Tech Stack (Target)
 - Language: Kotlin 2.0.21
 - UI: Jetpack Compose (BOM 2024.12.01), Material 3
-- Build: Gradle (Kotlin DSL), AGP 8.7.3
+- Build: Gradle (Kotlin DSL), AGP 8.13.2
 - Platforms: minSdk 24, targetSdk 35
 - Backend: **Supabase** (Auth, PostgREST, Storage) with Ktor HTTP client
-- AI: **Phi-4-mini-instruct** (OkHttp client) — Gemini is a placeholder and will be removed in the future.
+- AI: **Phi-4-mini-instruct** through the current OkHttp client integration.
 - Maps: Google Maps Compose + Play Services Location
 - DI: **Koin** (standard for new code)
 - Persistence: DataStore (preferences) + Supabase (remote)
 - Image Loading: Coil
 - Coroutines: 1.9.0
+
+## Current State & Migration Notes
+- The architecture migration through Phase 12 is complete for the current feature set.
+- Pets are persisted in Supabase; health logs are intentionally in-memory only.
+- Authentication and profile state use DataStore, with session/profile files excluded from Android backup and device transfer.
+- The Phi API credential is still supplied from `local.properties` and embedded in client builds. Do not distribute a production APK with a privileged AI key; use a server-side proxy before public release.
+- Phase 13 adds the baseline automated tests and release/security verification workflow.
 
 ## Setup (Fresh Clone)
 1. Create `local.properties` in the project root:
@@ -26,8 +33,7 @@ PHI_API_KEY=your-phi-key
 PHI_BASE_URL=your-phi-endpoint
 PHI_MODEL=phi-4-mini-instruct
 GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
-# Google Maps Key - currently hardcoded; move here during development
-# GOOGLE_MAPS_API_KEY=your-maps-key
+GOOGLE_MAPS_API_KEY=your-maps-key
 ```
 Ensure the Google Maps API key is never hardcoded in the manifest for production; use manifest placeholders or BuildConfig referencing local.properties.
 
@@ -53,12 +59,12 @@ emulator -avd Pixel_8
 ```
 ## Code Style & Architecture
 - Follow Kotlin coding conventions in `conventions.md`.
-- Target architecture is defined in `architecture.md` — feature-first (`feature/<name>/{data,domain,presentation,di}`), not yet fully realized. See below for what's actually live today.
+- Target architecture is defined in `architecture.md` and the Phase 12 migration completed the feature boundaries for the current codebase.
 - New code should follow `architecture.md` from the start. Don't rewrite an untouched file just because it doesn't match yet — see Migration Policy.
 
 ## Security
 - Secrets live in `local.properties` (gitignored). Never commit real keys.
-- Move Google Maps API key from `AndroidManifest.xml` to `local.properties` (use `BuildConfig` or manifest placeholders).
+- Keep the Google Maps API key in `local.properties` and inject it through the existing manifest placeholder.
 - Never log sensitive data (tokens, passwords, PII).
 - Use Supabase Row Level Security (RLS) policies for data access control.
 - Validate all user inputs before processing or storage.

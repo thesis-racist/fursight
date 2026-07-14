@@ -29,8 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.chatbot.presentation.screen.QuickScope
-import com.thesis.fursight.feature.pets.domain.model.Pet
+import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.feature.chatbot.presentation.state.QuickScope
 
 @Composable
 internal fun PremiumFocusCard(

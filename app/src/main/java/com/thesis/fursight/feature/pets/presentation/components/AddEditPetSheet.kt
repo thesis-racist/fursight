@@ -52,13 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.thesis.fursight.feature.dashboard.presentation.screen.formatPetAge
-import com.thesis.fursight.feature.pets.domain.model.Pet
-import com.thesis.fursight.feature.pets.domain.model.Species
-import com.thesis.fursight.feature.pets.presentation.screen.CAT_BREEDS
-import com.thesis.fursight.feature.pets.presentation.screen.DOG_BREEDS
-import com.thesis.fursight.feature.pets.presentation.screen.defaultBirthDateMillis
-import com.thesis.fursight.feature.pets.presentation.screen.formatWeight
+import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.core.util.formatPetAge
 import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)

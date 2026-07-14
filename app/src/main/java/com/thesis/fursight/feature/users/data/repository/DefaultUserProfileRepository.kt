@@ -2,69 +2,39 @@ package com.thesis.fursight.feature.users.data.repository
 
 import android.content.Context
 import android.net.Uri
-import com.thesis.fursight.feature.auth.domain.model.AuthProvider
+import com.thesis.fursight.feature.users.data.local.UserProfileStore
+import com.thesis.fursight.feature.users.data.remote.SupabaseUserProfileDataSource
 import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
-import com.thesis.fursight.feature.users.data.UserProfileRepository as LegacyUserProfileRepository
+import kotlinx.coroutines.flow.Flow
 
 class DefaultUserProfileRepository(
     private val context: Context,
-    private val legacyRepository: LegacyUserProfileRepository
+    private val localStore: UserProfileStore,
+    private val remoteDataSource: SupabaseUserProfileDataSource
 ) : UserProfileRepository {
+    override val profile: Flow<UserProfile?> = localStore.userProfileFlow
 
-    override suspend fun getUserProfile(
-        userId: String
-    ): Result<UserProfile> {
-        return legacyRepository.getUserProfile(userId)
+    override suspend fun getUserProfile(userId: String): Result<UserProfile> =
+        remoteDataSource.getUserProfile(userId).onSuccess { profile -> localStore.saveUserProfile(profile) }
+
+    override suspend fun cacheUserProfile(profile: UserProfile) {
+        localStore.saveUserProfile(profile)
     }
 
-    override suspend fun upsertUserProfile(
-        profile: UserProfile
-    ): Result<Unit> {
-        return legacyRepository.upsertUserProfile(profile)
+    override suspend fun clearCachedProfile() {
+        localStore.clearUserProfile()
     }
 
-    override suspend fun updateDisplayName(
-        userId: String,
-        displayName: String
-    ): Result<Unit> {
-        return legacyRepository.updateDisplayName(
-            userId = userId,
-            displayName = displayName
-        )
-    }
+    override suspend fun upsertUserProfile(profile: UserProfile): Result<Unit> =
+        remoteDataSource.upsertUserProfile(profile).onSuccess { localStore.saveUserProfile(profile) }
 
-    override suspend fun updateAvatarUrl(
-        userId: String,
-        avatarUrl: String
-    ): Result<Unit> {
-        return legacyRepository.updateAvatarUrl(
-            userId = userId,
-            avatarUrl = avatarUrl
-        )
-    }
+    override suspend fun updateDisplayName(userId: String, displayName: String): Result<Unit> =
+        remoteDataSource.updateDisplayName(userId, displayName)
 
-    override suspend fun uploadAvatar(
-        userId: String,
-        imageUri: Uri,
-        imagePath: Context?
-    ): Result<String> {
-        return legacyRepository.uploadAvatar(
-            userId = userId,
-            imageUri = imageUri,
-            context = imagePath ?: context
-        )
-    }
+    override suspend fun updateAvatarUrl(userId: String, avatarUrl: String): Result<Unit> =
+        remoteDataSource.updateAvatarUrl(userId, avatarUrl)
 
-    override fun getCurrentUserId(): String? {
-        return legacyRepository.getCurrentUserInfo()?.id
-    }
-
-    override fun isGoogleUser(): Boolean {
-        return legacyRepository.isGoogleUser()
-    }
-
-    override fun getAuthProvider(): AuthProvider {
-        return legacyRepository.getAuthProvider()
-    }
+    override suspend fun uploadAvatar(userId: String, imageUri: String): Result<String> =
+        remoteDataSource.uploadAvatar(userId, Uri.parse(imageUri), context)
 }

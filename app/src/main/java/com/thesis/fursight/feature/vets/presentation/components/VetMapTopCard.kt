@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun VetMapTopCard(clinicCount: Int) {
+internal fun VetMapTopCard(clinicCount: Int) {
     val colors = MaterialTheme.colorScheme
 
     Surface(

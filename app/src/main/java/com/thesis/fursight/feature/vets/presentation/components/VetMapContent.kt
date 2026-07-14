@@ -32,10 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.CameraPositionState
-import com.thesis.fursight.feature.vets.presentation.screen.VetClinicUi
+import com.thesis.fursight.feature.vets.presentation.state.VetClinicUi
 
 @Composable
-fun VetMapContent(
+internal fun VetMapContent(
     nearbyClinics: List<VetClinicUi>,
     userLocation: LatLng,
     selectedClinic: VetClinicUi?,

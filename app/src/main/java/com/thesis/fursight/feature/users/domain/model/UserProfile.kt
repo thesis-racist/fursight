@@ -1,6 +1,6 @@
 package com.thesis.fursight.feature.users.domain.model
 
-import com.thesis.fursight.feature.auth.domain.model.AuthProvider
+import com.thesis.fursight.core.model.AuthProvider
 
 /**
  * Domain model representing a user's profile information.

@@ -1,12 +1,10 @@
 package com.thesis.fursight.feature.auth.data.remote
 
-import android.util.Log
 import com.thesis.fursight.core.network.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
-import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.postgrest.postgrest
@@ -79,13 +77,6 @@ class SupabaseAuthDataSource(
         }
     }
 
-    suspend fun signInWithGoogle(idToken: String) = withContext(Dispatchers.IO) {
-        auth.signInWith(IDToken) {
-            this.idToken = idToken
-            provider = Google
-        }
-    }
-
     suspend fun linkGoogleIdentity() = withContext(Dispatchers.IO) {
         auth.linkIdentity(Google)
     }
@@ -111,10 +102,6 @@ class SupabaseAuthDataSource(
         val rawMetadata = user.userMetadata?.get("has_password")
         return rawMetadata?.toString()?.toBooleanStrictOrNull() ?: false
     }
-
-    fun getCurrentUserId(): String? = auth.currentUserOrNull()?.id
-
-    fun getCurrentUserEmail(): String? = auth.currentUserOrNull()?.email
 
     // ========== Verification Check Methods ==========
     private fun isEmailNotConfirmedError(exception: Exception): Boolean {
@@ -151,39 +138,31 @@ class SupabaseAuthDataSource(
     }
 
     suspend fun signUpWithVerificationCheck(email: String, password: String): SignUpResult {
-        Log.d("SupabaseAuthDataSource", "signUpWithVerificationCheck START for: $email")
 
         val providerCheck = checkEmailProvider(email).getOrNull()
-        Log.d("SupabaseAuthDataSource", "providerCheck result: $providerCheck")
 
         if (providerCheck != null && providerCheck.exists) {
-            Log.d("SupabaseAuthDataSource", "Email exists - checking provider type")
 
             if ("google" in providerCheck.providers && "email" !in providerCheck.providers) {
-                Log.d("SupabaseAuthDataSource", "Google-only account detected - returning Error")
                 return SignUpResult.Error(
                     Exception("This email is already linked to a Google account. Please sign in with 'Continue with Google'.")
                 )
             }
             if ("email" in providerCheck.providers && providerCheck.isVerified) {
-                Log.d("SupabaseAuthDataSource", "Verified email account detected - returning Error")
                 return SignUpResult.Error(
                     Exception("An account with this email already exists. Please log in instead.")
                 )
             }
             if (providerCheck.providers.isEmpty()) {
-                Log.d("SupabaseAuthDataSource", "Empty providers list but account exists - returning Error")
                 return SignUpResult.Error(
                     Exception("An account with this email already exists. Please log in instead.")
                 )
             }
 
-            Log.d("SupabaseAuthDataSource", "Unverified email account detected - resending OTP")
             val resendSuccess = try {
                 auth.resendEmail(OtpType.Email.SIGNUP, email)
                 true
             } catch (e: Exception) {
-                Log.e("SupabaseAuthDataSource", "Failed to resend: ${e.message}")
                 false
             }
             return if (resendSuccess) {
@@ -195,16 +174,13 @@ class SupabaseAuthDataSource(
             }
         }
 
-        Log.d("SupabaseAuthDataSource", "Email not found - proceeding with sign-up")
         return try {
             val result = auth.signUpWith(Email) {
                 this.email = email
                 this.password = password
             }
-            Log.d("SupabaseAuthDataSource", "Sign-up successful")
             SignUpResult.Success(result)
         } catch (e: Exception) {
-            Log.e("SupabaseAuthDataSource", "Sign-up failed: ${e.message}")
             if (isUserAlreadyRegisteredError(e)) {
                 val errorMessage = e.message ?: ""
                 if (errorMessage.contains("provider", ignoreCase = true) ||
@@ -242,20 +218,17 @@ class SupabaseAuthDataSource(
 
     suspend fun checkEmailProvider(email: String): Result<AuthRepositoryInfo> = withContext(Dispatchers.IO) {
         try {
-            Log.d("SupabaseAuthDataSource", "checkEmailProvider START for: $email")
 
             val result = SupabaseClient.client.postgrest.rpc(
                 function = "check_user_identity",
                 parameters = buildJsonObject { put("p_email", email) }
             )
 
-            Log.d("SupabaseAuthDataSource", "RPC response data: ${result.data}")
 
             val json = Json { ignoreUnknownKeys = true }
             val responseData = result.data?.toString() ?: "{}"
             val data = json.decodeFromString<CheckUserIdentityResponse>(responseData)
 
-            Log.d("SupabaseAuthDataSource", "Parsed result - exists: ${data.exists}, providers: ${data.providers}, isVerified: ${data.isVerified}, hasPassword: ${data.hasPassword}")
 
             Result.success(AuthRepositoryInfo(
                 exists = data.exists,
@@ -264,7 +237,6 @@ class SupabaseAuthDataSource(
                 hasPassword = data.hasPassword
             ))
         } catch (e: Exception) {
-            Log.e("SupabaseAuthDataSource", "checkEmailProvider FAILED: ${e.message}", e)
             Result.failure(e)
         }
     }

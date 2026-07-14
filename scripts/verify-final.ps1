@@ -1,0 +1,105 @@
+param(
+    [switch]$SkipConnectedTests
+)
+
+$ErrorActionPreference = "Stop"
+$projectRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $projectRoot
+
+function Invoke-Step {
+    param(
+        [string]$Name,
+        [scriptblock]$Action
+    )
+
+    Write-Host "`n=== $Name ===" -ForegroundColor Cyan
+    & $Action
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Name failed with exit code $LASTEXITCODE"
+    }
+}
+
+function Assert-NoMatches {
+    param(
+        [string]$Name,
+        [object[]]$Matches
+    )
+
+    if ($Matches) {
+        Write-Host "`n$Name" -ForegroundColor Red
+        $Matches | ForEach-Object { Write-Host $_ }
+        throw "$Name"
+    }
+}
+
+$sourceFiles = Get-ChildItem "app/src/main/java" -Recurse -Filter "*.kt"
+
+$hardcodedSecrets = Get-ChildItem . -Recurse -File |
+    Where-Object {
+        $_.FullName -notmatch '[\\/](build|\.gradle|\.git|\.kotlin)[\\/]' -and
+        $_.Name -ne 'local.properties'
+    } |
+    Select-String -Pattern @(
+        'AIza[0-9A-Za-z_-]{20,}',
+        'sk-[0-9A-Za-z_-]{20,}',
+        'PHI_API_KEY\s*=\s*[^y\s]',
+        'SUPABASE_ANON_KEY\s*=\s*eyJ'
+    )
+Assert-NoMatches "Possible hardcoded secret found." $hardcodedSecrets
+
+$sensitiveLogs = $sourceFiles | Select-String -Pattern @(
+    'Log\.[a-zA-Z]+\([^\n]*email',
+    'Log\.[a-zA-Z]+\([^\n]*password',
+    'Log\.[a-zA-Z]+\([^\n]*session',
+    'println\(',
+    'printStackTrace\('
+)
+Assert-NoMatches "Sensitive or ad-hoc logging found." $sensitiveLogs
+
+$wildcardImports = $sourceFiles | Select-String -Pattern '^import .+\.\*$'
+Assert-NoMatches "Wildcard imports found." $wildcardImports
+
+$androidViewModelImports = Get-ChildItem `
+    "app/src/main/java/com/thesis/fursight/feature" `
+    -Recurse `
+    -Filter "*ViewModel.kt" |
+    Select-String -Pattern '^import android\.'
+Assert-NoMatches "Android framework import found in a feature ViewModel." $androidViewModelImports
+
+$domainSdkImports = Get-ChildItem `
+    "app/src/main/java/com/thesis/fursight" `
+    -Recurse `
+    -Filter "*.kt" |
+    Where-Object { $_.FullName -match '[\\/]domain[\\/]' } |
+    Select-String -Pattern @(
+        '^import android\.',
+        '^import androidx\.',
+        '^import io\.github\.jan\.supabase'
+    )
+Assert-NoMatches "Android or Supabase import found in a domain package." $domainSdkImports
+
+$trackedSensitiveFiles = git ls-files -- local.properties "supabase/.temp/**" ".kotlin/**"
+if ($trackedSensitiveFiles) {
+    $trackedSensitiveFiles | ForEach-Object { Write-Host $_ }
+    throw "Local or generated files are tracked by Git."
+}
+
+Invoke-Step "Unit tests" {
+    .\gradlew.bat :app:testDebugUnitTest --console=plain
+}
+
+Invoke-Step "Debug lint" {
+    .\gradlew.bat :app:lintDebug --console=plain
+}
+
+Invoke-Step "Release assembly with R8" {
+    .\gradlew.bat :app:assembleRelease --console=plain
+}
+
+if (-not $SkipConnectedTests) {
+    Invoke-Step "Connected instrumentation tests" {
+        .\gradlew.bat :app:connectedDebugAndroidTest --console=plain
+    }
+}
+
+Write-Host "`nFinal verification passed." -ForegroundColor Green

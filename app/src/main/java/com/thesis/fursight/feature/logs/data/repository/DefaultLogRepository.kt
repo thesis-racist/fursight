@@ -1,8 +1,8 @@
 package com.thesis.fursight.feature.logs.data.repository
 
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.feature.logs.data.local.LogLocalCache
-import com.thesis.fursight.feature.logs.domain.model.LogEntry
-import com.thesis.fursight.feature.logs.domain.model.LogType
 import com.thesis.fursight.feature.logs.domain.repository.LogRepository
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
@@ -40,14 +40,6 @@ class DefaultLogRepository(
 
     override suspend fun deleteLog(logId: String) {
         localCache.deleteLog(logId)
-    }
-
-    override fun logsFor(date: LocalDate, petId: String?): List<LogEntry> {
-        return localCache.logsFor(date, petId)
-    }
-
-    override fun getAllLogs(): List<LogEntry> {
-        return localCache.getAllLogs()
     }
 
     override fun observeLogs(): StateFlow<List<LogEntry>> {
