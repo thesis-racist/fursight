@@ -42,12 +42,15 @@ The architecture migration and production hardening are complete. New and change
 - Platforms: minSdk 24, compileSdk/targetSdk 35
 - Dependency injection: Koin 3.5.3
 - Backend: Supabase Auth, PostgREST, Storage, and Edge Functions
+- Supabase baseline: `user_profiles`, profile triggers, `avatars`, and `pet-images` are reproducible from migrations and `config.toml`
+- Health-log backend: structured `health_logs` rows are durable, pet-owned, and protected by authenticated RLS
 - Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
 - AI: Phi-4-mini-instruct through the `pet-care-chat` Supabase Edge Function
 - Persistence:
-  - Supabase for durable remote pet/profile data
+  - Supabase for durable remote pet/profile data and the structured health-log backend
   - DataStore for session, profile cache, and theme preferences
-  - In-memory flows for health logs and transient selected-pet state
+  - In-memory Android flows for health logs until the mobile logs feature is connected to `health_logs`
+  - In-memory state for transient selected-pet state
 - Maps: Google Maps Compose and Play Services Location
 - Image loading: Coil
 - Coroutines: 1.9.0
@@ -71,8 +74,8 @@ Configure hosted Edge Function secrets instead:
 
 ```powershell
 supabase secrets set `
-    PHI_API_KEY="your-provider-key" `
-    PHI_BASE_URL="your-provider-base-url" `
+    PHI_API_KEY="<your-provider-key>" `
+    PHI_BASE_URL="<your-provider-base-url>" `
     PHI_MODEL="Phi-4-mini-instruct" `
     PHI_REQUESTS_PER_HOUR="20"
 ```
@@ -130,14 +133,18 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - Keep Android cleartext traffic disabled.
 - Keep session and profile DataStore files excluded from cloud backup and device transfer.
 - Maintain RLS and storage ownership policies for all durable Supabase data.
+- A health-log row must reference a pet owned by the same `user_id`; preserve the composite `(pet_id, user_id)` foreign key.
+- Profile client access is authenticated-only; trigger functions must not be directly executable by client roles.
 - Security-definer functions require explicit privileges and a controlled `search_path`.
 
 ## Current Product Limitations
 
-- Health logs are intentionally stored in memory only and do not survive process death or reinstall.
+- The `health_logs` table is deployed and ownership-protected, but Android still uses `LogLocalCache`; mobile logs remain process-local until frontend integration.
 - Pet and profile data are durable in Supabase.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar, dashboard, and vets do not currently need repositories or ViewModels; do not add placeholder layers.
+- The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
+- Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
 
 ## Change Policy
 
