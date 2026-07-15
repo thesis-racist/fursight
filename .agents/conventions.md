@@ -1,162 +1,276 @@
 # Conventions — Standard
 
-These are the **universal coding standards** for FurSight. Follow Kotlin official conventions and Android best practices. Architecture standards are defined in `architecture.md`.
+These are the universal coding standards for FurSight. Follow Kotlin official conventions, Android best practices, and `.agents/architecture.md`.
 
 ## Naming Conventions
 
-| Type | Convention | Example |
-|------|------------|---------|
-| Class / Interface | PascalCase | `PetRepository`, `AuthViewModel` |
-| Function / Property | camelCase | `savePet()`, `isLoading` |
-| Constants | SCREAMING_SNAKE_CASE | `MAX_RETRY_COUNT` |
-| Packages | lowercase, no underscores | `com.thesis.fursight.feature.pet.data` |
-| Composable Function | PascalCase | `@Composable fun PetListScreen()` |
-| ViewModel Class | `<Feature>ViewModel` | `AuthViewModel`, `HomeViewModel` |
-| Repository Interface | `<Feature>Repository` | `PetRepository`, `AuthRepository` |
-| Repository Implementation | `Default<Feature>Repository` | `DefaultPetRepository` |
-| Use Case | `<Action>UseCase` | `SignInUseCase`, `CompleteSignUpUseCase` |
+| Type                      | Convention                     | Example                                        |
+|---------------------------|--------------------------------|------------------------------------------------|
+| Class / Interface         | PascalCase                     | `PetRepository`, `AuthViewModel`               |
+| Function / Property       | camelCase                      | `savePet`, `isLoading`                         |
+| Constants                 | SCREAMING_SNAKE_CASE           | `MAX_RETRY_COUNT`                              |
+| Packages                  | lowercase, no underscores      | `com.thesis.fursight.feature.pets.data`        |
+| Composable Function       | PascalCase                     | `PetListCard`, `LoginScreen`                   |
+| ViewModel Class           | `<Concern>ViewModel`           | `PetsViewModel`, `ProfileViewModel`            |
+| Repository Interface      | `<Feature>Repository`          | `PetRepository`, `AuthRepository`              |
+| Repository Implementation | `Default<Feature>Repository`   | `DefaultPetRepository`                         |
+| Remote/SDK Adapter        | `<Backend><Concern>DataSource` | `SupabasePetDataSource`, `PhiRemoteDataSource` |
+| Use Case                  | `<Action>UseCase`              | `CompleteSignUpUseCase`                        |
+| UI State                  | `<Concern>UiState`             | `PetsUiState`, `ProfileUiState`                |
+
+Use plural feature package names where the existing feature is plural: `pets`, `logs`, and `users`.
 
 ## Kotlin Code Style
 
 ### File Organization
-- One class/interface per file (name matches class)
-- Multiple closely related declarations allowed in same file
-- Class layout: properties → secondary constructors → methods → companion object
-- Keep related methods together, not alphabetically
+
+- Prefer one primary class or interface per file, with the filename matching it.
+- Closely related small declarations may share a file when separating them would reduce clarity.
+- Organize a class as: public state/API, private state, initialization, public operations, private helpers, companion object.
+- Keep related methods together rather than sorting mechanically.
+- Avoid oversized files; extract focused components or helpers when a file becomes difficult to scan or test.
 
 ### Naming Rules
-- Packages: lowercase, no underscores (`com.thesis.fursight.feature.pet.data`)
-- Classes: PascalCase, descriptive nouns (`PetRepository`, `UserProfile`)
-- Functions: camelCase, descriptive verbs (`savePet`, `loadUserData`)
-- Constants: SCREAMING_SNAKE_CASE (`MAX_RETRY_COUNT`, `DEFAULT_TIMEOUT`)
-- Private backing properties: underscore prefix (`_elementList`)
+
+- Classes and interfaces use descriptive nouns.
+- Functions use descriptive verbs or verb phrases.
+- Boolean names begin with `is`, `has`, `can`, `should`, or another clear predicate.
+- Private mutable backing flows may use an underscore prefix, such as `_isLoading`.
+- Avoid vague names such as `Repository`, `Manager`, `Helper`, `Utils`, `data`, or `value` when a precise name is available.
 
 ### Imports
-- Order: `android.*` → `androidx.*` → `com.*` → `org.*` → `kotlin.*` → `java.*`
-- Avoid wildcard imports (`.*`)
-- Remove unused imports
+
+- Never use wildcard imports.
+- Remove unused imports.
+- Use Android Studio's **Optimize Imports** rather than manually maintaining fragile ordering.
+- Keep aliases only when they resolve a real naming collision and the alias remains descriptive.
 
 ### Formatting
-- 4-space indentation (no tabs)
-- Opening brace at end of line, closing brace on new line
-- Line length: ~120 characters max
-- One statement per line
+
+- Use four spaces; never tabs.
+- Put the opening brace at the end of the declaration line and the closing brace on its own line.
+- Keep lines near 120 characters or fewer when practical.
+- Use one statement per line.
+- Prefer trailing commas in multiline declarations and calls when they improve diffs.
+- Do not reformat unrelated files during a focused change.
+
+### Comments and Documentation
+
+Production code under `app/src/main/java` should be self-documenting.
+
+- Do not add routine explanatory comments, section banners, commented-out code, or KDoc that merely repeats a declaration.
+- Preserve license headers, tool-generated notices, and framework/code-generator comments.
+- Add a developer-written comment only when it explains a non-obvious constraint, security decision, interoperability requirement, or workaround that cannot be expressed clearly in code.
+- Keep such comments short and update or remove them when the constraint changes.
+- Document public APIs only when their contract is not evident from naming and types.
 
 ## Jetpack Compose Conventions
 
+### Route and Content Composables
+
+A route-level composable may:
+
+- Resolve a ViewModel through Koin.
+- Collect flows.
+- Hold navigation and transient UI state.
+- Translate ViewModel operations into callbacks.
+
+Focused content components should:
+
+- Receive plain state and callbacks.
+- Avoid Koin, repositories, and data sources.
+- Stay small, previewable, and reusable where practical.
+
+Split route and content composables when the screen becomes difficult to test or understand; do not create wrappers only for symmetry.
+
 ### Composable Functions
-- PascalCase naming (`PetListScreen`, `UserProfileCard`)
-- Add `@Composable` annotation
-- Keep functions small and focused
-- State hoisting: lift state to caller when possible
+
+- Use PascalCase and `@Composable`.
+- Hoist state when the caller needs to control or share it.
+- Use `remember` for recomposition-local state.
+- Use `rememberSaveable` only for values that should survive activity recreation and are safe/appropriate to save.
+- Do not perform repository calls directly from composables.
+- Side effects belong in `LaunchedEffect`, `DisposableEffect`, or a ViewModel as appropriate.
+- Keep business rules out of rendering code.
 
 ### Modifier Order
-Place common modifiers first:
+
+Apply modifiers in a predictable semantic order:
+
 ```kotlin
 Modifier
     .fillMaxSize()
     .padding(16.dp)
-    .background(Color.White)
-    .clickable { onClick() }
+    .background(MaterialTheme.colorScheme.background)
+    .clickable(onClick = onClick)
 ```
 
-### State Management
-- Use `remember` for local state
-- Use `rememberSaveable` for state that survives recomposition
-- Collect `StateFlow` with `collectAsState()`
-- Avoid unnecessary lambda allocations
+Use layout/size first, then placement/padding, drawing, interaction, and semantics unless behavior requires a different order.
 
-### Performance
-- Use `key()` parameters in list composables
-- Prefer stable types for parameters
-- Avoid expensive calculations in composable bodies
-- Use `derivedStateOf` for computed state
+### State Collection
 
-## Android Conventions
+- Collect `StateFlow` with lifecycle-aware APIs when a lifecycle owner is available; otherwise use the established project pattern consistently.
+- Avoid collecting the same flow repeatedly in one composable tree.
+- Derive cheap values directly; use `remember` or `derivedStateOf` only when recomputation is meaningful.
+- Give lazy-list items stable keys.
 
-### Resource Naming
-- Layouts: `snake_case` (`activity_main.xml`, `item_pet.xml`)
-- Strings: `snake_case` with prefixes (`pet_name_hint`, `error_message`)
-- Drawables: `snake_case` (`ic_pet_icon`, `bg_card_background`)
+### Accessibility
 
-### ViewModel Best Practices
-- Expose `StateFlow` for UI state
-- Use `SharedFlow` for one-off events
-- Coroutines in `viewModelScope`
-- No Android framework imports in ViewModels (except Lifecycle)
+- Provide meaningful content descriptions for actionable icons unless accompanying text already supplies the semantics.
+- Use semantic roles and state descriptions for custom controls.
+- Maintain sufficient touch targets and contrast.
+- Do not use color alone to communicate status.
 
-### Coroutines
-- Use structured concurrency
-- Prefer `viewModelScope` in ViewModels
-- Use appropriate dispatchers (IO for network/database, Main for UI)
-- Handle exceptions properly
+## ViewModel Conventions
+
+- Extend plain `ViewModel` unless a documented platform requirement makes `AndroidViewModel` unavoidable.
+- Feature ViewModels must not import Android framework classes, Compose UI, or data implementations.
+- Use constructor injection with domain/core abstractions.
+- Launch asynchronous work in `viewModelScope`.
+- Keep mutable flows private and expose read-only flows.
+- Use a feature-specific immutable UI-state class when values form one coupled concern.
+- Separate flows are acceptable for independent state or repository-owned streams.
+- Use `SharedFlow` or channels only for true one-off effects.
+- Convert technical failures into controlled user-facing state; do not expose raw exception messages.
+
+## Repository and Data Conventions
+
+- Domain repositories expose platform-neutral contracts and `Result` for recoverable operations.
+- Data repositories coordinate local and remote sources and update caches only after successful mutations.
+- Remote adapters own Supabase, HTTP, Credential Manager, Storage, and provider-specific details.
+- Android types such as `Context` or `Uri` may exist only inside the data/platform boundary and must not leak into domain or ViewModel contracts.
+- Dispatch blocking work to an appropriate dispatcher inside the data layer.
+- Do not catch and silently discard failures unless the operation is explicitly best-effort.
+
+## Coroutines and Flows
+
+- Use structured concurrency.
+- Do not create unmanaged application-wide coroutine scopes in feature code.
+- Prefer suspend functions for one-shot operations and flows for observable state.
+- Use `stateIn`/`shareIn` with an intentional sharing strategy.
+- Avoid `GlobalScope`.
+- Preserve cancellation by not broadly swallowing `CancellationException`.
+- Tests use `runTest`, `advanceUntilIdle`, and a controlled `Dispatchers.Main` when needed.
 
 ## Error Handling
 
-Use `UiState<T>` pattern for async operations (defined in `core/ui/UiState.kt`):
+Use feature-specific state or focused flows rather than a removed generic `UiState` wrapper.
 
 ```kotlin
-// ViewModel
-private val _uiState = MutableStateFlow<UiState<List<Pet>>>(UiState.Loading)
-val uiState: StateFlow<UiState<List<Pet>>> = _uiState.asStateFlow()
+data class PetsUiState(
+    val pets: List<Pet> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
+)
+```
 
-fun loadPets() = viewModelScope.launch {
-    _uiState.value = try {
-        UiState.Success(petRepository.getPets())
-    } catch (e: Exception) {
-        UiState.Error("Failed to load pets", e)
+```kotlin
+fun loadPets() {
+    viewModelScope.launch {
+        isLoading.value = true
+        errorMessage.value = null
+
+        petRepository.getPetsForCurrentUser()
+            .onFailure {
+                errorMessage.value =
+                    "Failed to load pets. Please check your internet connection."
+            }
+
+        isLoading.value = false
     }
 }
+```
 
-// Composable
-when (val state = viewModel.uiState.collectAsState().value) {
-    is UiState.Loading -> CircularProgressIndicator()
-    is UiState.Success -> PetList(state.data)
-    is UiState.Error -> Text("Error: ${state.message}")
+Rules:
+
+- User messages are actionable, generic, and safe.
+- Never show raw HTTP bodies, provider errors, stack traces, or secret-bearing exceptions.
+- Validate input before invoking repositories.
+- Clear stale errors when a new operation begins or after the UI consumes them.
+
+## Dependency Injection with Koin
+
+- Constructor injection only.
+- No default values for dependencies.
+- No repository or ViewModel construction in composables or activities.
+- Use `single` for shared data sources, caches, clients, and repository implementations.
+- Use `viewModel` for ViewModels.
+- Put feature bindings in that feature's module.
+- Put shared clients and root adapters in `appModule`.
+- Do not create empty modules.
+
+```kotlin
+class AuthViewModel(
+    private val authRepository: AuthRepository
+) : ViewModel()
+```
+
+```kotlin
+val authModule = module {
+    single { SupabaseAuthDataSource() }
+    single { SessionStore(androidContext()) }
+    single { GoogleSignInManager(androidContext(), get()) }
+    single<AuthRepository> {
+        DefaultAuthRepository(get(), get(), get())
+    }
+    viewModel { AuthViewModel(get()) }
 }
 ```
 
-## Dependency Injection (Koin)
+## Security Conventions
 
-- Constructor injection only
-- No default argument values for dependencies
-- Use Koin `single { }` instead of object singletons
-
-```kotlin
-// ✅ Correct
-class AuthViewModel(
-    private val authRepository: AuthRepository,
-    private val sessionStore: SessionStore
-) : ViewModel()
-
-// ❌ Incorrect
-class AuthViewModel(
-    private val repo: AuthRepository = AuthRepository()
-) : ViewModel()
-```
+- Never commit secrets, signing credentials, `.env` files, or `local.properties`.
+- Privileged provider credentials must remain in Supabase secrets and must not enter Android `BuildConfig`.
+- Do not log credentials, tokens, email addresses, health notes, profile data, or provider responses.
+- Use controlled generic error messages in the UI.
+- Preserve RLS and storage-policy ownership checks when modifying backend access.
+- Keep session/profile DataStore files excluded from Android backups.
+- Treat URLs, access tokens, and user-generated health data as sensitive even when they are not passwords.
 
 ## Testing Conventions
 
-### Unit Tests
-- Place in `src/test/`
-- Use `kotlinx-coroutines-test` for coroutines
-- Use MockK for mocking
-- Test naming: `` `should do something when condition` ``
+### JVM Tests
+
+- Place tests in `app/src/test`.
+- Use JUnit 4, MockK, and `kotlinx-coroutines-test`.
+- Name tests with readable backtick phrases:
+
+```kotlin
+@Test
+fun `should expose load error and clear it`() = runTest {
+}
+```
+
+- Test externally observable behavior, state transitions, repository calls, cache synchronization, and failure handling.
+- Avoid assertions against private implementation details.
 
 ### Instrumentation Tests
-- Place in `src/androidTest/`
-- Use Compose Test APIs for UI tests
-- Test naming with underscores: `test_login_with_valid_credentials`
+
+- Place tests in `app/src/androidTest`.
+- Use Compose Test APIs for semantics and interaction.
+- Use descriptive underscore names where required by existing instrumentation style:
+
+```kotlin
+@Test
+fun test_login_submits_trimmed_email_password_and_remember_me() {
+}
+```
+
+- Prefer stable semantic matchers over hierarchy or pixel-position assumptions.
 
 ## Code Quality Checklist
 
-Before submitting changes:
-- [ ] Follows naming conventions
-- [ ] No wildcard imports
-- [ ] Proper error handling with `UiState<T>`
-- [ ] No hardcoded secrets
-- [ ] Composables are stateless where possible
-- [ ] ViewModels use constructor injection
-- [ ] Coroutines use appropriate scopes
-- [ ] Code is properly formatted
-- [ ] Comments added only when necessary
+Before committing:
+
+- [ ] Package and filename match the declaration.
+- [ ] No wildcard or unused imports.
+- [ ] No cross-feature or `core → feature` dependency.
+- [ ] Domain contracts contain no Android or SDK types.
+- [ ] Presentation imports no data implementation.
+- [ ] ViewModels use constructor injection and read-only flows.
+- [ ] UI state follows the feature-specific or focused-flow standard.
+- [ ] Composables contain no repository calls or business rules.
+- [ ] No privileged secret or sensitive logging was introduced.
+- [ ] New behavior has meaningful unit or UI tests.
+- [ ] Unit tests, lint, minified release assembly, and relevant instrumentation tests pass.
+- [ ] Developer comments are absent unless they document a necessary non-obvious constraint.
