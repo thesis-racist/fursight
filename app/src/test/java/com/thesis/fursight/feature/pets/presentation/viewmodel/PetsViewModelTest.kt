@@ -1,0 +1,108 @@
+package com.thesis.fursight.feature.pets.presentation.viewmodel
+
+import com.thesis.fursight.feature.pets.domain.repository.PetRepository
+import com.thesis.fursight.test.MainDispatcherRule
+import com.thesis.fursight.test.testPet
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PetsViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val pets = MutableStateFlow(emptyList<com.thesis.fursight.core.model.Pet>())
+    private val selectedPetId = MutableStateFlow<String?>(null)
+    private val lastActivePetId = MutableStateFlow<String?>(null)
+    private val repository = mockk<PetRepository>().also { repository ->
+        every { repository.pets } returns pets
+        every { repository.selectedPetId } returns selectedPetId
+        every { repository.lastActivePetId } returns lastActivePetId
+    }
+
+    @Test
+    fun `should expose repository pet state`() = runTest {
+        val pet = testPet()
+        pets.value = listOf(pet)
+        selectedPetId.value = pet.id
+        lastActivePetId.value = pet.id
+
+        val viewModel = PetsViewModel(repository)
+        advanceUntilIdle()
+
+        assertEquals(listOf(pet), viewModel.state.value.pets)
+        assertEquals(pet.id, viewModel.state.value.selectedPetId)
+    }
+
+    @Test
+    fun `should expose load error and clear it`() = runTest {
+        coEvery { repository.getPetsForCurrentUser() } returns
+            Result.failure(IllegalStateException("offline"))
+        val viewModel = PetsViewModel(repository)
+
+        viewModel.loadPets()
+        advanceUntilIdle()
+
+        assertEquals(
+            "Failed to load pets. Please check your internet connection.",
+            viewModel.state.value.errorMessage
+        )
+        assertFalse(viewModel.state.value.isLoading)
+
+        viewModel.clearErrorMessage()
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `should create pet when upsert id does not exist`() = runTest {
+        val pet = testPet(id = "new")
+        coEvery { repository.createPet(pet) } returns Result.success(pet)
+        val viewModel = PetsViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.upsertPet(pet)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.createPet(pet) }
+        coVerify(exactly = 0) { repository.updatePet(any()) }
+    }
+
+    @Test
+    fun `should update pet when upsert id already exists`() = runTest {
+        val pet = testPet(id = "existing")
+        pets.value = listOf(pet)
+        coEvery { repository.updatePet(pet) } returns Result.success(Unit)
+        val viewModel = PetsViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.upsertPet(pet)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.updatePet(pet) }
+        coVerify(exactly = 0) { repository.createPet(any()) }
+    }
+
+    @Test
+    fun `should delegate pet selection`() {
+        every { repository.selectPet("pet-1") } returns Unit
+        val viewModel = PetsViewModel(repository)
+
+        viewModel.selectPet("pet-1")
+
+        verify(exactly = 1) { repository.selectPet("pet-1") }
+    }
+}

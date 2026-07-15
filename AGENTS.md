@@ -1,92 +1,165 @@
 # FurSight
 
-Native Android pet-care management thesis project (`com.thesis.fursight`). Users manage pets (dogs/cats), track health logs, get AI-powered advice (Phi-4), and find nearby vets.
+Native Android pet-care management thesis project (`com.thesis.fursight`). Users manage dogs and cats, track health logs, receive Phi-powered pet-care guidance, and find nearby veterinary clinics.
 
-**Project Context:** The codebase follows a feature-first architecture (see `architecture.md`). The `architecture.md` and `conventions.md` files define the **standards** to follow for all work — new features, bug fixes, and code cleanup. This file, not those, is where current reality (as opposed to the target standard) is tracked — see "Current State & Migration Notes" below before assuming any file matches the standard.
+## Authoritative Project Guidance
 
-## Tech Stack (Target)
+- `.agents/architecture.md` defines the canonical architecture.
+- `.agents/conventions.md` defines coding, testing, and security conventions.
+- This `AGENTS.md` records the current implementation, setup, commands, and known product limitations.
+
+The architecture migration and production hardening are complete. New and changed code should follow the standards directly; do not recreate legacy coordinator, cross-feature, or placeholder-layer patterns.
+
+## Current Architecture
+
+- Single-activity, single-module Jetpack Compose application.
+- Feature packages:
+  - `auth`
+  - `calendar`
+  - `chatbot`
+  - `dashboard`
+  - `logs`
+  - `pets`
+  - `users`
+  - `vets`
+- Shared models and contracts live in `core/model` and `core/domain`.
+- Shared logging UI lives in `core/ui/logging`.
+- Root composition is handled by `MainActivity`, `DashboardScaffold`, `AppModule`, and `PetCareContextAdapter`.
+- Koin modules currently exist only for features with injectable dependencies:
+  - `authModule`
+  - `petModule`
+  - `logModule`
+  - `chatbotModule`
+  - `userModule`
+- Calendar, dashboard, and vets are presentation-only and intentionally have no empty Koin modules.
+- The project intentionally has no generic global `UiState`. Use feature-specific state models or focused read-only flows.
+
+## Tech Stack
+
 - Language: Kotlin 2.0.21
-- UI: Jetpack Compose (BOM 2024.12.01), Material 3
-- Build: Gradle (Kotlin DSL), AGP 8.7.3
-- Platforms: minSdk 24, targetSdk 35
-- Backend: **Supabase** (Auth, PostgREST, Storage) with Ktor HTTP client
-- AI: **Phi-4-mini-instruct** (OkHttp client) — Gemini is a placeholder and will be removed in the future.
-- Maps: Google Maps Compose + Play Services Location
-- DI: **Koin** (standard for new code)
-- Persistence: DataStore (preferences) + Supabase (remote)
-- Image Loading: Coil
+- Build: Gradle Kotlin DSL, AGP 8.13.2
+- UI: Jetpack Compose, Compose BOM 2024.12.01, Material 3
+- Platforms: minSdk 24, compileSdk/targetSdk 35
+- Dependency injection: Koin 3.5.3
+- Backend: Supabase Auth, PostgREST, Storage, and Edge Functions
+- Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
+- AI: Phi-4-mini-instruct through the `pet-care-chat` Supabase Edge Function
+- Persistence:
+  - Supabase for durable remote pet/profile data
+  - DataStore for session, profile cache, and theme preferences
+  - In-memory flows for health logs and transient selected-pet state
+- Maps: Google Maps Compose and Play Services Location
+- Image loading: Coil
 - Coroutines: 1.9.0
+- Tests: JUnit 4, MockK, kotlinx-coroutines-test, AndroidX Test, Espresso, Compose Test
 
-## Setup (Fresh Clone)
-1. Create `local.properties` in the project root:
+## Fresh Clone Setup
+
+Create `local.properties` in the repository root:
+
 ```properties
+sdk.dir=your-android-sdk-path
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your-anon-key
-PHI_API_KEY=your-phi-key
-PHI_BASE_URL=your-phi-endpoint
-PHI_MODEL=phi-4-mini-instruct
 GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
-# Google Maps Key - currently hardcoded; move here during development
-# GOOGLE_MAPS_API_KEY=your-maps-key
+GOOGLE_MAPS_API_KEY=your-maps-key
 ```
-Ensure the Google Maps API key is never hardcoded in the manifest for production; use manifest placeholders or BuildConfig referencing local.properties.
 
-## Commands
-```bash
-# Build and install
-.\gradlew installDebug
+Do not place Phi provider credentials in `local.properties`, Gradle, Android resources, or source code.
 
-# Launch app
+Configure hosted Edge Function secrets instead:
+
+```powershell
+supabase secrets set `
+    PHI_API_KEY="your-provider-key" `
+    PHI_BASE_URL="your-provider-base-url" `
+    PHI_MODEL="Phi-4-mini-instruct" `
+    PHI_REQUESTS_PER_HOUR="20"
+```
+
+Apply migrations and deploy the AI proxy to the correct linked Supabase project:
+
+```powershell
+supabase db push
+supabase functions deploy pet-care-chat
+```
+
+Do not deploy `pet-care-chat` with `--no-verify-jwt`.
+
+## Common Commands
+
+```powershell
+# Compile
+.\gradlew.bat :app:compileDebugKotlin --console=plain
+
+# Install and launch
+.\gradlew.bat :app:installDebug --console=plain
 adb shell am start -n com.thesis.fursight/.MainActivity
 
-# Run emulator
-emulator -avd Pixel_8
+# JVM tests
+.\gradlew.bat :app:testDebugUnitTest --console=plain
 
-# Run unit tests
-.\gradlew test
+# Instrumentation tests
+.\gradlew.bat :app:connectedDebugAndroidTest --console=plain
 
-# Run instrumentation tests
-.\gradlew connectedAndroidTest
+# Lint
+.\gradlew.bat :app:lintDebug --console=plain
 
-# Run lint
-.\gradlew lint
+# Minified release validation
+.\gradlew.bat :app:assembleRelease --console=plain
+
+# Complete repository verification
+.\scripts\verify-final.ps1
 ```
-## Code Style & Architecture
-- Follow Kotlin coding conventions in `conventions.md`.
-- Target architecture is defined in `architecture.md` — feature-first (`feature/<name>/{data,domain,presentation,di}`), not yet fully realized. See below for what's actually live today.
-- New code should follow `architecture.md` from the start. Don't rewrite an untouched file just because it doesn't match yet — see Migration Policy.
 
-## Current State & Migration Notes
+Use `-SkipConnectedTests` only for local iteration when no emulator/device is available. Connected tests must pass before final acceptance.
 
-Traced directly against the codebase — verify before assuming either "legacy" or "new-looking" implies live or dead.
+## Current Testing Baseline
 
-**Live, despite not matching the target structure yet:**
-- `viewmodel/AppViewModel.kt` and `viewmodel/SessionViewModel.kt` are the real production ViewModels — constructed via `koinViewModel()` in `MainActivity.kt`, used by every real screen. Not legacy in the sense of "safe to ignore," just not yet moved into `feature/*/presentation/`.
-- `data/Repository.kt`, `data/PetRepository.kt`, `data/UserProfileRepository.kt`, `data/GoogleSignInManager.kt`, `data/UserProfileStore.kt`, `data/PetProfile.kt` are live and deliberately kept — the `Default*Repository` classes in `data/*/repository/` wrap them (documented in their own KDoc as an intentional adapter over the legacy implementation, not accidental duplication). Don't delete these without checking whether a `Default*` class still depends on them.
+- 41 JVM unit tests covering ViewModels, repositories, caches, and domain behavior.
+- 2 Compose instrumentation tests covering login form interactions.
+- New and changed behavior should target at least 70% meaningful coverage.
+- Test source sets are not packaged into the release APK and should remain version-controlled.
 
-**Built, wired into Koin, but not connected to any screen — orphaned, not "the new version in progress":**
-- `presentation/auth/viewmodel/AuthViewModel.kt` (+ `presentation/auth/state/AuthUiState.kt`)
-- `presentation/home/viewmodel/HomeViewModel.kt` (+ `presentation/home/state/HomeUiState.kt`)
-- `presentation/settings/viewmodel/SettingsViewModel.kt`
-- `domain/auth/usecases/SignInUseCase.kt`
+## Security Requirements
 
-Before writing any new `feature/auth/presentation/` or `feature/pet/presentation/` code: decide whether these four files are the starting point or get deleted and rebuilt. Don't assume either way, and don't leave a fifth orphaned file next to them — this has already happened once.
+- `local.properties`, signing files, `.env` files, build outputs, and `supabase/.temp/` must remain untracked.
+- Android client configuration may be injected from `local.properties`; privileged provider credentials must remain in Supabase secrets.
+- The Android app must call the authenticated `pet-care-chat` Edge Function rather than the Phi provider directly.
+- Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
+- Keep Android cleartext traffic disabled.
+- Keep session and profile DataStore files excluded from cloud backup and device transfer.
+- Maintain RLS and storage ownership policies for all durable Supabase data.
+- Security-definer functions require explicit privileges and a controlled `search_path`.
 
-**Migration Policy:** conservative. New code and explicit refactor requests follow `architecture.md`. Don't restructure a file into the new `feature/` layout just because you're touching it for an unrelated reason — migrate one feature at a time, deliberately, not opportunistically.
+## Current Product Limitations
 
-## Security
-- Secrets live in `local.properties` (gitignored). Never commit real keys.
-- Move Google Maps API key from `AndroidManifest.xml` to `local.properties` (use `BuildConfig` or manifest placeholders).
-- Never log sensitive data (tokens, passwords, PII).
-- Use Supabase Row Level Security (RLS) policies for data access control.
-- Validate all user inputs before processing or storage.
+- Health logs are intentionally stored in memory only and do not survive process death or reinstall.
+- Pet and profile data are durable in Supabase.
+- Selected-pet state is process-local unless explicitly persisted in a future product change.
+- Calendar, dashboard, and vets do not currently need repositories or ViewModels; do not add placeholder layers.
 
-## Testing
-- Unit tests for ViewModels and Repositories using `kotlinx-coroutines-test` and `MockK`.
-- Instrumentation tests for Compose UI using Compose Test APIs.
-- Test coverage target: 70% for new features.
-- Place unit tests in `src/test/`, instrumentation tests in `src/androidTest/`.
+## Change Policy
 
-## Permissions (Agent Scope)
-- Allowed without asking: Edit Kotlin/XML/Gradle files, add resources, run gradlew commands.
-- Ask first: Add new dependencies, change package name, delete existing files, modify `.gitignore`.
+- Follow `.agents/architecture.md` and `.agents/conventions.md` for all new or touched code.
+- Do not perform unrelated rewrites during a focused bug fix or feature change.
+- Do not introduce a generic global `UiState` solely for consistency.
+- Do not add use cases, Koin modules, mappers, or layer directories until real code requires them.
+- Keep cross-feature integration behind `core` contracts and root composition adapters.
+- Preserve the Supabase Edge Function boundary for privileged AI requests.
+
+## Agent Permissions
+
+Allowed without asking:
+
+- Edit Kotlin, XML, Gradle, SQL migration, Edge Function, test, and project-guidance files.
+- Add resources and tests.
+- Run Gradle, lint, test, Supabase verification, and local inspection commands.
+
+Ask first before:
+
+- Adding a new dependency.
+- Changing the application/package ID.
+- Deleting existing production files.
+- Modifying `.gitignore`.
+- Applying destructive database migrations or changing production RLS policies.
