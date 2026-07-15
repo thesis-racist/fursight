@@ -10,6 +10,17 @@
 # Local machine config
 local.properties
 
+# Signing credentials
+*.jks
+*.keystore
+keystore.properties
+
+# Local environment and secret files
+.env
+.env.*
+!.env.example
+supabase/functions/.env
+
 # Native / NDK
 .externalNativeBuild/
 .cxx/
@@ -17,9 +28,19 @@ local.properties
 # Captures / generated outputs
 captures/
 
+# Manually exported Android packages
+*.apk
+*.aab
+
+# JVM diagnostic files
+*.hprof
+
 # OS files
 .DS_Store
 Thumbs.db
 
 # Logs
 *.log
+
+# Supabase CLI local metadata
+supabase/.temp/
