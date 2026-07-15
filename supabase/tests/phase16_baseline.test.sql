@@ -64,8 +64,8 @@ select is(
         where schemaname = 'public'
           and tablename = 'user_profiles'
     ),
-    4,
-    'user_profiles has four ownership policies'
+    3,
+    'user_profiles has three authenticated client policies'
 );
 
 select ok(
@@ -150,17 +150,17 @@ select is(
         where schemaname = 'storage'
           and tablename = 'objects'
           and policyname in (
-              'Public can view avatars',
-              'Users can delete own avatar',
-              'Users can update own avatar',
-              'Users can upload own avatar',
-              'Users can delete their own pet images x0itpi_0',
-              'Users can upload their own pet images',
-              'Users can view pet images x0itpi_0'
+              'avatars_public_read',
+              'avatars_insert_own',
+              'avatars_update_own',
+              'avatars_delete_own',
+              'pet_images_public_read',
+              'pet_images_insert_own',
+              'pet_images_delete_own'
           )
     ),
     7,
-    'all seven current Storage policies exist'
+    'all seven hardened Storage policies exist'
 );
 
 select ok(
@@ -169,11 +169,14 @@ select ok(
         from pg_policies
         where schemaname = 'storage'
           and tablename = 'objects'
-          and policyname = 'Users can upload own avatar'
+          and policyname = 'avatars_insert_own'
           and cmd = 'INSERT'
-          and with_check = '(bucket_id = ''avatars''::text)'
+          and 'authenticated' = any(roles)
+          and with_check like '%auth.uid%'
+          and with_check like '%storage.filename%'
+          and with_check like '%storage.foldername%'
     ),
-    'avatar upload policy matches the hosted baseline'
+    'avatar upload policy enforces owned flat or folder paths'
 );
 
 select ok(
@@ -182,8 +185,9 @@ select ok(
         from pg_policies
         where schemaname = 'storage'
           and tablename = 'objects'
-          and policyname = 'Users can upload their own pet images'
+          and policyname = 'pet_images_insert_own'
           and cmd = 'INSERT'
+          and 'authenticated' = any(roles)
           and with_check like '%storage.foldername%'
           and with_check like '%auth.uid%'
     ),

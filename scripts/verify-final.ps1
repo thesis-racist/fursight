@@ -34,17 +34,73 @@ function Assert-NoMatches {
 
 $sourceFiles = Get-ChildItem "app/src/main/java" -Recurse -Filter "*.kt"
 
-$hardcodedSecrets = Get-ChildItem . -Recurse -File |
+$secretTextExtensions = @(
+    ".env",
+    ".java",
+    ".js",
+    ".json",
+    ".kt",
+    ".kts",
+    ".md",
+    ".properties",
+    ".ps1",
+    ".sql",
+    ".toml",
+    ".ts",
+    ".txt",
+    ".xml",
+    ".yaml",
+    ".yml"
+)
+
+$secretScanFiles = Get-ChildItem . -Recurse -File |
     Where-Object {
         $_.FullName -notmatch '[\\/](build|\.gradle|\.git|\.kotlin)[\\/]' -and
-        $_.Name -ne 'local.properties'
-    } |
-    Select-String -Pattern @(
-        'AIza[0-9A-Za-z_-]{20,}',
-        'sk-[0-9A-Za-z_-]{20,}',
-        'PHI_API_KEY\s*=\s*[^y\s]',
-        'SUPABASE_ANON_KEY\s*=\s*eyJ'
-    )
+        $_.Name -ne "local.properties" -and
+        (
+            $secretTextExtensions -contains $_.Extension.ToLowerInvariant() -or
+            $_.Name -match '^\.env(\..+)?$' -or
+            $_.Name -eq ".gitignore"
+        )
+    }
+
+$hardcodedSecrets = @(
+    $secretScanFiles |
+        Select-String -Pattern @(
+            'AIza[0-9A-Za-z_-]{20,}',
+            'sk-[0-9A-Za-z_-]{20,}',
+            'SUPABASE_ANON_KEY\s*=\s*["'']?eyJ'
+        )
+)
+
+$phiKeyAssignments =
+    $secretScanFiles |
+    Select-String `
+        -AllMatches `
+        -Pattern '(?i)\bPHI_API_KEY\s*=\s*["'']?(?<value>[^"''\s`]+)'
+
+foreach ($assignment in $phiKeyAssignments) {
+    $containsRealValue = $false
+
+    foreach ($match in $assignment.Matches) {
+        $value = $match.Groups["value"].Value.Trim()
+        $normalized = $value.ToLowerInvariant()
+
+        $isPlaceholder =
+            [string]::IsNullOrWhiteSpace($value) -or
+            $normalized -match '^(your-|example|placeholder|replace[-_]?me|dummy|test[-_]?key|<.*>|\$\{.*\}|env\(.*\))'
+
+        if (-not $isPlaceholder) {
+            $containsRealValue = $true
+            break
+        }
+    }
+
+    if ($containsRealValue) {
+        $hardcodedSecrets += $assignment
+    }
+}
+
 Assert-NoMatches "Possible hardcoded secret found." $hardcodedSecrets
 
 $sensitiveLogs = $sourceFiles | Select-String -Pattern @(
