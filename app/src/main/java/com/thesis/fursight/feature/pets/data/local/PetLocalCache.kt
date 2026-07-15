@@ -6,13 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/**
- * In-memory local cache for pet data.
- * Acts as the single source of truth for UI state — provides immediate feedback
- * without waiting for network round-trips.
- *
- * This refactors the legacy Repository.kt into a dedicated data source.
- */
+
 class PetLocalCache {
 
     private val _pets = MutableStateFlow<List<Pet>>(emptyList())

@@ -65,7 +65,7 @@ enum class BottomTab(
 }
 
 private enum class LaunchState {
-    SPLASH,     // Initial state while checking session
+    SPLASH,
     LOGIN,
     LOADING,
     DASHBOARD
@@ -105,7 +105,7 @@ fun AppRoot(
     val pendingLinkingEmail =
         authVm.pendingLinkingEmail.collectAsState().value
 
-    // Show Toast for authentication errors
+
     androidx.compose.runtime.LaunchedEffect(authError) {
         authError?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -124,33 +124,33 @@ fun AppRoot(
         }
     }
 
-    // Start with SPLASH state to wait for session check
+
     var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
     val splashStartTime = remember { System.currentTimeMillis() }
-    val minSplashDuration = 500L // minimum 500ms to prevent flickering
+    val minSplashDuration = 500L
 
-    // Watch for session check completion, then navigate based on isLoggedIn
+
     LaunchedEffect(isSessionChecked, isLoggedIn) {
         if (launchState == LaunchState.SPLASH && isSessionChecked) {
-            // Calculate remaining time to meet minimum splash duration
+
             val elapsed = System.currentTimeMillis() - splashStartTime
             val remaining = (minSplashDuration - elapsed).coerceAtLeast(0)
             if (remaining > 0) {
                 delay(remaining)
             }
-            // Navigate based on login state
+
             launchState = if (isLoggedIn) LaunchState.LOADING else LaunchState.LOGIN
         }
     }
 
-    // Watch for Email Auth step changes (for registration OTP and login verification)
+
     LaunchedEffect(emailAuthStep) {
         when (emailAuthStep) {
             EmailAuthStep.Complete -> {
                 launchState = LaunchState.LOADING
             }
             EmailAuthStep.LoginNeedsVerification -> {
-                // Show toast informing user that verification is needed
+
                 Toast.makeText(
                     context,
                     "Please verify your email. A new code has been sent.",
@@ -164,7 +164,7 @@ fun AppRoot(
     AppTheme(themePreference = themePreference) {
         when (launchState) {
             LaunchState.SPLASH -> {
-                // Empty screen during session check - system launcher logo is already showing
+
                 Box(modifier = Modifier.fillMaxSize())
             }
 
@@ -259,7 +259,7 @@ fun AppRoot(
             }
 
             LaunchState.LOADING -> {
-                // Show dashboard loading screen after successful authentication
+
                 DashboardLoadingScreen(
                     onFinished = {
                         launchState = LaunchState.DASHBOARD
@@ -268,7 +268,7 @@ fun AppRoot(
             }
 
             LaunchState.DASHBOARD -> {
-                // Load pets from Supabase when entering dashboard
+
                 LaunchedEffect(Unit) {
                     petsVm.loadPets()
                 }

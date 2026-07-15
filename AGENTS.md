@@ -10,7 +10,7 @@ Native Android pet-care management thesis project (`com.thesis.fursight`). Users
 - Build: Gradle (Kotlin DSL), AGP 8.13.2
 - Platforms: minSdk 24, targetSdk 35
 - Backend: **Supabase** (Auth, PostgREST, Storage) with Ktor HTTP client
-- AI: **Phi-4-mini-instruct** through the current OkHttp client integration.
+- AI: **Phi-4-mini-instruct** through an authenticated Supabase Edge Function proxy.
 - Maps: Google Maps Compose + Play Services Location
 - DI: **Koin** (standard for new code)
 - Persistence: DataStore (preferences) + Supabase (remote)
@@ -21,17 +21,15 @@ Native Android pet-care management thesis project (`com.thesis.fursight`). Users
 - The architecture migration through Phase 12 is complete for the current feature set.
 - Pets are persisted in Supabase; health logs are intentionally in-memory only.
 - Authentication and profile state use DataStore, with session/profile files excluded from Android backup and device transfer.
-- The Phi API credential is still supplied from `local.properties` and embedded in client builds. Do not distribute a production APK with a privileged AI key; use a server-side proxy before public release.
-- Phase 13 adds the baseline automated tests and release/security verification workflow.
+- The Phi provider credential is stored only as a Supabase Edge Function secret and is not embedded in Android builds.
+- Authenticated AI requests are proxied through `pet-care-chat` and limited per user by the `consume_ai_quota` database function.
+- Phase 13 added the automated test and release/security verification workflow; Phase 14 completed production AI credential isolation.
 
 ## Setup (Fresh Clone)
 1. Create `local.properties` in the project root:
 ```properties
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your-anon-key
-PHI_API_KEY=your-phi-key
-PHI_BASE_URL=your-phi-endpoint
-PHI_MODEL=phi-4-mini-instruct
 GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 GOOGLE_MAPS_API_KEY=your-maps-key
 ```
@@ -63,7 +61,8 @@ emulator -avd Pixel_8
 - New code should follow `architecture.md` from the start. Don't rewrite an untouched file just because it doesn't match yet — see Migration Policy.
 
 ## Security
-- Secrets live in `local.properties` (gitignored). Never commit real keys.
+- Android client credentials live in `local.properties` (gitignored). Never commit real keys.
+- Phi provider credentials must be configured with `supabase secrets set` and must never appear in Android source, Gradle BuildConfig, or `local.properties`.
 - Keep the Google Maps API key in `local.properties` and inject it through the existing manifest placeholder.
 - Never log sensitive data (tokens, passwords, PII).
 - Use Supabase Row Level Security (RLS) policies for data access control.

@@ -22,10 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-/**
- * Dashboard loading screen shown after successful authentication
- * while preparing the dashboard content.
- */
+
 @Composable
 internal fun DashboardLoadingScreen(
     onFinished: () -> Unit

@@ -6,11 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/**
- * In-memory local cache for health log entries.
- * Refactored from the legacy Repository.kt — logs are stored only in memory
- * and not synced to Supabase (per project requirements).
- */
+
 class LogLocalCache {
 
     private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())

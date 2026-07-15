@@ -28,21 +28,6 @@ android {
 
         buildConfigField(
             "String",
-            "PHI_API_KEY",
-            "\"${localProperties.getProperty("PHI_API_KEY", "")}\""
-        )
-        buildConfigField(
-            "String",
-            "PHI_BASE_URL",
-            "\"${localProperties.getProperty("PHI_BASE_URL", "")}\""
-        )
-        buildConfigField(
-            "String",
-            "PHI_MODEL",
-            "\"${localProperties.getProperty("PHI_MODEL", "Phi-4-mini-instruct")}\""
-        )
-        buildConfigField(
-            "String",
             "SUPABASE_URL",
             "\"${localProperties.getProperty("SUPABASE_URL", "")}\""
         )

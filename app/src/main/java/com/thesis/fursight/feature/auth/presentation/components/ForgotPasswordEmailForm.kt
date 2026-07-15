@@ -20,9 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
-/**
- * Form for entering email address to request password reset.
- */
+
 @Composable
 internal fun ForgotPasswordEmailForm(
     onSubmit: (String) -> Unit,

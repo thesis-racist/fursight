@@ -8,10 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
 import java.util.UUID
 
-/**
- * Implementation of [LogRepository] backed by an in-memory cache.
- * Logs are not persisted to Supabase — they remain local-only.
- */
+
 class DefaultLogRepository(
     private val localCache: LogLocalCache
 ) : LogRepository {

@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.chatbot.data.remote
 import com.thesis.fursight.BuildConfig
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.Pet
+import io.github.jan.supabase.auth.Auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -11,180 +12,100 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.Instant
-import java.time.LocalDate
-import java.time.Period
-import java.time.ZoneId
 
-class PhiRemoteDataSource {
-
-    private val client: OkHttpClient = OkHttpClient()
+class PhiRemoteDataSource(
+    private val auth: Auth,
+    private val client: OkHttpClient
+) {
 
     suspend fun generatePetCareReply(
         selectedPets: List<Pet>,
         relatedLogs: List<LogEntry>,
         userMessage: String
     ): String = withContext(Dispatchers.IO) {
-        val prompt: String = buildPrompt(
-            selectedPets = selectedPets,
-            relatedLogs = relatedLogs,
-            userMessage = userMessage
-        )
+        val accessToken = auth.currentSessionOrNull()?.accessToken
+            ?: return@withContext SESSION_EXPIRED_MESSAGE
 
         val payload = JSONObject().apply {
-            put("model", BuildConfig.PHI_MODEL)
-            put("messages", JSONArray().apply {
-                put(
-                    JSONObject().apply {
-                        put("role", "system")
-                        put(
-                            "content",
-                            """
-                            You are a pet-care assistant for cats and dogs.
-
-                            Your role:
-                            - Give only general, safety-focused pet-care guidance.
-                            - Use the provided pet profiles and recent logs as context.
-                            - If multiple pets are selected, consider the group context carefully and mention which advice applies broadly versus individually when needed.
-                            - Keep the answer clear, practical, and friendly.
-
-                            Safety rules:
-                            - Do not diagnose diseases.
-                            - Do not confirm that a pet has a specific illness.
-                            - Do not provide medication dosages.
-                            - Do not prescribe treatment.
-                            - Do not recommend human medicine.
-                            - If symptoms seem severe, urgent, unusual, or persistent, advise consulting a veterinarian.
-                            """.trimIndent()
-                        )
-                    }
-                )
-                put(
-                    JSONObject().apply {
-                        put("role", "user")
-                        put("content", prompt)
-                    }
-                )
+            put("userMessage", userMessage)
+            put("selectedPets", JSONArray().apply {
+                selectedPets.forEach { pet ->
+                    put(JSONObject().apply {
+                        put("id", pet.id)
+                        put("species", pet.species.name)
+                        put("name", pet.name)
+                        put("breed", pet.breed)
+                        put("sex", pet.sex)
+                        put("birthDateMillis", pet.birthDateMillis)
+                        put("weightKg", pet.weightKg ?: JSONObject.NULL)
+                        put("vaccinated", pet.vaccinated)
+                    })
+                }
             })
-            put("temperature", 0.4)
-            put("max_tokens", 500)
+            put("relatedLogs", JSONArray().apply {
+                relatedLogs.take(MAX_LOGS_PER_REQUEST).forEach { log ->
+                    put(JSONObject().apply {
+                        put("id", log.id)
+                        put("petId", log.petId)
+                        put("date", log.date.toString())
+                        put("type", log.type.name)
+                        put("note", log.note)
+                        put("createdAtMillis", log.createdAtMillis)
+                    })
+                }
+            })
         }
 
-        val requestBody = payload.toString()
-            .toRequestBody("application/json".toMediaType())
-
         val request = Request.Builder()
-            .url("${BuildConfig.PHI_BASE_URL}chat/completions?api-version=2024-05-01-preview")
+            .url(
+                "${BuildConfig.SUPABASE_URL.trimEnd('/')}" +
+                    "/functions/v1/pet-care-chat"
+            )
             .addHeader("Content-Type", "application/json")
-            .addHeader("api-key", BuildConfig.PHI_API_KEY)
-            .post(requestBody)
+            .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+            .addHeader("Authorization", "Bearer $accessToken")
+            .post(
+                payload.toString()
+                    .toRequestBody(JSON_MEDIA_TYPE)
+            )
             .build()
 
         try {
             client.newCall(request).execute().use { response ->
-                val rawBody: String = response.body?.string().orEmpty()
+                val rawBody = response.body?.string().orEmpty()
+
+                when (response.code) {
+                    401 -> return@withContext SESSION_EXPIRED_MESSAGE
+                    429 -> return@withContext RATE_LIMIT_MESSAGE
+                }
 
                 if (!response.isSuccessful) {
-                    return@withContext "Sorry, the AI service is unavailable right now. Please try again later."
+                    return@withContext GENERIC_FAILURE_MESSAGE
                 }
 
-                val json = JSONObject(rawBody)
-                val choices = json.optJSONArray("choices")
-
-                val reply: String = if (choices != null && choices.length() > 0) {
-                    choices.getJSONObject(0)
-                        .optJSONObject("message")
-                        ?.optString("content")
-                        .orEmpty()
-                } else {
-                    ""
-                }
-
-                reply.ifBlank {
-                    "Sorry, I couldn't generate a response right now."
-                }.trim()
+                JSONObject(rawBody)
+                    .optString("reply")
+                    .trim()
+                    .ifBlank { GENERIC_FAILURE_MESSAGE }
             }
         } catch (_: Exception) {
+            GENERIC_FAILURE_MESSAGE
+        }
+    }
+
+    private companion object {
+        const val MAX_LOGS_PER_REQUEST = 12
+
+        val JSON_MEDIA_TYPE =
+            "application/json".toMediaType()
+
+        const val SESSION_EXPIRED_MESSAGE =
+            "Your session expired. Please sign in again."
+
+        const val RATE_LIMIT_MESSAGE =
+            "You've reached the AI request limit. Please try again later."
+
+        const val GENERIC_FAILURE_MESSAGE =
             "Sorry, I couldn't generate a response right now. Please try again."
-        }
-    }
-
-    private fun buildPrompt(
-        selectedPets: List<Pet>,
-        relatedLogs: List<LogEntry>,
-        userMessage: String
-    ): String {
-        val petContext: String = if (selectedPets.isEmpty()) {
-            """
-            Chat context:
-            No specific pets were selected.
-            Treat this as a general pet-care question for cats and dogs unless the user message says otherwise.
-            """.trimIndent()
-        } else {
-            buildString {
-                appendLine("Selected pets:")
-                selectedPets.forEachIndexed { index, pet ->
-                    appendLine("${index + 1}.")
-                    appendLine("Name: ${pet.name.ifBlank { "Unknown" }}")
-                    appendLine("Species: ${pet.species.name}")
-                    appendLine("Breed: ${pet.breed.ifBlank { "Unknown" }}")
-                    appendLine("Sex: ${pet.sex.ifBlank { "Unknown" }}")
-                    appendLine("Age: ${formatPetAge(pet.birthDateMillis)}")
-                    appendLine("Weight (kg): ${pet.weightKg ?: "Unknown"}")
-                    appendLine("Vaccinated: ${if (pet.vaccinated) "Yes" else "No"}")
-                    appendLine()
-                }
-            }.trimIndent()
-        }
-
-        val logsContext: String = if (relatedLogs.isEmpty()) {
-            "Recent logs: No recent logs available for the selected context."
-        } else {
-            buildString {
-                appendLine("Recent logs related to the selected context:")
-                relatedLogs
-                    .sortedByDescending { it.date }
-                    .take(12)
-                    .forEach { log ->
-                        appendLine(
-                            "- Date: ${log.date} | Pet ID: ${log.petId} | Type: ${log.type.name} | Note: ${log.note}"
-                        )
-                    }
-            }.trimIndent()
-        }
-
-        return """
-            $petContext
-
-            $logsContext
-
-            User question:
-            $userMessage
-        """.trimIndent()
-    }
-
-    private fun formatPetAge(birthDateMillis: Long?): String {
-        if (birthDateMillis == null || birthDateMillis <= 0L) {
-            return "Unknown"
-        }
-
-        return try {
-            val birthDate: LocalDate = Instant.ofEpochMilli(birthDateMillis)
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate()
-
-            val today: LocalDate = LocalDate.now()
-            val period: Period = Period.between(birthDate, today)
-
-            when {
-                period.years > 0 && period.months > 0 -> "${period.years} year(s), ${period.months} month(s)"
-                period.years > 0 -> "${period.years} year(s)"
-                period.months > 0 -> "${period.months} month(s)"
-                period.days >= 0 -> "${period.days} day(s)"
-                else -> "Unknown"
-            }
-        } catch (_: Exception) {
-            "Unknown"
-        }
     }
 }

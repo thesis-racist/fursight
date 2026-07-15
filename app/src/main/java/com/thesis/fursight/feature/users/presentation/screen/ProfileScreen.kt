@@ -30,9 +30,7 @@ import com.thesis.fursight.feature.users.presentation.components.ProfileAvatarCa
 import com.thesis.fursight.feature.users.presentation.components.ProfilePreferencesSection
 import com.thesis.fursight.feature.users.presentation.components.ProfileTopBar
 
-/**
- * Profile screen for managing user account settings and preferences.
- */
+
 @Composable
 internal fun ProfileScreen(
     userProfile: UserProfile?,

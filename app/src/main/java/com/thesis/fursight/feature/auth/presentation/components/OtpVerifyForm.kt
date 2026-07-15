@@ -54,14 +54,14 @@ fun OtpVerifyForm(
     val requiredLength = if (isSixDigit) 6 else 4
     val canVerify = otp.length == requiredLength && otp.all { it.isDigit() }
 
-    // Auto-submit when all digits are entered
+
     LaunchedEffect(otp) {
         if (canVerify) {
             onVerify(otp)
         }
     }
 
-    // Use provided title/subtitle or defaults
+
     val displayTitle = title.takeIf { it.isNotBlank() } ?: "Code sent to:"
     val displaySubtitle = subtitle.takeIf { it.isNotBlank() } ?: email
 

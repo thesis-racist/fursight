@@ -16,14 +16,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/**
- * Data source handling all Supabase authentication operations.
- */
+
 class SupabaseAuthDataSource(
     private val auth: Auth = SupabaseClient.auth
 ) {
 
-    // ========== Core Auth Methods ==========
+
     suspend fun signInWithEmail(email: String, password: String) = withContext(Dispatchers.IO) {
         auth.signInWith(Email) {
             this.email = email
@@ -81,7 +79,7 @@ class SupabaseAuthDataSource(
         auth.linkIdentity(Google)
     }
 
-    // ========== User Info Methods ==========
+
     fun getCurrentUserInfo(): UserInfo? = auth.currentUserOrNull()
 
     fun isGoogleUser(): Boolean {
@@ -103,7 +101,7 @@ class SupabaseAuthDataSource(
         return rawMetadata?.toString()?.toBooleanStrictOrNull() ?: false
     }
 
-    // ========== Verification Check Methods ==========
+
     private fun isEmailNotConfirmedError(exception: Exception): Boolean {
         val message = exception.message?.lowercase() ?: return false
         return message.contains("email not confirmed") ||
@@ -200,7 +198,7 @@ class SupabaseAuthDataSource(
         }
     }
 
-    // ========== Provider Check Methods ==========
+
     @Serializable
     data class CheckUserIdentityResponse(
         val exists: Boolean = false,
@@ -242,10 +240,7 @@ class SupabaseAuthDataSource(
     }
 }
 
-/**
- * Sealed classes for authentication flow results.
- * These must be top-level to be accessible from both domain and data layers.
- */
+
 sealed class SignInResult {
     data object Success : SignInResult()
     data class NeedsVerification(val email: String) : SignInResult()

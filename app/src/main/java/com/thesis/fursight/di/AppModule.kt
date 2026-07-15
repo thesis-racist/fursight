@@ -13,10 +13,7 @@ import org.koin.android.ext.koin.androidApplication
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
 
-/**
- * Core/shared bindings.
- * Feature-specific bindings are owned by their feature modules.
- */
+
 val appModule = module {
     single { SupabaseClient.client }
     single { SupabaseClient.auth }

@@ -3,11 +3,7 @@ package com.thesis.fursight.feature.pets.domain.repository
 import com.thesis.fursight.core.model.Pet
 import kotlinx.coroutines.flow.StateFlow
 
-/**
- * Repository interface for pet management operations.
- * Pure Kotlin — no Android framework dependencies.
- * Implementations handle platform-specific concerns.
- */
+
 interface PetRepository {
     val pets: StateFlow<List<Pet>>
     val selectedPetId: StateFlow<String?>

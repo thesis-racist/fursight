@@ -363,9 +363,9 @@ internal fun AddEditPetSheet(
                             vaccinated = vaccinated,
                             imageUri = imageUri
                         )
-                    // Parse imageUri to Uri if it's a local file, null if remote URL
+
                     val newImageUri = imageUri?.let { uriString ->
-                        // If it's already a remote URL (starts with http), don't pass as new image
+
                         if (uriString.startsWith("http")) null
                         else Uri.parse(uriString)
                     }

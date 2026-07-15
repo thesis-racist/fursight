@@ -78,6 +78,34 @@ $domainSdkImports = Get-ChildItem `
     )
 Assert-NoMatches "Android or Supabase import found in a domain package." $domainSdkImports
 
+
+$clientPhiConfiguration = @(
+    Get-ChildItem "app/src" -Recurse -File
+    Get-Item "app/build.gradle.kts"
+) | Select-String -Pattern @(
+    'BuildConfig\.PHI_',
+    '"PHI_API_KEY"',
+    '"PHI_BASE_URL"',
+    '"PHI_MODEL"',
+    'chat/completions'
+)
+Assert-NoMatches "Direct Phi provider configuration found in the Android client." $clientPhiConfiguration
+
+$edgeFunctionPath =
+    "supabase/functions/pet-care-chat/index.ts"
+
+if (-not (Test-Path $edgeFunctionPath)) {
+    throw "The authenticated pet-care-chat Edge Function is missing."
+}
+
+$quotaMigration = Get-ChildItem `
+    "supabase/migrations" `
+    -Filter "*_create_ai_rate_limit.sql"
+
+if (-not $quotaMigration) {
+    throw "The AI rate-limit migration is missing."
+}
+
 $trackedSensitiveFiles = git ls-files -- local.properties "supabase/.temp/**" ".kotlin/**"
 if ($trackedSensitiveFiles) {
     $trackedSensitiveFiles | ForEach-Object { Write-Host $_ }

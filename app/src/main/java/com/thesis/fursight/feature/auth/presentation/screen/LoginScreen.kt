@@ -42,9 +42,9 @@ private enum class AuthMode {
     Login,
     Register,
     OtpVerify,
-    ForgotPasswordEmail,   // Enter email for password reset
-    ForgotPasswordOtp,     // Enter 6-digit OTP
-    ForgotPasswordReset    // Enter new password
+    ForgotPasswordEmail,
+    ForgotPasswordOtp,
+    ForgotPasswordReset
 }
 
 @Composable
@@ -54,7 +54,7 @@ fun LoginScreen(
     onVerifyOtp: (email: String, otp: String) -> Unit = { _, _ -> },
     onResendOtp: (email: String) -> Unit = { _ -> },
     onGoogleSignIn: (rememberMe: Boolean) -> Unit = {},
-    // Password reset callbacks
+
     onForgotPassword: (email: String, onSuccess: () -> Unit) -> Unit = { _, _ -> },
     onVerifyResetOtp: (otp: String, onSuccess: () -> Unit) -> Unit = { _, _ -> },
     onResetPassword: (newPassword: String, onSuccess: () -> Unit) -> Unit = { _, _ -> },
@@ -70,7 +70,7 @@ fun LoginScreen(
     var sharedEmail by remember { mutableStateOf("") }
     var isLoginVerification by remember { mutableStateOf(false) }
 
-    // Watch for emailAuthStep changes to automatically switch to OTP verify mode
+
     LaunchedEffect(emailAuthStep) {
         when (emailAuthStep) {
             EmailAuthStep.RegistrationOtp -> {
@@ -87,7 +87,7 @@ fun LoginScreen(
                     mode = AuthMode.OtpVerify
                 }
             }
-            else -> { /* No action needed for other states */ }
+            else -> {  }
         }
     }
 
@@ -178,7 +178,7 @@ fun LoginScreen(
                             onCreateAccount = { email, pass ->
                                 sharedEmail = email
                                 onRegister(email, pass)
-                                // Note: Navigation to OTP screen is handled by emailAuthStep LaunchedEffect
+
                             },
                             onGoogleSignIn = onGoogleSignIn,
                             onBackToLogin = { mode = AuthMode.Login }

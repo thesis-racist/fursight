@@ -21,9 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
-/**
- * Form for entering and confirming new password after OTP verification.
- */
+
 @Composable
 fun ForgotPasswordResetForm(
     onSubmit: (String) -> Unit,
@@ -59,7 +57,7 @@ fun ForgotPasswordResetForm(
             onTogglePassword = { showConfirm = !showConfirm }
         )
 
-        // Validation hint
+
         if (password.isNotBlank() && password.length < 6) {
             Text(
                 text = "Password must be at least 6 characters",

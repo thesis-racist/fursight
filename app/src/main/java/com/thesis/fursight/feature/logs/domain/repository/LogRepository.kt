@@ -4,10 +4,7 @@ import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import java.time.LocalDate
 
-/**
- * Repository interface for health log operations.
- * Pure Kotlin — implementations reside in the data layer.
- */
+
 interface LogRepository {
     suspend fun addLog(
         petId: String,

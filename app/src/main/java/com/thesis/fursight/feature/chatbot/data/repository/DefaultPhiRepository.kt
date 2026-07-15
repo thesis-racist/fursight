@@ -5,9 +5,7 @@ import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.feature.chatbot.data.remote.PhiRemoteDataSource
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
 
-/**
- * Implementation of domain [PhiRepository] delegating to the legacy implementation.
- */
+
 class DefaultPhiRepository(
     private val remoteDataSource: PhiRemoteDataSource
 ) : PhiRepository {

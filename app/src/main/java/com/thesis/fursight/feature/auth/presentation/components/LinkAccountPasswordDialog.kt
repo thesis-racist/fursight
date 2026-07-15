@@ -28,13 +28,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 
-/**
- * Dialog for entering password to link Google account with existing email/password account.
- *
- * @param email The email address of the existing account
- * @param onConfirm Callback when user confirms with password
- * @param onDismiss Callback when user cancels the dialog
- */
 @Composable
 internal fun LinkAccountPasswordDialog(
     email: String,

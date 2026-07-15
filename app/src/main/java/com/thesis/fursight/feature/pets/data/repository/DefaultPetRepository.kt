@@ -10,9 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-/**
- * Implementation of [PetRepository] combining Supabase persistence with local cache.
- */
+
 class DefaultPetRepository(
     private val remoteDataSource: SupabasePetDataSource,
     private val localCache: PetLocalCache
