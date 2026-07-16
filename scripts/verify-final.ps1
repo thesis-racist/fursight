@@ -286,6 +286,26 @@ if ($vetQuotaMigrations.Count -ne 1) {
     throw "Vet-search rate-limit migration validation failed."
 }
 
+$notificationMigrations = @(
+    Get-ChildItem `
+        "supabase/migrations" `
+        -File `
+        -Filter "*_create_notifications_and_due_reminders.sql"
+)
+
+if ($notificationMigrations.Count -ne 1) {
+    Write-Host `
+        "`nExpected exactly one notification/reminder creation migration; found $($notificationMigrations.Count)." `
+        -ForegroundColor Red
+
+    $notificationMigrations |
+        ForEach-Object {
+            Write-Host $_.FullName
+        }
+
+    throw "Notification/reminder migration validation failed."
+}
+
 
 $LASTEXITCODE = 0
 $trackedSensitiveFiles = @(
