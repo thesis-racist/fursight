@@ -1,8 +1,13 @@
 package com.thesis.fursight.feature.logs.data.repository
 
+import com.thesis.fursight.core.model.LogDraft
 import com.thesis.fursight.core.model.LogType
-import com.thesis.fursight.feature.logs.data.local.LogLocalCache
+import com.thesis.fursight.feature.logs.data.local.LogMemoryStore
+import com.thesis.fursight.feature.logs.data.remote.SupabaseLogDataSource
 import com.thesis.fursight.test.testLog
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -10,34 +15,153 @@ import org.junit.Test
 import java.time.LocalDate
 
 class DefaultLogRepositoryTest {
-    private val cache = LogLocalCache()
-    private val repository = DefaultLogRepository(cache)
+    private val remoteDataSource =
+        mockk<SupabaseLogDataSource>()
 
-    @Test
-    fun `should add log to observable cache`() = runTest {
-        repository.addLog(
-            petId = "pet-1",
-            date = LocalDate.of(2026, 2, 3),
-            type = LogType.WEIGHT,
-            note = "8.7 kg",
-            createdAtMillis = 500L
+    private val memoryStore =
+        LogMemoryStore()
+
+    private val repository =
+        DefaultLogRepository(
+            remoteDataSource = remoteDataSource,
+            memoryStore = memoryStore
         )
 
-        val log = repository.observeLogs().value.single()
-        assertEquals("pet-1", log.petId)
-        assertEquals(LogType.WEIGHT, log.type)
-        assertEquals(500L, log.createdAtMillis)
-    }
+    private val draft =
+        LogDraft(
+            petId = "pet-1",
+            date = LocalDate.of(2026, 7, 16),
+            type = LogType.STOOL,
+            categoryCode = "NORMAL",
+            note = "Normal"
+        )
 
     @Test
-    fun `should update and delete logs`() = runTest {
-        val log = testLog()
-        cache.addLog(log)
+    fun `should load remote logs into memory`() =
+        runTest {
+            val log = testLog()
+            coEvery {
+                remoteDataSource
+                    .getLogsForCurrentUser()
+            } returns Result.success(
+                listOf(log)
+            )
 
-        repository.updateLog(log.copy(note = "Updated"))
-        assertEquals("Updated", repository.observeLogs().value.single().note)
+            val result = repository.loadLogs()
 
-        repository.deleteLog(log.id)
-        assertTrue(repository.observeLogs().value.isEmpty())
+            assertTrue(result.isSuccess)
+            assertEquals(
+                listOf(log),
+                repository.logs.value
+            )
+        }
+
+    @Test
+    fun `should preserve memory when loading fails`() =
+        runTest {
+            val existing = testLog()
+            memoryStore.add(existing)
+            coEvery {
+                remoteDataSource
+                    .getLogsForCurrentUser()
+            } returns Result.failure(
+                IllegalStateException("offline")
+            )
+
+            val result = repository.loadLogs()
+
+            assertTrue(result.isFailure)
+            assertEquals(
+                listOf(existing),
+                repository.logs.value
+            )
+        }
+
+    @Test
+    fun `should add a log only after remote success`() =
+        runTest {
+            val created = testLog(
+                type = LogType.STOOL,
+                categoryCode = "NORMAL",
+                numericValue = null
+            )
+            coEvery {
+                remoteDataSource.createLog(draft)
+            } returns Result.success(created)
+
+            val result = repository.addLog(draft)
+
+            assertTrue(result.isSuccess)
+            assertEquals(
+                listOf(created),
+                repository.logs.value
+            )
+        }
+
+    @Test
+    fun `should not add a log after remote failure`() =
+        runTest {
+            coEvery {
+                remoteDataSource.createLog(draft)
+            } returns Result.failure(
+                IllegalStateException("offline")
+            )
+
+            val result = repository.addLog(draft)
+
+            assertTrue(result.isFailure)
+            assertTrue(
+                repository.logs.value.isEmpty()
+            )
+        }
+
+    @Test
+    fun `should synchronize a successful note update`() =
+        runTest {
+            val original = testLog(note = "Before")
+            val updated =
+                original.copy(note = "After")
+            memoryStore.add(original)
+            coEvery {
+                remoteDataSource.updateLogNote(
+                    original.id,
+                    "After"
+                )
+            } returns Result.success(updated)
+
+            repository.updateLog(updated)
+
+            assertEquals(
+                "After",
+                repository.logs.value.single().note
+            )
+        }
+
+    @Test
+    fun `should synchronize a successful delete`() =
+        runTest {
+            val log = testLog()
+            memoryStore.add(log)
+            coEvery {
+                remoteDataSource.deleteLog(log.id)
+            } returns Result.success(Unit)
+
+            repository.deleteLog(log.id)
+
+            assertTrue(
+                repository.logs.value.isEmpty()
+            )
+            coVerify(exactly = 1) {
+                remoteDataSource.deleteLog(log.id)
+            }
+        }
+
+    @Test
+    fun `should clear the in-memory projection`() {
+        memoryStore.add(testLog())
+
+        repository.clearLogs()
+
+        assertTrue(repository.logs.value.isEmpty())
     }
 }

@@ -48,6 +48,8 @@ $requiredPaths = @(
     ".agents/conventions.md",
     "app/build.gradle.kts",
     "app/src/main/java",
+    "app/src/main/java/com/thesis/fursight/feature/logs/data/remote/SupabaseLogDataSource.kt",
+    "app/src/main/java/com/thesis/fursight/feature/logs/data/local/LogMemoryStore.kt",
     "gradlew.bat",
     "supabase/functions/pet-care-chat/index.ts",
     "supabase/functions/vet-clinic-search/index.ts",
@@ -80,6 +82,41 @@ $sourceFiles = @(
 
 if ($sourceFiles.Count -eq 0) {
     throw "No Kotlin production source files were found."
+}
+
+$legacyLogCachePath =
+    "app/src/main/java/com/thesis/fursight/feature/logs/data/local/LogLocalCache.kt"
+
+if (Test-Path $legacyLogCachePath) {
+    throw "Legacy process-local LogLocalCache still exists."
+}
+
+$legacyLogCacheReferences = @(
+    Get-ChildItem `
+        "app/src" `
+        -Recurse `
+        -File `
+        -Filter "*.kt"
+) |
+    Select-String -Pattern '\bLogLocalCache\b'
+
+Assert-NoMatches `
+    "Legacy LogLocalCache references found." `
+    $legacyLogCacheReferences
+
+$logRemoteDataSourcePath =
+    "app/src/main/java/com/thesis/fursight/feature/logs/data/remote/SupabaseLogDataSource.kt"
+
+$logRemoteDataSource =
+    Get-Content `
+        -LiteralPath $logRemoteDataSourcePath `
+        -Raw
+
+if (
+    $logRemoteDataSource -notmatch 'from\("health_logs"\)' -or
+    $logRemoteDataSource -notmatch 'eq\("user_id",\s*userId\)'
+) {
+    throw "Quick Logs are not connected to the authenticated health_logs backend."
 }
 
 $secretTextExtensions = @(

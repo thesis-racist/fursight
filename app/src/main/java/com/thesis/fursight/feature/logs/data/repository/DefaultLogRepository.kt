@@ -1,45 +1,61 @@
 package com.thesis.fursight.feature.logs.data.repository
 
+import com.thesis.fursight.core.model.LogDraft
 import com.thesis.fursight.core.model.LogEntry
-import com.thesis.fursight.core.model.LogType
-import com.thesis.fursight.feature.logs.data.local.LogLocalCache
+import com.thesis.fursight.feature.logs.data.local.LogMemoryStore
+import com.thesis.fursight.feature.logs.data.remote.SupabaseLogDataSource
 import com.thesis.fursight.feature.logs.domain.repository.LogRepository
 import kotlinx.coroutines.flow.StateFlow
-import java.time.LocalDate
-import java.util.UUID
-
 
 class DefaultLogRepository(
-    private val localCache: LogLocalCache
+    private val remoteDataSource: SupabaseLogDataSource,
+    private val memoryStore: LogMemoryStore
 ) : LogRepository {
+    override val logs: StateFlow<List<LogEntry>> =
+        memoryStore.logs
+
+    override suspend fun loadLogs():
+        Result<List<LogEntry>> {
+        return remoteDataSource
+            .getLogsForCurrentUser()
+            .onSuccess(memoryStore::replaceAll)
+    }
 
     override suspend fun addLog(
-        petId: String,
-        date: LocalDate,
-        type: LogType,
-        note: String,
-        createdAtMillis: Long
-    ) {
-        val entry = LogEntry(
-            id = UUID.randomUUID().toString(),
-            petId = petId,
-            date = date,
-            type = type,
-            note = note,
-            createdAtMillis = createdAtMillis
-        )
-        localCache.addLog(entry)
+        draft: LogDraft
+    ): Result<LogEntry> {
+        return remoteDataSource
+            .createLog(draft)
+            .onSuccess(memoryStore::add)
     }
 
-    override suspend fun updateLog(log: LogEntry) {
-        localCache.updateLog(log)
+    override suspend fun updateLog(
+        log: LogEntry
+    ): Result<LogEntry> {
+        return remoteDataSource
+            .updateLogNote(
+                logId = log.id,
+                note = log.note
+            )
+            .onSuccess { updated ->
+                memoryStore.updateNote(
+                    logId = updated.id,
+                    note = updated.note
+                )
+            }
     }
 
-    override suspend fun deleteLog(logId: String) {
-        localCache.deleteLog(logId)
+    override suspend fun deleteLog(
+        logId: String
+    ): Result<Unit> {
+        return remoteDataSource
+            .deleteLog(logId)
+            .onSuccess {
+                memoryStore.remove(logId)
+            }
     }
 
-    override fun observeLogs(): StateFlow<List<LogEntry>> {
-        return localCache.logs
+    override fun clearLogs() {
+        memoryStore.clear()
     }
 }

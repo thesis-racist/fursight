@@ -271,6 +271,7 @@ fun AppRoot(
 
                 LaunchedEffect(Unit) {
                     petsVm.loadPets()
+                    logsVm.loadLogs()
                 }
 
                 DashboardScaffold(
@@ -280,6 +281,7 @@ fun AppRoot(
                     profileVm = profileVm,
                     themeVm = themeVm,
                     onRequireLogin = {
+                        logsVm.clearLogs()
                         authVm.logout()
                         profileVm.clearUserProfile()
                         launchState = LaunchState.LOGIN
