@@ -45,8 +45,10 @@ The architecture migration and production hardening are complete. New and change
 - Supabase baseline: `user_profiles`, profile triggers, `avatars`, and `pet-images` are reproducible from migrations and `config.toml`
 - Health-log backend: structured `health_logs` rows are durable, pet-owned, and protected by authenticated RLS
 - Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
+- Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
 - Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
-- AI: Phi-4-mini-instruct through the `pet-care-chat` Supabase Edge Function
+- AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Supabase Edge Function
+- AI context: the Edge Function loads pet profiles and durable health logs under the caller's RLS context; client-supplied pet details are not trusted
 - Persistence:
   - Supabase for durable remote pet/profile data, structured health logs, medical records, and private attachment metadata
   - DataStore for session, profile cache, and theme preferences
@@ -130,6 +132,8 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - `local.properties`, signing files, `.env` files, build outputs, and `supabase/.temp/` must remain untracked.
 - Android client configuration may be injected from `local.properties`; privileged provider credentials must remain in Supabase secrets.
 - The Android app must call the authenticated `pet-care-chat` Edge Function rather than the Phi provider directly.
+- Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read their history but may not forge assistant messages.
+- Do not include `medical_records`, attachment metadata, Storage paths, or medical files in AI context without a separately approved consent design.
 - Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
 - Keep Android cleartext traffic disabled.
 - Keep session and profile DataStore files excluded from cloud backup and device transfer.
@@ -144,6 +148,7 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 
 - The `health_logs` table is deployed and ownership-protected, but Android still uses `LogLocalCache`; mobile logs remain process-local until frontend integration.
 - The medical-record backend and private attachment bucket are deployed, but Android has no medical-record data layer or UI yet.
+- Durable chat tables and the backward-compatible Edge Function contract are deployed, but Android must opt in with `persistHistory=true` and retain the returned `conversationId`.
 - Pet and profile data are durable in Supabase.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar, dashboard, and vets do not currently need repositories or ViewModels; do not add placeholder layers.
