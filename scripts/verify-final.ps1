@@ -13,9 +13,19 @@ function Invoke-Step {
     )
 
     Write-Host "`n=== $Name ===" -ForegroundColor Cyan
-    & $Action
-    if ($LASTEXITCODE -ne 0) {
-        throw "$Name failed with exit code $LASTEXITCODE"
+
+    $LASTEXITCODE = 0
+
+    try {
+        . $Action
+    } catch {
+        throw "$Name failed: $($_.Exception.Message)"
+    }
+
+    $exitCode = $LASTEXITCODE
+
+    if ($exitCode -ne 0) {
+        throw "$Name failed with exit code $exitCode"
     }
 }
 
@@ -32,7 +42,43 @@ function Assert-NoMatches {
     }
 }
 
-$sourceFiles = Get-ChildItem "app/src/main/java" -Recurse -Filter "*.kt"
+$requiredPaths = @(
+    "AGENTS.md",
+    ".agents/architecture.md",
+    ".agents/conventions.md",
+    "app/build.gradle.kts",
+    "app/src/main/java",
+    "gradlew.bat",
+    "supabase/functions/pet-care-chat/index.ts",
+    "supabase/migrations"
+)
+
+$missingPaths = @(
+    $requiredPaths |
+        Where-Object { -not (Test-Path $_) }
+)
+
+if ($missingPaths.Count -gt 0) {
+    Write-Host "`nRequired project paths are missing:" -ForegroundColor Red
+    $missingPaths | ForEach-Object { Write-Host $_ }
+    throw "Required project path validation failed."
+}
+
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    throw "Git is not available on PATH."
+}
+
+$sourceFiles = @(
+    Get-ChildItem `
+        "app/src/main/java" `
+        -Recurse `
+        -File `
+        -Filter "*.kt"
+)
+
+if ($sourceFiles.Count -eq 0) {
+    throw "No Kotlin production source files were found."
+}
 
 $secretTextExtensions = @(
     ".env",
@@ -112,7 +158,8 @@ $sensitiveLogs = $sourceFiles | Select-String -Pattern @(
 )
 Assert-NoMatches "Sensitive or ad-hoc logging found." $sensitiveLogs
 
-$wildcardImports = $sourceFiles | Select-String -Pattern '^import .+\.\*$'
+$wildcardImports = $sourceFiles |
+    Select-String -Pattern '^import .+\.\*$'
 Assert-NoMatches "Wildcard imports found." $wildcardImports
 
 $androidViewModelImports = Get-ChildItem `
@@ -120,69 +167,97 @@ $androidViewModelImports = Get-ChildItem `
     -Recurse `
     -Filter "*ViewModel.kt" |
     Select-String -Pattern '^import android\.'
-Assert-NoMatches "Android framework import found in a feature ViewModel." $androidViewModelImports
+Assert-NoMatches `
+    "Android framework import found in a feature ViewModel." `
+    $androidViewModelImports
 
 $domainSdkImports = Get-ChildItem `
     "app/src/main/java/com/thesis/fursight" `
     -Recurse `
     -Filter "*.kt" |
-    Where-Object { $_.FullName -match '[\\/]domain[\\/]' } |
+    Where-Object {
+        $_.FullName -match '[\\/]domain[\\/]'
+    } |
     Select-String -Pattern @(
         '^import android\.',
         '^import androidx\.',
         '^import io\.github\.jan\.supabase'
     )
-Assert-NoMatches "Android or Supabase import found in a domain package." $domainSdkImports
-
+Assert-NoMatches `
+    "Android or Supabase import found in a domain package." `
+    $domainSdkImports
 
 $clientPhiConfiguration = @(
     Get-ChildItem "app/src" -Recurse -File
     Get-Item "app/build.gradle.kts"
-) | Select-String -Pattern @(
-    'BuildConfig\.PHI_',
-    '"PHI_API_KEY"',
-    '"PHI_BASE_URL"',
-    '"PHI_MODEL"',
-    'chat/completions'
+) |
+    Select-String -Pattern @(
+        'BuildConfig\.PHI_',
+        '"PHI_API_KEY"',
+        '"PHI_BASE_URL"',
+        '"PHI_MODEL"',
+        'chat/completions'
+    )
+Assert-NoMatches `
+    "Direct Phi provider configuration found in the Android client." `
+    $clientPhiConfiguration
+
+$quotaMigrations = @(
+    Get-ChildItem `
+        "supabase/migrations" `
+        -File `
+        -Filter "*_create_ai_rate_limit.sql"
 )
-Assert-NoMatches "Direct Phi provider configuration found in the Android client." $clientPhiConfiguration
 
-$edgeFunctionPath =
-    "supabase/functions/pet-care-chat/index.ts"
+if ($quotaMigrations.Count -ne 1) {
+    Write-Host `
+        "`nExpected exactly one AI rate-limit creation migration; found $($quotaMigrations.Count)." `
+        -ForegroundColor Red
 
-if (-not (Test-Path $edgeFunctionPath)) {
-    throw "The authenticated pet-care-chat Edge Function is missing."
+    $quotaMigrations |
+        ForEach-Object {
+            Write-Host $_.FullName
+        }
+
+    throw "AI rate-limit migration validation failed."
 }
 
-$quotaMigration = Get-ChildItem `
-    "supabase/migrations" `
-    -Filter "*_create_ai_rate_limit.sql"
+$LASTEXITCODE = 0
+$trackedSensitiveFiles = @(
+    & git ls-files -- `
+        "local.properties" `
+        "supabase/.temp/**" `
+        ".kotlin/**"
+)
+$gitExitCode = $LASTEXITCODE
 
-if (-not $quotaMigration) {
-    throw "The AI rate-limit migration is missing."
+if ($gitExitCode -ne 0) {
+    throw "git ls-files failed with exit code $gitExitCode."
 }
 
-$trackedSensitiveFiles = git ls-files -- local.properties "supabase/.temp/**" ".kotlin/**"
-if ($trackedSensitiveFiles) {
-    $trackedSensitiveFiles | ForEach-Object { Write-Host $_ }
+if ($trackedSensitiveFiles.Count -gt 0) {
+    $trackedSensitiveFiles |
+        ForEach-Object {
+            Write-Host $_
+        }
+
     throw "Local or generated files are tracked by Git."
 }
 
-Invoke-Step "Unit tests" {
-    .\gradlew.bat :app:testDebugUnitTest --console=plain
-}
-
-Invoke-Step "Debug lint" {
-    .\gradlew.bat :app:lintDebug --console=plain
-}
-
-Invoke-Step "Release assembly with R8" {
-    .\gradlew.bat :app:assembleRelease --console=plain
+Invoke-Step "Gradle verification" {
+    .\gradlew.bat `
+        :app:compileDebugKotlin `
+        :app:testDebugUnitTest `
+        :app:lintDebug `
+        :app:assembleRelease `
+        --console=plain
 }
 
 if (-not $SkipConnectedTests) {
     Invoke-Step "Connected instrumentation tests" {
-        .\gradlew.bat :app:connectedDebugAndroidTest --console=plain
+        .\gradlew.bat `
+            :app:connectedDebugAndroidTest `
+            --console=plain
     }
 }
 
