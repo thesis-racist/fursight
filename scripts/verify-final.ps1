@@ -50,6 +50,7 @@ $requiredPaths = @(
     "app/src/main/java",
     "gradlew.bat",
     "supabase/functions/pet-care-chat/index.ts",
+    "supabase/functions/vet-clinic-search/index.ts",
     "supabase/migrations"
 )
 
@@ -147,6 +148,35 @@ foreach ($assignment in $phiKeyAssignments) {
     }
 }
 
+
+$placesKeyAssignments =
+    $secretScanFiles |
+    Select-String `
+        -AllMatches `
+        -Pattern '(?i)\bGOOGLE_PLACES_API_KEY\s*=\s*["'']?(?<value>[^"''\s`]+)'
+
+foreach ($assignment in $placesKeyAssignments) {
+    $containsRealValue = $false
+
+    foreach ($match in $assignment.Matches) {
+        $value = $match.Groups["value"].Value.Trim()
+        $normalized = $value.ToLowerInvariant()
+
+        $isPlaceholder =
+            [string]::IsNullOrWhiteSpace($value) -or
+            $normalized -match '^(your-|example|placeholder|replace[-_]?me|dummy|test[-_]?key|<.*>|\$\{.*\}|env\(.*\))'
+
+        if (-not $isPlaceholder) {
+            $containsRealValue = $true
+            break
+        }
+    }
+
+    if ($containsRealValue) {
+        $hardcodedSecrets += $assignment
+    }
+}
+
 Assert-NoMatches "Possible hardcoded secret found." $hardcodedSecrets
 
 $sensitiveLogs = $sourceFiles | Select-String -Pattern @(
@@ -202,6 +232,20 @@ Assert-NoMatches `
     "Direct Phi provider configuration found in the Android client." `
     $clientPhiConfiguration
 
+$clientPlacesConfiguration = @(
+    Get-ChildItem "app/src" -Recurse -File
+    Get-Item "app/build.gradle.kts"
+) |
+    Select-String -Pattern @(
+        'GOOGLE_PLACES_API_KEY',
+        'places\.googleapis\.com/v1/places:searchNearby',
+        'X-Goog-Api-Key'
+    )
+Assert-NoMatches `
+    "Direct Places web-service configuration found in the Android client." `
+    $clientPlacesConfiguration
+
+
 $quotaMigrations = @(
     Get-ChildItem `
         "supabase/migrations" `
@@ -221,6 +265,27 @@ if ($quotaMigrations.Count -ne 1) {
 
     throw "AI rate-limit migration validation failed."
 }
+
+$vetQuotaMigrations = @(
+    Get-ChildItem `
+        "supabase/migrations" `
+        -File `
+        -Filter "*_create_vet_search_rate_limit.sql"
+)
+
+if ($vetQuotaMigrations.Count -ne 1) {
+    Write-Host `
+        "`nExpected exactly one vet-search rate-limit creation migration; found $($vetQuotaMigrations.Count)." `
+        -ForegroundColor Red
+
+    $vetQuotaMigrations |
+        ForEach-Object {
+            Write-Host $_.FullName
+        }
+
+    throw "Vet-search rate-limit migration validation failed."
+}
+
 
 $LASTEXITCODE = 0
 $trackedSensitiveFiles = @(
