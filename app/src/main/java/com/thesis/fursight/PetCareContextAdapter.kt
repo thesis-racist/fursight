@@ -14,5 +14,5 @@ class PetCareContextAdapter(
     override val pets: StateFlow<List<Pet>> = petRepository.pets
     override val selectedPetId: StateFlow<String?> = petRepository.selectedPetId
     override val lastActivePetId: StateFlow<String?> = petRepository.lastActivePetId
-    override val logs: StateFlow<List<LogEntry>> = logRepository.observeLogs()
+    override val logs: StateFlow<List<LogEntry>> = logRepository.logs
 }

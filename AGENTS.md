@@ -43,7 +43,7 @@ The architecture migration and production hardening are complete. New and change
 - Dependency injection: Koin 3.5.3
 - Backend: Supabase Auth, PostgREST, Storage, and Edge Functions
 - Supabase baseline: `user_profiles`, profile triggers, `avatars`, and `pet-images` are reproducible from migrations and `config.toml`
-- Health-log backend: structured `health_logs` rows are durable, pet-owned, and protected by authenticated RLS
+- Health-log backend: Android Quick Logs read and write structured `health_logs` rows through authenticated PostgREST; rows remain pet-owned and protected by RLS
 - Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
 - Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies Google Places Nearby Search without persisting coordinates or clinic content
@@ -55,7 +55,7 @@ The architecture migration and production hardening are complete. New and change
 - Persistence:
   - Supabase for durable remote pet/profile data, structured health logs, medical records, private attachment metadata, in-app notifications, and push-delivery state
   - DataStore for session, profile cache, and theme preferences
-  - In-memory Android flows for health logs until the mobile logs feature is connected to `health_logs`
+  - In-memory Android flows as synchronized UI projections of durable `health_logs`; Supabase remains the source of truth
   - In-memory state for transient selected-pet state
 - Maps: Google Maps Compose and Play Services Location
 - Places: Google Places API (New) through the authenticated `vet-clinic-search` Edge Function
@@ -135,7 +135,7 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 
 ## Current Testing Baseline
 
-- 41 JVM unit tests covering ViewModels, repositories, caches, and domain behavior.
+- 59 JVM unit tests covering ViewModels, repositories, in-memory projections, row mapping, and domain validation.
 - 2 Compose instrumentation tests covering login form interactions.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
@@ -155,6 +155,7 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - Keep session and profile DataStore files excluded from cloud backup and device transfer.
 - Maintain RLS and storage ownership policies for all durable Supabase data.
 - A health-log row must reference a pet owned by the same `user_id`; preserve the composite `(pet_id, user_id)` foreign key.
+- Quick Log writes must preserve the structured `log_type`, `category_code`, `numeric_value`, and `unit` contract instead of reconstructing values from display text.
 - A medical record and its attachment metadata must reference the same user-owned pet; preserve all composite ownership foreign keys.
 - Medical attachments belong in the private `medical-records` bucket and must use `<user-id>/<pet-id>/<record-id>/<attachment-id>.<ext>` paths.
 - Profile client access is authenticated-only; trigger functions must not be directly executable by client roles.
@@ -166,8 +167,7 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 
 ## Current Product Limitations
 
-- The `health_logs` table is deployed and ownership-protected, but Android still uses `LogLocalCache`; mobile logs remain process-local until frontend integration.
-- Backlog — Quick Log mobile integration: replace `LogLocalCache` writes and reads with the existing `public.health_logs` backend for appetite, stool, energy, weight, vaccination, deworming, and notes.
+- Quick Logs are durable through `public.health_logs`; the Android in-memory store is only a synchronized Compose projection and is cleared on sign-out.
 - The medical-record backend and private attachment bucket are deployed, but Android has no medical-record data layer or UI yet.
 - Durable chat tables and the backward-compatible Edge Function contract are deployed, but Android must opt in with `persistHistory=true` and retain the returned `conversationId`.
 - Pet and profile data are durable in Supabase.
