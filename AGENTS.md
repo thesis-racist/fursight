@@ -46,6 +46,7 @@ The architecture migration and production hardening are complete. New and change
 - Health-log backend: structured `health_logs` rows are durable, pet-owned, and protected by authenticated RLS
 - Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
 - Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
+- Veterinary finder backend: authenticated `vet-clinic-search` proxies Google Places Nearby Search without persisting coordinates or clinic content
 - Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
 - AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Supabase Edge Function
 - AI context: the Edge Function loads pet profiles and durable health logs under the caller's RLS context; client-supplied pet details are not trusted
@@ -55,6 +56,7 @@ The architecture migration and production hardening are complete. New and change
   - In-memory Android flows for health logs until the mobile logs feature is connected to `health_logs`
   - In-memory state for transient selected-pet state
 - Maps: Google Maps Compose and Play Services Location
+- Places: Google Places API (New) through the authenticated `vet-clinic-search` Edge Function
 - Image loading: Coil
 - Coroutines: 1.9.0
 - Tests: JUnit 4, MockK, kotlinx-coroutines-test, AndroidX Test, Espresso, Compose Test
@@ -83,14 +85,23 @@ supabase secrets set `
     PHI_REQUESTS_PER_HOUR="20"
 ```
 
-Apply migrations and deploy the AI proxy to the correct linked Supabase project:
+Configure a separate server-side Places key:
+
+```powershell
+supabase secrets set `
+    GOOGLE_PLACES_API_KEY="<your-server-places-key>" `
+    VET_SEARCH_REQUESTS_PER_HOUR="30"
+```
+
+Apply migrations and deploy the authenticated Edge Functions to the correct linked Supabase project:
 
 ```powershell
 supabase db push
 supabase functions deploy pet-care-chat
+supabase functions deploy vet-clinic-search
 ```
 
-Do not deploy `pet-care-chat` with `--no-verify-jwt`.
+Do not deploy `pet-care-chat` or `vet-clinic-search` with `--no-verify-jwt`.
 
 ## Common Commands
 
@@ -132,6 +143,9 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - `local.properties`, signing files, `.env` files, build outputs, and `supabase/.temp/` must remain untracked.
 - Android client configuration may be injected from `local.properties`; privileged provider credentials must remain in Supabase secrets.
 - The Android app must call the authenticated `pet-care-chat` Edge Function rather than the Phi provider directly.
+- The Android app must call `vet-clinic-search` rather than the Places web service directly; `GOOGLE_PLACES_API_KEY` belongs only in Supabase secrets.
+- Keep `GOOGLE_MAPS_API_KEY` separate and restrict it to the Android package/signing certificates and Maps SDK for Android.
+- Do not persist user search coordinates or Google Places content; clinic results are transient and returned with `Cache-Control: no-store`.
 - Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read their history but may not forge assistant messages.
 - Do not include `medical_records`, attachment metadata, Storage paths, or medical files in AI context without a separately approved consent design.
 - Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
@@ -151,7 +165,8 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - Durable chat tables and the backward-compatible Edge Function contract are deployed, but Android must opt in with `persistHistory=true` and retain the returned `conversationId`.
 - Pet and profile data are durable in Supabase.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
-- Calendar, dashboard, and vets do not currently need repositories or ViewModels; do not add placeholder layers.
+- Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
+- The vets feature still displays hardcoded clinics until its frontend data layer is connected to `vet-clinic-search`.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
 
