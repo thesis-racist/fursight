@@ -44,10 +44,11 @@ The architecture migration and production hardening are complete. New and change
 - Backend: Supabase Auth, PostgREST, Storage, and Edge Functions
 - Supabase baseline: `user_profiles`, profile triggers, `avatars`, and `pet-images` are reproducible from migrations and `config.toml`
 - Health-log backend: structured `health_logs` rows are durable, pet-owned, and protected by authenticated RLS
+- Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
 - Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
 - AI: Phi-4-mini-instruct through the `pet-care-chat` Supabase Edge Function
 - Persistence:
-  - Supabase for durable remote pet/profile data and the structured health-log backend
+  - Supabase for durable remote pet/profile data, structured health logs, medical records, and private attachment metadata
   - DataStore for session, profile cache, and theme preferences
   - In-memory Android flows for health logs until the mobile logs feature is connected to `health_logs`
   - In-memory state for transient selected-pet state
@@ -134,12 +135,15 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - Keep session and profile DataStore files excluded from cloud backup and device transfer.
 - Maintain RLS and storage ownership policies for all durable Supabase data.
 - A health-log row must reference a pet owned by the same `user_id`; preserve the composite `(pet_id, user_id)` foreign key.
+- A medical record and its attachment metadata must reference the same user-owned pet; preserve all composite ownership foreign keys.
+- Medical attachments belong in the private `medical-records` bucket and must use `<user-id>/<pet-id>/<record-id>/<attachment-id>.<ext>` paths.
 - Profile client access is authenticated-only; trigger functions must not be directly executable by client roles.
 - Security-definer functions require explicit privileges and a controlled `search_path`.
 
 ## Current Product Limitations
 
 - The `health_logs` table is deployed and ownership-protected, but Android still uses `LogLocalCache`; mobile logs remain process-local until frontend integration.
+- The medical-record backend and private attachment bucket are deployed, but Android has no medical-record data layer or UI yet.
 - Pet and profile data are durable in Supabase.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar, dashboard, and vets do not currently need repositories or ViewModels; do not add placeholder layers.
