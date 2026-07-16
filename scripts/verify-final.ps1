@@ -51,6 +51,7 @@ $requiredPaths = @(
     "gradlew.bat",
     "supabase/functions/pet-care-chat/index.ts",
     "supabase/functions/vet-clinic-search/index.ts",
+    "supabase/functions/dispatch-push-notifications/index.ts",
     "supabase/migrations"
 )
 
@@ -179,6 +180,43 @@ foreach ($assignment in $placesKeyAssignments) {
 
 Assert-NoMatches "Possible hardcoded secret found." $hardcodedSecrets
 
+$firebaseServiceAccountAssignments =
+    $secretScanFiles |
+    Select-String `
+        -AllMatches `
+        -Pattern '(?i)\bFIREBASE_SERVICE_ACCOUNT_JSON\s*=\s*["'']?(?<value>[^"''\r\n]+)'
+
+$pushDispatchSecretAssignments =
+    $secretScanFiles |
+    Select-String `
+        -AllMatches `
+        -Pattern '(?i)\bPUSH_DISPATCH_SECRET\s*=\s*["'']?(?<value>[^"''\s`]+)'
+
+$pushSecretMatches = @()
+
+foreach ($assignment in @(
+    $firebaseServiceAccountAssignments
+    $pushDispatchSecretAssignments
+)) {
+    foreach ($match in $assignment.Matches) {
+        $value = $match.Groups["value"].Value.Trim()
+        $normalized = $value.ToLowerInvariant()
+
+        $isPlaceholder =
+            [string]::IsNullOrWhiteSpace($value) -or
+            $normalized -match '^(your-|example|placeholder|replace[-_]?me|dummy|test[-_]?secret|<.*>|\$\{.*\}|env\(.*\))'
+
+        if (-not $isPlaceholder) {
+            $pushSecretMatches += $assignment
+            break
+        }
+    }
+}
+
+Assert-NoMatches `
+    "Possible hardcoded Firebase or push-dispatch secret found." `
+    $pushSecretMatches
+
 $sensitiveLogs = $sourceFiles | Select-String -Pattern @(
     'Log\.[a-zA-Z]+\([^\n]*email',
     'Log\.[a-zA-Z]+\([^\n]*password',
@@ -246,6 +284,22 @@ Assert-NoMatches `
     $clientPlacesConfiguration
 
 
+$clientPushServerConfiguration = @(
+    Get-ChildItem "app/src" -Recurse -File
+    Get-Item "app/build.gradle.kts"
+) |
+    Select-String -Pattern @(
+        'FIREBASE_SERVICE_ACCOUNT_JSON',
+        'PUSH_DISPATCH_SECRET',
+        '-----BEGIN PRIVATE KEY-----',
+        'fcm\.googleapis\.com/v1/projects/.+/messages:send'
+    )
+
+Assert-NoMatches `
+    "Server-side Firebase push configuration found in the Android client." `
+    $clientPushServerConfiguration
+
+
 $quotaMigrations = @(
     Get-ChildItem `
         "supabase/migrations" `
@@ -307,12 +361,35 @@ if ($notificationMigrations.Count -ne 1) {
 }
 
 
+
+$pushDeliveryMigrations = @(
+    Get-ChildItem `
+        "supabase/migrations" `
+        -File `
+        -Filter "*_create_push_delivery.sql"
+)
+
+if ($pushDeliveryMigrations.Count -ne 1) {
+    Write-Host `
+        "`nExpected exactly one push-delivery creation migration; found $($pushDeliveryMigrations.Count)." `
+        -ForegroundColor Red
+
+    $pushDeliveryMigrations |
+        ForEach-Object {
+            Write-Host $_.FullName
+        }
+
+    throw "Push-delivery migration validation failed."
+}
+
 $LASTEXITCODE = 0
 $trackedSensitiveFiles = @(
     & git ls-files -- `
         "local.properties" `
         "supabase/.temp/**" `
-        ".kotlin/**"
+        ".kotlin/**" `
+        "google-services.json" `
+        "**/google-services.json"
 )
 $gitExitCode = $LASTEXITCODE
 

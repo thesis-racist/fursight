@@ -48,11 +48,12 @@ The architecture migration and production hardening are complete. New and change
 - Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies Google Places Nearby Search without persisting coordinates or clinic content
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
+- Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
 - Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
 - AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Supabase Edge Function
 - AI context: the Edge Function loads pet profiles and durable health logs under the caller's RLS context; client-supplied pet details are not trusted
 - Persistence:
-  - Supabase for durable remote pet/profile data, structured health logs, medical records, private attachment metadata, and in-app notifications
+  - Supabase for durable remote pet/profile data, structured health logs, medical records, private attachment metadata, in-app notifications, and push-delivery state
   - DataStore for session, profile cache, and theme preferences
   - In-memory Android flows for health logs until the mobile logs feature is connected to `health_logs`
   - In-memory state for transient selected-pet state
@@ -159,11 +160,14 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - Profile client access is authenticated-only; trigger functions must not be directly executable by client roles.
 - Security-definer functions require explicit privileges and a controlled `search_path`.
 - Reminder generation must remain server-controlled; clients may read notifications and update only `read_at` and `dismissed_at`.
+- FCM registration tokens are confidential server-side routing identifiers; never log them or expose push-delivery tables through client grants.
+- `dispatch-push-notifications` disables platform JWT verification only because Supabase Cron cannot provide a user JWT; the function must reject every request without the matching `PUSH_DISPATCH_SECRET`.
 - Do not persist notification payloads containing medical notes, provider names, attachment filenames, or Storage paths.
 
 ## Current Product Limitations
 
 - The `health_logs` table is deployed and ownership-protected, but Android still uses `LogLocalCache`; mobile logs remain process-local until frontend integration.
+- Backlog — Quick Log mobile integration: replace `LogLocalCache` writes and reads with the existing `public.health_logs` backend for appetite, stool, energy, weight, vaccination, deworming, and notes.
 - The medical-record backend and private attachment bucket are deployed, but Android has no medical-record data layer or UI yet.
 - Durable chat tables and the backward-compatible Edge Function contract are deployed, but Android must opt in with `persistHistory=true` and retain the returned `conversationId`.
 - Pet and profile data are durable in Supabase.
@@ -171,7 +175,7 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
 - The vets feature still displays hardcoded clinics until its frontend data layer is connected to `vet-clinic-search`.
 - Durable in-app reminders are generated from `medical_records.next_due_on`, but the Android notification popup and profile toggles still use process-local presentation state.
-- System push notifications are not configured; Android does not yet register FCM tokens or request `POST_NOTIFICATIONS`.
+- The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
 
