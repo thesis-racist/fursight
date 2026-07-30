@@ -217,8 +217,7 @@ fun AppRoot(
                                     ) {
                                         launchState = LaunchState.LOADING
                                     }
-                                },
-                                onLinkingRequired = null
+                                }
                             )
                         }
                     },
@@ -281,10 +280,12 @@ fun AppRoot(
                     profileVm = profileVm,
                     themeVm = themeVm,
                     onRequireLogin = {
+                        petsVm.clearPets()
                         logsVm.clearLogs()
-                        authVm.logout()
                         profileVm.clearUserProfile()
-                        launchState = LaunchState.LOGIN
+                        authVm.logout {
+                            launchState = LaunchState.LOGIN
+                        }
                     }
                 )
             }

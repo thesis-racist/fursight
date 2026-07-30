@@ -1,7 +1,7 @@
 package com.thesis.fursight.feature.auth.di
 
 import com.thesis.fursight.core.domain.CurrentUserProvider
-import com.thesis.fursight.feature.auth.data.local.SessionStore
+import com.thesis.fursight.core.network.SupabaseClient
 import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
 import com.thesis.fursight.feature.auth.data.remote.SupabaseAuthDataSource
 import com.thesis.fursight.feature.auth.data.repository.DefaultAuthRepository
@@ -12,8 +12,8 @@ import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
 
 val authModule = module {
-    single { SupabaseAuthDataSource() }
-    single { SessionStore(androidContext()) }
+    single { SupabaseAuthDataSource(get()) }
+    single { SupabaseClient.sessionStore }
     single { GoogleSignInManager(androidContext(), get()) }
 
     single<AuthRepository> {

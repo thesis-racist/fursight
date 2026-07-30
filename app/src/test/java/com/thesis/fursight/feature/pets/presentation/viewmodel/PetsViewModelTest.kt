@@ -105,4 +105,15 @@ class PetsViewModelTest {
 
         verify(exactly = 1) { repository.selectPet("pet-1") }
     }
+
+    @Test
+    fun `should clear pets for logout`() {
+        every { repository.clearPets() } returns Unit
+        val viewModel = PetsViewModel(repository)
+
+        viewModel.clearPets()
+
+        verify(exactly = 1) { repository.clearPets() }
+        assertNull(viewModel.state.value.errorMessage)
+    }
 }

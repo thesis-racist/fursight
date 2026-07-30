@@ -106,4 +106,8 @@ class DefaultPetRepository(
     override fun selectPet(petId: String) {
         localCache.selectPet(petId)
     }
+
+    override fun clearPets() {
+        localCache.clear()
+    }
 }

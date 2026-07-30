@@ -21,8 +21,8 @@ select is(
         where schemaname = 'public'
           and tablename = 'user_profiles'
     ),
-    3,
-    'user_profiles has three client policies'
+    2,
+    'user_profiles has select and update client policies'
 );
 
 select ok(
@@ -41,17 +41,15 @@ select ok(
 );
 
 select ok(
-    exists (
+    not exists (
         select 1
         from pg_policies
         where schemaname = 'public'
           and tablename = 'user_profiles'
           and policyname = 'user_profiles_insert_own'
           and cmd = 'INSERT'
-          and 'authenticated' = any(roles)
-          and with_check like '%auth.uid%'
     ),
-    'profile insert policy is authenticated and owner-scoped'
+    'direct profile insert policy is removed in favor of the server-owned RPC'
 );
 
 select ok(
@@ -116,8 +114,8 @@ select is(
         'public.user_profiles',
         'INSERT'
     ),
-    true,
-    'authenticated can insert profiles subject to RLS'
+    false,
+    'authenticated cannot directly insert profiles'
 );
 
 select is(
@@ -126,8 +124,8 @@ select is(
         'public.user_profiles',
         'UPDATE'
     ),
-    true,
-    'authenticated can update profiles subject to RLS'
+    false,
+    'authenticated has no table-wide profile update grant'
 );
 
 select is(

@@ -64,8 +64,8 @@ select is(
         where schemaname = 'public'
           and tablename = 'user_profiles'
     ),
-    3,
-    'user_profiles has three authenticated client policies'
+    2,
+    'user_profiles has select and update client policies after RPC hardening'
 );
 
 select ok(

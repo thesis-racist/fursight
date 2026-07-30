@@ -67,8 +67,6 @@ fun ChatbotScreen(
         selectedPetIds = selectedPetIds.filterTo(linkedSetOf()) { it in validIds }
     }
 
-    val selectedPets = pets.filter { it.id in selectedPetIds }
-
     val applyScope: (QuickScope) -> Unit = { scope ->
         quickScope = scope
 
@@ -118,7 +116,7 @@ fun ChatbotScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ChatbotTopBar(
-                    selectedPetCount = selectedPets.size,
+                    selectedPetCount = pets.count { it.id in selectedPetIds },
                     onBack = onBack
                 )
             },
@@ -141,7 +139,6 @@ fun ChatbotScreen(
             ChatMessageList(
                 listState = listState,
                 pets = pets,
-                selectedPets = selectedPets,
                 selectedPetIds = selectedPetIds,
                 quickScope = quickScope,
                 messages = messages,
