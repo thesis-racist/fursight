@@ -8,7 +8,7 @@ interface AuthRepository : CurrentUserProvider {
     suspend fun signUp(email: String, password: String): Result<Unit>
     suspend fun signOut(): Result<Unit>
     suspend fun restoreSavedSession(): Boolean
-    suspend fun saveSession(sessionJson: String, rememberMe: Boolean)
+    suspend fun setSessionPersistence(rememberMe: Boolean): Result<Unit>
     suspend fun sendPasswordResetEmail(email: String): Result<Unit>
     suspend fun verifyPasswordResetOtp(email: String, otp: String): Result<Unit>
     suspend fun updatePasswordAfterReset(newPassword: String): Result<Unit>
@@ -20,5 +20,4 @@ interface AuthRepository : CurrentUserProvider {
     fun isGoogleUser(): Boolean
     fun hasPassword(): Boolean
     fun getHasPasswordFromMetadata(): Boolean
-    fun serializeCurrentSession(): String?
 }

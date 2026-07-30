@@ -25,4 +25,5 @@ interface PetRepository {
     ): Result<Unit>
 
     fun selectPet(petId: String)
+    fun clearPets()
 }

@@ -79,7 +79,7 @@ After applying the hosted configuration:
 4. Confirm an invalid password is blocked locally without a network request.
 5. Confirm a valid policy password can register, reset, and update successfully.
 6. Confirm Google native ID-token sign-in remains successful.
-7. Run `scripts/verify-phase10b.ps1`.
-8. Run `scripts/verify-final.ps1`.
+7. Run `scripts/verify-final.ps1 -SkipConnectedTests`.
+8. Run `scripts/verify-final.ps1` with a connected device or emulator.
 
 

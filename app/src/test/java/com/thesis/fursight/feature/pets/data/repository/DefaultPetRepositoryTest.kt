@@ -61,4 +61,16 @@ class DefaultPetRepositoryTest {
 
         assertTrue(repository.pets.value.isEmpty())
     }
+
+    @Test
+    fun `should clear local pets without remote request`() {
+        val pet = testPet()
+        localCache.addPet(pet)
+
+        repository.clearPets()
+
+        assertTrue(repository.pets.value.isEmpty())
+        assertEquals(null, repository.selectedPetId.value)
+        assertEquals(null, repository.lastActivePetId.value)
+    }
 }

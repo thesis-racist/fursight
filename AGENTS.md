@@ -54,9 +54,10 @@ The architecture migration and production hardening are complete. New and change
 - AI context: the Edge Function loads pet profiles and durable health logs under the caller's RLS context; client-supplied pet details are not trusted
 - Persistence:
   - Supabase for durable remote pet/profile data, structured health logs, medical records, private attachment metadata, in-app notifications, and push-delivery state
-  - DataStore for session, profile cache, and theme preferences
+  - Android Keystore-protected AES-GCM storage in `noBackupFilesDir` only when the user enables Remember me
+  - DataStore for non-secret profile cache and theme preferences
   - In-memory Android flows as synchronized UI projections of durable `health_logs`; Supabase remains the source of truth
-  - In-memory state for transient selected-pet state
+  - In-memory state for non-remembered sessions and transient selected-pet state
 - Maps: Google Maps Compose and Play Services Location
 - Places: Google Places API (New) through the authenticated `vet-clinic-search` Edge Function
 - Image loading: Coil
@@ -135,8 +136,8 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 
 ## Current Testing Baseline
 
-- 73 JVM unit tests covering ViewModels, repositories, password policy, in-memory projections, row mapping, and domain validation.
-- 2 Compose instrumentation tests covering login form interactions.
+- 84 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, and domain validation.
+- 3 instrumentation tests covering login form interactions and encrypted remembered-session storage.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
 
@@ -152,7 +153,10 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - Do not include `medical_records`, attachment metadata, Storage paths, or medical files in AI context without a separately approved consent design.
 - Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
 - Keep Android cleartext traffic disabled.
-- Keep session and profile DataStore files excluded from cloud backup and device transfer.
+- Keep Android app backup disabled and preserve complete cloud-backup and device-transfer exclusions for every app-data domain.
+- Never persist access, refresh, or provider tokens in DataStore, ordinary SharedPreferences, databases, logs, or backup-eligible files.
+- Remembered Supabase sessions must use the custom Android Keystore AES-GCM `SessionStore` under `noBackupFilesDir`; non-remembered sessions remain memory-only.
+- Logout and password-recovery completion must clear the Supabase local session, encrypted session file, Google Credential Manager state, and every user-scoped in-memory cache even when remote revocation fails.
 - Keep hosted Auth password policy and Android validation aligned: at least 10 characters with lowercase, uppercase, digits, and symbols.
 - Require email confirmation, dual email-change confirmation, a 60-second email resend interval, and 15-minute email OTP expiry.
 - Do not enable hosted secure-password-change enforcement until the Android client can submit `currentPassword` or a reauthentication nonce; supabase-kt 3.0.2 does not expose the required current-password field.

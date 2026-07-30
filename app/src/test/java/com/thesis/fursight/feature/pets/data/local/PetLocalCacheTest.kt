@@ -59,4 +59,17 @@ class PetLocalCacheTest {
         assertNull(cache.selectedPetId.value)
         assertNull(cache.lastActivePetId.value)
     }
+
+    @Test
+    fun `should clear pets and selections for logout`() {
+        val cache = PetLocalCache()
+        val pet = testPet()
+        cache.addPet(pet)
+
+        cache.clear()
+
+        assertEquals(emptyList<com.thesis.fursight.core.model.Pet>(), cache.pets.value)
+        assertNull(cache.selectedPetId.value)
+        assertNull(cache.lastActivePetId.value)
+    }
 }

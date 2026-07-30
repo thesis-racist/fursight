@@ -100,7 +100,10 @@ $requiredPaths = @(
     "app/src/main/java/com/thesis/fursight/core/security/PasswordPolicy.kt",
     "app/src/test/java/com/thesis/fursight/core/security/PasswordPolicyTest.kt",
     "docs/security/phase10b-hosted-auth-hardening.md",
-    "scripts/verify-phase10b.ps1",
+    "app/src/main/java/com/thesis/fursight/feature/auth/data/local/SessionStore.kt",
+    "app/src/test/java/com/thesis/fursight/feature/auth/data/repository/DefaultAuthRepositoryTest.kt",
+    "app/src/androidTest/java/com/thesis/fursight/feature/auth/data/local/SessionStoreInstrumentedTest.kt",
+    "docs/security/phase10c-android-session-backup-hardening.md",
     "app/src/main/java/com/thesis/fursight/feature/logs/data/remote/SupabaseLogDataSource.kt",
     "app/src/main/java/com/thesis/fursight/feature/logs/data/local/LogMemoryStore.kt",
     "app/src/main/java/com/thesis/fursight/feature/users/data/remote/SupabaseUserProfileDataSource.kt",
@@ -701,7 +704,7 @@ if (
 }
 
 
-# Phase 10B: hosted Auth policy and Android password validation must stay aligned.
+# Hosted Auth policy and Android password validation must stay aligned.
 Assert-FileContains `
     -Path "supabase/config.toml" `
     -Patterns @(
@@ -757,6 +760,94 @@ Assert-FileContains `
     -Path "docs/security/phase10b-hosted-auth-hardening.md" `
     -Patterns @('(?im)^## Baseline result:\s*passed\s*$') `
     -Message "The Phase 10B hosted Auth report is not marked passed."
+
+# Encrypted session storage, offline-safe logout, and no-backup controls.
+$sessionStorePath =
+    "app/src/main/java/com/thesis/fursight/feature/auth/data/local/SessionStore.kt"
+$supabaseClientPath =
+    "app/src/main/java/com/thesis/fursight/core/network/SupabaseClient.kt"
+$authRepositoryPath =
+    "app/src/main/java/com/thesis/fursight/feature/auth/data/repository/DefaultAuthRepository.kt"
+$mainActivityPath =
+    "app/src/main/java/com/thesis/fursight/MainActivity.kt"
+
+Assert-FileContains `
+    -Path $sessionStorePath `
+    -Patterns @(
+        'class\s+SessionStore[\s\S]*?:\s*SessionManager',
+        'AndroidKeyStore',
+        'AES/GCM/NoPadding',
+        'KEY_SIZE_BITS\s*=\s*256',
+        'noBackupFilesDir',
+        'AtomicFile',
+        'removeLegacyPlaintextSessionState'
+    ) `
+    -Message "Encrypted no-backup session storage is incomplete."
+
+Assert-FileContains `
+    -Path $supabaseClientPath `
+    -Patterns @(
+        'autoLoadFromStorage\s*=\s*false',
+        'autoSaveToStorage\s*=\s*true',
+        'sessionManager\s*=\s*secureSessionStore',
+        'codeVerifierCache\s*=\s*MemoryCodeVerifierCache\(\)'
+    ) `
+    -Message "Supabase Auth is not configured for the secure SessionStore."
+
+$legacySessionPersistence = @(
+    Get-ChildItem "app/src/main", "app/src/test" -Recurse -File -Filter "*.kt" |
+        Select-String -Pattern @(
+            'supabase_session_json',
+            'serializeCurrentSession',
+            'saveSession\(sessionJson',
+            'preferencesDataStore\(name\s*=\s*"auth_store"'
+        )
+)
+Assert-NoMatches `
+    "Legacy plaintext session persistence remains." `
+    $legacySessionPersistence
+
+Assert-FileContains `
+    -Path $authRepositoryPath `
+    -Patterns @(
+        'authDataSource\.signOut\(\)',
+        'authDataSource\.clearLocalSession\(\)',
+        'sessionStore\.deleteSession\(\)',
+        'googleSignInManager\.signOut\(\)\.getOrThrow\(\)',
+        'REMOTE_SIGN_OUT_TIMEOUT_MILLIS\s*=\s*3_000L',
+    'SESSION_RESTORE_TIMEOUT_MILLIS\s*=\s*15_000L'
+    ) `
+    -Message "Offline-safe logout or bounded restoration is incomplete."
+
+Assert-TextOrder `
+    -Path $mainActivityPath `
+    -EarlierPattern 'petsVm\.clearPets\(\)' `
+    -LaterPattern 'authVm\.logout\s*(?:\(\)|\{)' `
+    -Message "Pet cache must be cleared before logout."
+Assert-TextOrder `
+    -Path $mainActivityPath `
+    -EarlierPattern 'logsVm\.clearLogs\(\)' `
+    -LaterPattern 'authVm\.logout\s*(?:\(\)|\{)' `
+    -Message "Log cache must be cleared before logout."
+Assert-TextOrder `
+    -Path $mainActivityPath `
+    -EarlierPattern 'profileVm\.clearUserProfile\(\)' `
+    -LaterPattern 'authVm\.logout\s*(?:\(\)|\{)' `
+    -Message "Profile cache must be cleared before logout."
+
+Assert-FileContains `
+    -Path "app/src/main/AndroidManifest.xml" `
+    -Patterns @(
+        'android:allowBackup="false"',
+        'android:dataExtractionRules="@xml/data_extraction_rules"',
+        'android:fullBackupContent="@xml/backup_rules"'
+    ) `
+    -Message "Android backup controls are incomplete."
+
+Assert-FileContains `
+    -Path "docs/security/phase10c-android-session-backup-hardening.md" `
+    -Patterns @('(?im)^## Baseline result:\s*passed\s*$') `
+    -Message "The Phase 10C session and backup report is not marked passed."
 
 $quotaMigrations = @(
     Get-ChildItem `
@@ -959,3 +1050,4 @@ if (-not $SkipConnectedTests) {
 }
 
 Write-Host "`nFinal verification passed." -ForegroundColor Green
+

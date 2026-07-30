@@ -107,6 +107,12 @@ class PetsViewModel(
         petRepository.selectPet(petId)
     }
 
+    fun clearPets() {
+        petRepository.clearPets()
+        isLoading.value = false
+        errorMessage.value = null
+    }
+
     fun upsertPet(pet: Pet) {
         val existingPet = state.value.pets.find { it.id == pet.id }
 
