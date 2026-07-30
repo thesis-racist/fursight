@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.auth.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thesis.fursight.core.security.PasswordPolicy
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +10,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+private const val SIGN_IN_PUBLIC_ERROR =
+    "Unable to sign in with those credentials."
+
+private const val SIGN_UP_PUBLIC_ERROR =
+    "Unable to create the account. " +
+        "Try signing in or resetting your password."
+
+private const val GOOGLE_SIGN_IN_PUBLIC_ERROR =
+    "Unable to continue with Google. " +
+        "Sign in another way or try again."
+
+private const val PASSWORD_RESET_PUBLIC_MESSAGE =
+    "If an account exists for this email, " +
+        "password reset instructions have been sent."
 
 class AuthViewModel(
     private val authRepository: AuthRepository
@@ -95,67 +110,20 @@ class AuthViewModel(
             _isLoading.value = true
             _authError.value = null
 
+            val result = authRepository.signIn(email, password)
 
-            val providerCheck = authRepository.checkEmailProvider(email)
-            var isGoogleOnly = false
-            providerCheck.onSuccess { providerInfo ->
-                isGoogleOnly = providerInfo.exists &&
-                    "google" in providerInfo.providers &&
-                    "email" !in providerInfo.providers
-            }
-
-
-            if (isGoogleOnly) {
-                val testResult = authRepository.signIn(email, password)
-                testResult
-                    .onSuccess {
-
-                        val sessionJson = authRepository.serializeCurrentSession()
-                        if (sessionJson != null) {
-                            saveSession(sessionJson, rememberMe)
-                        }
-                        _hasPassword.value = true
-                        _isLoading.value = false
-                        onSuccess()
-                        return@launch
+            result
+                .onSuccess {
+                    val sessionJson = authRepository.serializeCurrentSession()
+                    if (sessionJson != null) {
+                        saveSession(sessionJson, rememberMe)
                     }
-                    .onFailure { error ->
-
-                        val errorMsg = error.message ?: ""
-                        if (errorMsg.contains("Invalid login credentials", ignoreCase = true) ||
-                            errorMsg.contains("invalid grant", ignoreCase = true)) {
-
-                            _authError.value = "This email uses Google Sign-In. Please tap 'Continue with Google'."
-                            _isLoading.value = false
-                            return@launch
-                        }
-
-                    }
-            }
-
-
-            try {
-                val result = authRepository.signInWithVerificationCheck(email, password)
-
-                when (result) {
-                    is AuthRepository.SignInResult.Success -> {
-                        val sessionJson = authRepository.serializeCurrentSession()
-                        if (sessionJson != null) {
-                            saveSession(sessionJson, rememberMe)
-                        }
-                        _hasPassword.value = true
-                        onSuccess()
-                    }
-                    is AuthRepository.SignInResult.NeedsVerification -> {
-                        _pendingEmailForOtp.value = email
-                        _emailAuthStep.value = EmailAuthStep.LoginNeedsVerification
-                        authRepository.resendConfirmationEmail(email)
-                        onNeedsVerification()
-                    }
+                    _hasPassword.value = true
+                    onSuccess()
                 }
-            } catch (e: Exception) {
-                _authError.value = e.message ?: "Sign in failed"
-            }
+                .onFailure {
+                    _authError.value = "Unable to sign in with those credentials."
+                }
 
             _isLoading.value = false
         }
@@ -164,65 +132,28 @@ class AuthViewModel(
 
     fun signUp(email: String, password: String, onOtpSent: () -> Unit) {
         viewModelScope.launch {
-            _isLoading.value = true
-            _authError.value = null
+            val passwordError =
+                PasswordPolicy.validationError(password)
 
-
-            val providerCheck = authRepository.checkEmailProvider(email)
-            var shouldProceed = true
-
-            providerCheck.onSuccess { providerInfo ->
-
-                if (providerInfo.exists &&
-                    "google" in providerInfo.providers &&
-                    "email" !in providerInfo.providers) {
-
-                    _authError.value = "This email is already linked to a Google account. Please use Google Sign-In."
-                    _isLoading.value = false
-                    shouldProceed = false
-                    return@onSuccess
-                }
-
-                if (providerInfo.exists &&
-                    "email" in providerInfo.providers &&
-                    providerInfo.isVerified) {
-
-                    _authError.value = "An account with this email already exists. Please log in instead."
-                    _isLoading.value = false
-                    shouldProceed = false
-                    return@onSuccess
-                }
-
-
-            }.onFailure {
-
-                _authError.value = "Unable to verify email availability. Please check your connection and try again."
-                _isLoading.value = false
-                shouldProceed = false
-            }
-
-
-            if (!shouldProceed) {
+            if (passwordError != null) {
+                _authError.value = passwordError
                 return@launch
             }
 
+            _isLoading.value = true
+            _authError.value = null
 
-            when (val signUpResult = authRepository.signUpWithVerificationCheck(email, password)) {
-                is AuthRepository.SignUpResult.Success -> {
+            val result = authRepository.signUp(email, password)
+
+            result
+                .onSuccess {
                     _pendingEmailForOtp.value = email
                     _emailAuthStep.value = EmailAuthStep.RegistrationOtp
                     onOtpSent()
                 }
-                is AuthRepository.SignUpResult.NeedsVerification -> {
-                    _pendingEmailForOtp.value = email
-                    _emailAuthStep.value = EmailAuthStep.RegistrationOtp
-                    onOtpSent()
+                .onFailure {
+                    _authError.value = "Unable to create the account. Try signing in or resetting your password."
                 }
-                is AuthRepository.SignUpResult.Error -> {
-                    val errorMessage = signUpResult.throwable.message ?: ""
-                    _authError.value = errorMessage
-                }
-            }
 
             _isLoading.value = false
         }
@@ -313,8 +244,7 @@ class AuthViewModel(
         onSuccess: (
             displayName: String?,
             avatarUrl: String?
-        ) -> Unit,
-        onLinkingRequired: ((email: String) -> Unit)? = null
+        ) -> Unit
     ) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -343,36 +273,14 @@ class AuthViewModel(
                         googleSignInResult.avatarUrl
                     )
                 }
-                .onFailure { error ->
-
-                    val errorMessage = error.message ?: ""
-                    if (
-                        authRepository
-                            .isUserAlreadyRegisteredError(error)
-                    ) {
-                        handleGoogleSignInConflict(
-                            error = error,
-                            onLinkingRequired = onLinkingRequired
-                        )
-                    } else {
-                        _authError.value = errorMessage
-                    }
+                .onFailure {
+                    _pendingLinkingEmail.value = null
+                    _authError.value = GOOGLE_SIGN_IN_PUBLIC_ERROR
                 }
 
             _isLoading.value = false
         }
     }
-
-
-    private suspend fun handleGoogleSignInConflict(
-        error: Throwable,
-        onLinkingRequired: ((email: String) -> Unit)?
-    ) {
-
-
-        _authError.value = "An account already exists with this email. Checking verification status..."
-    }
-
 
     fun verifyPasswordAndLinkGoogle(
         email: String,
@@ -383,46 +291,30 @@ class AuthViewModel(
             _isLoading.value = true
             _authError.value = null
 
+            val signInResult = authRepository.signIn(email, password)
+            signInResult
+                .onSuccess {
 
-            val providerCheck = authRepository.checkEmailProvider(email)
-            providerCheck.onSuccess { providerInfo ->
-                if (!providerInfo.isVerified) {
-                    _authError.value = "Please verify your email first. Check your inbox for the OTP code."
-                            _pendingEmailForOtp.value = email
-                    onComplete(false, "Email not verified")
-                    _isLoading.value = false
-                    return@launch
+                    val linkResult = authRepository.linkGoogleIdentity()
+                    linkResult
+                        .onSuccess {
+                            _pendingLinkingEmail.value = null
+                            _authError.value = "Your Google account has been connected."
+                            val sessionJson = authRepository.serializeCurrentSession()
+                            if (sessionJson != null) {
+                                saveSession(sessionJson, true)
+                            }
+                            onComplete(true, null)
+                        }
+                        .onFailure { linkError ->
+                            _authError.value = "Failed to connect Google account. Please try again."
+                            onComplete(false, linkError.message)
+                        }
                 }
-
-
-                val signInResult = authRepository.signIn(email, password)
-                signInResult
-                    .onSuccess {
-
-                        val linkResult = authRepository.linkGoogleIdentity()
-                        linkResult
-                            .onSuccess {
-                                _pendingLinkingEmail.value = null
-                                _authError.value = "Your Google account has been connected."
-                                val sessionJson = authRepository.serializeCurrentSession()
-                                if (sessionJson != null) {
-                                    saveSession(sessionJson, true)
-                                }
-                                onComplete(true, null)
-                            }
-                            .onFailure { linkError ->
-                                _authError.value = "Failed to connect Google account. Please try again."
-                                onComplete(false, linkError.message)
-                            }
-                    }
-                    .onFailure { signInError ->
-                        _authError.value = "Incorrect password. Please try again."
-                        onComplete(false, "Incorrect password")
-                    }
-            }.onFailure { checkError ->
-                _authError.value = "Unable to verify account. Please try again."
-                onComplete(false, checkError.message)
-            }
+                .onFailure { signInError ->
+                    _authError.value = "Incorrect password. Please try again."
+                    onComplete(false, "Incorrect password")
+                }
 
             _isLoading.value = false
         }
@@ -442,8 +334,11 @@ class AuthViewModel(
     ) {
         viewModelScope.launch {
 
-            if (newPassword.length < 6) {
-                onComplete(false, "Password must be at least 6 characters")
+            val passwordError =
+                PasswordPolicy.validationError(newPassword)
+
+            if (passwordError != null) {
+                onComplete(false, passwordError)
                 return@launch
             }
 
@@ -494,56 +389,30 @@ class AuthViewModel(
         }
     }
 
-
-    fun sendPasswordResetEmail(email: String, onSuccess: () -> Unit) {
+    fun sendPasswordResetEmail(
+        email: String,
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
 
+            val normalizedEmail = email.trim()
 
-            val providerCheck = authRepository.checkEmailProvider(email)
-
-            providerCheck.onSuccess { providerInfo ->
-                when {
-                    !providerInfo.exists -> {
-
-
-                        onSuccess()
-                    }
-                    providerInfo.exists && "email" !in providerInfo.providers -> {
-
-                        _authError.value = "This email uses Google Sign-In. Please use Google Sign-In instead."
-                        _isLoading.value = false
-                        return@launch
-                    }
-                    else -> {
-
-                        val result = authRepository.sendPasswordResetEmail(email)
-                        result
-                            .onSuccess {
-                                _pendingPasswordResetEmail.value = email
-                                onSuccess()
-                            }
-                            .onFailure { error ->
-                                _authError.value = error.message ?: "Failed to send reset email"
-                            }
-                    }
-                }
-            }.onFailure { error ->
-
-
-                val result = authRepository.sendPasswordResetEmail(email)
-                result
-                    .onSuccess {
-                        _pendingPasswordResetEmail.value = email
-                        onSuccess()
-                    }
-                    .onFailure { sendError ->
-                        _authError.value = sendError.message ?: "Failed to send reset email"
-                    }
+            runCatching {
+                authRepository
+                    .sendPasswordResetEmail(
+                        normalizedEmail
+                    )
             }
 
+            _pendingPasswordResetEmail.value =
+                normalizedEmail
+            _authError.value =
+                PASSWORD_RESET_PUBLIC_MESSAGE
             _isLoading.value = false
+
+            onSuccess()
         }
     }
 
@@ -582,8 +451,11 @@ class AuthViewModel(
             _authError.value = null
 
 
-            if (newPassword.length < 6) {
-                _authError.value = "Password must be at least 6 characters"
+            val passwordError =
+                PasswordPolicy.validationError(newPassword)
+
+            if (passwordError != null) {
+                _authError.value = passwordError
                 _isLoading.value = false
                 return@launch
             }

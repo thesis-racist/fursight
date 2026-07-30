@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.security.PasswordPolicy
 
 @Composable
 internal fun PasswordEditorDialog(
@@ -55,7 +56,8 @@ internal fun PasswordEditorDialog(
         "Add a password to enable email/password login alongside Google Sign-In."
     }
 
-    val isPasswordValid = newPassword.length >= 6
+    val passwordError = PasswordPolicy.validationError(newPassword)
+    val isPasswordValid = passwordError == null
     val doPasswordsMatch =
         newPassword == confirmPassword && newPassword.isNotBlank()
 
@@ -154,7 +156,7 @@ internal fun PasswordEditorDialog(
                     supportingText = {
                         if (newPassword.isNotBlank() && !isPasswordValid) {
                             Text(
-                                text = "Password must be at least 6 characters",
+                                text = passwordError.orEmpty(),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }

@@ -17,30 +17,8 @@ interface AuthRepository : CurrentUserProvider {
     suspend fun resendConfirmationEmail(email: String): Result<Unit>
     suspend fun signInWithGoogle(): Result<GoogleSignInProfile>
     suspend fun linkGoogleIdentity(): Result<Unit>
-    suspend fun checkEmailProvider(email: String): Result<EmailProviderInfo>
-    suspend fun signInWithVerificationCheck(email: String, password: String): SignInResult
-    suspend fun signUpWithVerificationCheck(email: String, password: String): SignUpResult
     fun isGoogleUser(): Boolean
     fun hasPassword(): Boolean
     fun getHasPasswordFromMetadata(): Boolean
     fun serializeCurrentSession(): String?
-    fun isUserAlreadyRegisteredError(error: Throwable): Boolean
-
-    data class EmailProviderInfo(
-        val exists: Boolean,
-        val providers: List<String>,
-        val isVerified: Boolean,
-        val hasPassword: Boolean
-    )
-
-    sealed class SignInResult {
-        data object Success : SignInResult()
-        data class NeedsVerification(val email: String) : SignInResult()
-    }
-
-    sealed class SignUpResult {
-        data object Success : SignUpResult()
-        data class NeedsVerification(val email: String) : SignUpResult()
-        data class Error(val throwable: Throwable) : SignUpResult()
-    }
 }

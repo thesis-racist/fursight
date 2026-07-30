@@ -4,8 +4,6 @@ import com.thesis.fursight.core.model.AuthenticatedUser
 import com.thesis.fursight.core.model.GoogleSignInProfile
 import com.thesis.fursight.feature.auth.data.local.SessionStore
 import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
-import com.thesis.fursight.feature.auth.data.remote.SignInResult
-import com.thesis.fursight.feature.auth.data.remote.SignUpResult
 import com.thesis.fursight.feature.auth.data.remote.SupabaseAuthDataSource
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import kotlinx.coroutines.flow.first
@@ -53,38 +51,9 @@ class DefaultAuthRepository(
     override suspend fun signInWithGoogle(): Result<GoogleSignInProfile> = googleSignInManager.signIn()
     override suspend fun linkGoogleIdentity(): Result<Unit> = runCatching { authDataSource.linkGoogleIdentity() }
 
-    override suspend fun checkEmailProvider(email: String): Result<AuthRepository.EmailProviderInfo> =
-        authDataSource.checkEmailProvider(email).map { info ->
-            AuthRepository.EmailProviderInfo(info.exists, info.providers, info.isVerified, info.hasPassword)
-        }
-
-    override suspend fun signInWithVerificationCheck(email: String, password: String): AuthRepository.SignInResult =
-        when (val result = authDataSource.signInWithVerificationCheck(email, password)) {
-            is SignInResult.Success -> AuthRepository.SignInResult.Success
-            is SignInResult.NeedsVerification -> AuthRepository.SignInResult.NeedsVerification(result.email)
-        }
-
-    override suspend fun signUpWithVerificationCheck(email: String, password: String): AuthRepository.SignUpResult =
-        when (val result = authDataSource.signUpWithVerificationCheck(email, password)) {
-            is SignUpResult.Success -> AuthRepository.SignUpResult.Success
-            is SignUpResult.NeedsVerification -> AuthRepository.SignUpResult.NeedsVerification(result.email)
-            is SignUpResult.Error -> AuthRepository.SignUpResult.Error(result.throwable)
-        }
-
     override fun isGoogleUser(): Boolean = authDataSource.isGoogleUser()
     override fun hasPassword(): Boolean = authDataSource.hasPassword()
     override fun getHasPasswordFromMetadata(): Boolean = authDataSource.getHasPasswordFromMetadata()
     override fun getCurrentUser(): AuthenticatedUser? = authDataSource.getCurrentUserInfo()?.let { AuthenticatedUser(it.id, it.email) }
     override fun serializeCurrentSession(): String? = authDataSource.getCurrentSession()?.let(authDataSource::serializeSession)
-    override fun isUserAlreadyRegisteredError(error: Throwable): Boolean {
-        val message = error.message?.lowercase() ?: return false
-        return listOf(
-            "user already registered",
-            "user_already_exists",
-            "identity already exists",
-            "provider is already linked",
-            "unique constraint",
-            "duplicate key"
-        ).any(message::contains)
-    }
 }

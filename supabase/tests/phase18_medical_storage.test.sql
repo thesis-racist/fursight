@@ -182,6 +182,30 @@ values (
     current_date
 );
 
+insert into public.medical_record_attachments (
+    id,
+    user_id,
+    pet_id,
+    medical_record_id,
+    storage_path,
+    original_file_name,
+    mime_type,
+    size_bytes
+)
+values (
+    '5c111111-1111-4111-8111-111111111111',
+    '51111111-1111-4111-8111-111111111111',
+    '5aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    '5baaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    '51111111-1111-4111-8111-111111111111/'
+        || '5aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'
+        || '5baaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'
+        || '5c111111-1111-4111-8111-111111111111.pdf',
+    'registered-storage-policy-file.pdf',
+    'application/pdf',
+    1024
+);
+
 set local role authenticated;
 set local request.jwt.claim.sub =
     '51111111-1111-4111-8111-111111111111';

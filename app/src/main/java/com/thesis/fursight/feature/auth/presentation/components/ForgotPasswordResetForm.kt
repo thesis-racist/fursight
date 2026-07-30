@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.security.PasswordPolicy
 
 
 @Composable
@@ -32,9 +33,10 @@ fun ForgotPasswordResetForm(
     var showPassword by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
 
-    val canSubmit = password.isNotBlank() &&
-                    password.length >= 6 &&
-                    password == confirmPassword
+    val passwordError = PasswordPolicy.validationError(password)
+    val canSubmit =
+        passwordError == null &&
+            password == confirmPassword
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
@@ -58,9 +60,9 @@ fun ForgotPasswordResetForm(
         )
 
 
-        if (password.isNotBlank() && password.length < 6) {
+        if (password.isNotBlank() && passwordError != null) {
             Text(
-                text = "Password must be at least 6 characters",
+                text = passwordError,
                 color = Color(0xFFFF6B6B),
                 style = MaterialTheme.typography.bodySmall
             )

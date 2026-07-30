@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.auth.presentation.viewmodel
 
+import com.thesis.fursight.core.security.PasswordPolicy
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.test.MainDispatcherRule
@@ -54,17 +55,9 @@ class AuthViewModelTest {
     @Test
     fun `should save session after successful email sign in`() = runTest {
         val repository = repository()
-        coEvery { repository.checkEmailProvider("user@example.com") } returns Result.success(
-            AuthRepository.EmailProviderInfo(
-                exists = true,
-                providers = listOf("email"),
-                isVerified = true,
-                hasPassword = true
-            )
-        )
         coEvery {
-            repository.signInWithVerificationCheck("user@example.com", "secret")
-        } returns AuthRepository.SignInResult.Success
+            repository.signIn("user@example.com", "secret")
+        } returns Result.success(Unit)
         every { repository.serializeCurrentSession() } returns "session-json"
         coEvery { repository.saveSession("session-json", true) } returns Unit
         var completed = false
@@ -87,35 +80,7 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun `should enter verification state when email is unverified`() = runTest {
-        val repository = repository()
-        coEvery { repository.checkEmailProvider(any()) } returns Result.success(
-            AuthRepository.EmailProviderInfo(
-                exists = true,
-                providers = listOf("email"),
-                isVerified = false,
-                hasPassword = true
-            )
-        )
-        coEvery { repository.signInWithVerificationCheck(any(), any()) } returns
-            AuthRepository.SignInResult.NeedsVerification("user@example.com")
-        coEvery { repository.resendConfirmationEmail("user@example.com") } returns Result.success(Unit)
-        val viewModel = AuthViewModel(repository)
-        advanceUntilIdle()
-
-        viewModel.signIn(
-            email = "user@example.com",
-            password = "secret",
-            onSuccess = {}
-        )
-        advanceUntilIdle()
-
-        assertEquals(EmailAuthStep.LoginNeedsVerification, viewModel.emailAuthStep.value)
-        assertEquals("user@example.com", viewModel.pendingEmailForOtp.value)
-    }
-
-    @Test
-    fun `should reject password shorter than six characters`() = runTest {
+    fun `should reject password outside hosted policy`() = runTest {
         val repository = repository()
         var success: Boolean? = null
         var message: String? = null
@@ -123,7 +88,7 @@ class AuthViewModelTest {
         advanceUntilIdle()
 
         viewModel.addPasswordToGoogleAccount(
-            newPassword = "12345",
+            newPassword = "weak",
             onComplete = { result, error ->
                 success = result
                 message = error
@@ -132,8 +97,30 @@ class AuthViewModelTest {
         advanceUntilIdle()
 
         assertFalse(success ?: true)
-        assertEquals("Password must be at least 6 characters", message)
+        assertEquals(PasswordPolicy.REQUIREMENTS_MESSAGE, message)
         coVerify(exactly = 0) { repository.updatePasswordWithMetadata(any()) }
+    }
+
+    @Test
+    fun `should reject signup password outside hosted policy`() = runTest {
+        val repository = repository()
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.signUp(
+            email = "user@example.com",
+            password = "weak",
+            onOtpSent = {}
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            PasswordPolicy.REQUIREMENTS_MESSAGE,
+            viewModel.authError.value
+        )
+        coVerify(exactly = 0) {
+            repository.signUp(any(), any())
+        }
     }
 
     @Test
@@ -149,5 +136,139 @@ class AuthViewModelTest {
         assertFalse(viewModel.isLoggedIn.value)
         assertEquals(EmailAuthStep.None, viewModel.emailAuthStep.value)
         assertNull(viewModel.authError.value)
+    }
+
+    @Test
+    fun `password reset success shows generic public message`() =
+        runTest {
+            val repository = repository()
+
+            coEvery {
+                repository.sendPasswordResetEmail(
+                    "user@example.com"
+                )
+            } returns Result.success(Unit)
+
+            var completed = false
+
+            val viewModel =
+                AuthViewModel(repository)
+
+            advanceUntilIdle()
+
+            viewModel.sendPasswordResetEmail(
+                " user@example.com "
+            ) {
+                completed = true
+            }
+
+            advanceUntilIdle()
+
+            assertTrue(completed)
+            assertFalse(viewModel.isLoading.value)
+            assertEquals(
+                "user@example.com",
+                viewModel
+                    .pendingPasswordResetEmail
+                    .value
+            )
+            assertEquals(
+                "If an account exists for this email, " +
+                    "password reset instructions have been sent.",
+                viewModel.authError.value
+            )
+        }
+
+    @Test
+    fun `password reset failure shows same generic public message`() =
+        runTest {
+        val repository = repository()
+
+        coEvery {
+            repository.sendPasswordResetEmail(
+                "missing@example.com"
+            )
+        } returns Result.failure(
+            IllegalStateException(
+                "User not found"
+            )
+        )
+
+        var completed = false
+
+        val viewModel =
+            AuthViewModel(repository)
+
+        advanceUntilIdle()
+
+        viewModel.sendPasswordResetEmail(
+            "missing@example.com"
+        ) {
+            completed = true
+        }
+
+        advanceUntilIdle()
+
+        assertTrue(completed)
+        assertFalse(viewModel.isLoading.value)
+        assertEquals(
+            "missing@example.com",
+            viewModel
+                .pendingPasswordResetEmail
+                .value
+        )
+        assertEquals(
+            "If an account exists for this email, " +
+                "password reset instructions have been sent.",
+            viewModel.authError.value
+        )
+        assertFalse(
+            viewModel.authError.value
+                .orEmpty()
+                .contains(
+                    "user not found",
+                    ignoreCase = true
+                )
+        )
+    }
+
+    @Test
+    fun `google identity conflict does not disclose account existence`() =
+        runTest {
+        val repository = repository()
+
+        coEvery {
+            repository.signInWithGoogle()
+        } returns Result.failure(
+            IllegalStateException(
+                "Identity already exists"
+            )
+        )
+
+        val viewModel =
+            AuthViewModel(repository)
+
+        advanceUntilIdle()
+
+        viewModel.signInWithGoogle(
+            onSuccess = { _, _ -> }
+        )
+
+        advanceUntilIdle()
+
+        assertFalse(viewModel.isLoading.value)
+        assertEquals(
+            "Unable to continue with Google. " +
+                "Sign in another way or try again.",
+            viewModel.authError.value
+        )
+        assertFalse(
+            viewModel.authError.value
+                .orEmpty()
+                .contains(
+                    "already exists",
+                    ignoreCase = true
+                )
+        )
     }
 }

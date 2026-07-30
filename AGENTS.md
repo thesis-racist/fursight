@@ -131,11 +131,11 @@ adb shell am start -n com.thesis.fursight/.MainActivity
 .\scripts\verify-final.ps1
 ```
 
-Use `-SkipConnectedTests` only for local iteration when no emulator/device is available. Connected tests must pass before final acceptance.
+Use `-SkipConnectedTests` only for local iteration when no emulator/device is available. Connected tests must pass before final acceptance. The complete verification script also requires Deno, the Supabase CLI, and a running local Supabase stack because it executes Edge Function checks, pgTAP tests, and database lint.
 
 ## Current Testing Baseline
 
-- 59 JVM unit tests covering ViewModels, repositories, in-memory projections, row mapping, and domain validation.
+- 73 JVM unit tests covering ViewModels, repositories, password policy, in-memory projections, row mapping, and domain validation.
 - 2 Compose instrumentation tests covering login form interactions.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
@@ -153,11 +153,20 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 - Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
 - Keep Android cleartext traffic disabled.
 - Keep session and profile DataStore files excluded from cloud backup and device transfer.
+- Keep hosted Auth password policy and Android validation aligned: at least 10 characters with lowercase, uppercase, digits, and symbols.
+- Require email confirmation, dual email-change confirmation, a 60-second email resend interval, and 15-minute email OTP expiry.
+- Do not enable hosted secure-password-change enforcement until the Android client can submit `currentPassword` or a reauthentication nonce; supabase-kt 3.0.2 does not expose the required current-password field.
+- Do not enable Auth CAPTCHA until Android supplies CAPTCHA tokens for signup, verification, and recovery requests.
+- Do not add wildcard production Auth redirects; preserve only explicitly approved URLs and mobile schemes.
+- Hosted confirmation and recovery email templates must deliver `{{ .Token }}` because Android verifies six-digit OTP codes directly.
+- Use custom SMTP before production traffic; the built-in hosted mailer is only suitable for low-volume testing.
+- Do not run `supabase config push` for hosted Auth hardening while `config.toml` still contains local Site URL and redirect values; change the approved hosted Auth fields in the Dashboard instead.
 - Maintain RLS and storage ownership policies for all durable Supabase data.
 - A health-log row must reference a pet owned by the same `user_id`; preserve the composite `(pet_id, user_id)` foreign key.
 - Quick Log writes must preserve the structured `log_type`, `category_code`, `numeric_value`, and `unit` contract instead of reconstructing values from display text.
 - A medical record and its attachment metadata must reference the same user-owned pet; preserve all composite ownership foreign keys.
 - Medical attachments belong in the private `medical-records` bucket and must use `<user-id>/<pet-id>/<record-id>/<attachment-id>.<ext>` paths.
+- Create attachment metadata before uploading the corresponding medical file; Storage reads and uploads require an exact registered `storage_path`. Delete the Storage object before deleting its metadata or parent record.
 - Profile client access is authenticated-only; trigger functions must not be directly executable by client roles.
 - Security-definer functions require explicit privileges and a controlled `search_path`.
 - Reminder generation must remain server-controlled; clients may read notifications and update only `read_at` and `dismissed_at`.
@@ -169,7 +178,7 @@ Use `-SkipConnectedTests` only for local iteration when no emulator/device is av
 
 - Quick Logs are durable through `public.health_logs`; the Android in-memory store is only a synchronized Compose projection and is cleared on sign-out.
 - The medical-record backend and private attachment bucket are deployed, but Android has no medical-record data layer or UI yet.
-- Durable chat tables and the backward-compatible Edge Function contract are deployed, but Android must opt in with `persistHistory=true` and retain the returned `conversationId`.
+- Durable chat tables and the server-owned Edge Function contract are deployed; Android sends selected pet IDs, and durable history requires `persistHistory=true` plus retention of the returned `conversationId`.
 - Pet and profile data are durable in Supabase.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.

@@ -217,8 +217,7 @@ fun AppRoot(
                                     ) {
                                         launchState = LaunchState.LOADING
                                     }
-                                },
-                                onLinkingRequired = null
+                                }
                             )
                         }
                     },

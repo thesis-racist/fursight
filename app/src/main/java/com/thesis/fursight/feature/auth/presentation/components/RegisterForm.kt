@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.security.PasswordPolicy
 
 @Composable
 fun RegisterForm(
@@ -32,7 +34,11 @@ fun RegisterForm(
     var showPassword by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
 
-    val canRegister = email.isNotBlank() && password.isNotBlank() && password == confirm
+    val passwordError = PasswordPolicy.validationError(password)
+    val canRegister =
+        email.isNotBlank() &&
+            passwordError == null &&
+            password == confirm
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
@@ -61,6 +67,20 @@ fun RegisterForm(
             showPassword = showConfirm,
             onTogglePassword = { showConfirm = !showConfirm }
         )
+
+        if (password.isNotBlank() && passwordError != null) {
+            Text(
+                text = passwordError,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        } else if (confirm.isNotBlank() && password != confirm) {
+            Text(
+                text = "Passwords do not match",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
 
         Button(
             onClick = { onCreateAccount(email.trim(), password) },
