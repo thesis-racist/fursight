@@ -128,11 +128,19 @@ adb shell am start -n com.thesis.fursight/.MainActivity
 # Minified release validation
 .\gradlew.bat :app:assembleRelease --console=plain
 
-# Complete repository verification
-.\scripts\verify-final.ps1
+# Edge Function format, lint, and type check
+deno fmt --check supabase/functions
+deno lint supabase/functions
+deno check --config supabase/functions/<name>/deno.json supabase/functions/<name>/index.ts
+
+# Edge Function tests
+deno test --config supabase/functions/<name>/deno.json supabase/functions/<name>
+
+# Database lint
+supabase db lint --local --level error --fail-on error
 ```
 
-Use `-SkipConnectedTests` only for local iteration when no emulator/device is available. Connected tests must pass before final acceptance. The complete verification script also requires Deno, the Supabase CLI, and a running local Supabase stack because it executes Edge Function checks, pgTAP tests, and database lint.
+Connected instrumentation tests must pass before final acceptance. Before accepting a change, the Gradle checks above, the Deno Edge Function format/lint/check/tests, and `supabase db lint --local --level error --fail-on error` must all pass.
 
 ## Current Testing Baseline
 
