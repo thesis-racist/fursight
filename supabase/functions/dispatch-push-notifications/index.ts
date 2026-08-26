@@ -1,57 +1,61 @@
-import { createClient } from "@supabase/supabase-js"
+import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+// See pet-care-chat: a loose client alias keeps RPC arguments and row reads typed
+// as any instead of the unknown/never schema that ReturnType<typeof createClient>
+// resolves to under TypeScript.
+// deno-lint-ignore no-explicit-any
+type AppClient = SupabaseClient<any, any, any, any, any>;
 
 type ServiceAccount = {
-  project_id: string
-  client_email: string
-  private_key: string
-  token_uri?: string
-}
+  project_id: string;
+  client_email: string;
+  private_key: string;
+  token_uri?: string;
+};
 
 type PushClaim = {
-  delivery_id: string
-  registration_id: string
-  fcm_token: string
-  notification_id: string
-  notification_type: string
-  title: string
-  message: string
-  due_on: string
-  delivery_attempt: number
-}
+  delivery_id: string;
+  registration_id: string;
+  fcm_token: string;
+  notification_id: string;
+  notification_type: string;
+  title: string;
+  message: string;
+  due_on: string;
+  delivery_attempt: number;
+};
 
 type DispatchResult = {
-  sent: number
-  retrying: number
-  failed: number
-  completionErrors: number
-}
+  sent: number;
+  retrying: number;
+  failed: number;
+  completionErrors: number;
+};
 
 const jsonHeaders = {
   "Content-Type": "application/json",
   "Cache-Control": "private, no-store, max-age=0",
-}
+};
 
-const DEFAULT_BATCH_SIZE = 20
-const MAX_BATCH_SIZE = 50
-const SEND_CONCURRENCY = 5
-const OAUTH_SCOPE =
-  "https://www.googleapis.com/auth/firebase.messaging"
+const DEFAULT_BATCH_SIZE = 20;
+const MAX_BATCH_SIZE = 50;
+const SEND_CONCURRENCY = 5;
+const OAUTH_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 
 Deno.serve(async (request) => {
   if (request.method !== "POST") {
     return jsonResponse(
       { error: "Method not allowed" },
       405,
-    )
+    );
   }
 
-  const expectedSecret =
-    Deno.env.get("PUSH_DISPATCH_SECRET") ?? ""
+  const expectedSecret = Deno.env.get("PUSH_DISPATCH_SECRET") ?? "";
 
-  const suppliedSecret =
-    request.headers.get(
-      "x-fursight-dispatch-secret",
-    ) ?? ""
+  const suppliedSecret = request.headers.get(
+    "x-fursight-dispatch-secret",
+  ) ?? "";
 
   if (
     !expectedSecret ||
@@ -63,19 +67,16 @@ Deno.serve(async (request) => {
     return jsonResponse(
       { error: "Unauthorized" },
       401,
-    )
+    );
   }
 
-  const supabaseUrl =
-    Deno.env.get("SUPABASE_URL") ?? ""
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 
-  const serviceRoleKey =
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-  const serviceAccountJson =
-    Deno.env.get(
-      "FIREBASE_SERVICE_ACCOUNT_JSON",
-    ) ?? ""
+  const serviceAccountJson = Deno.env.get(
+    "FIREBASE_SERVICE_ACCOUNT_JSON",
+  ) ?? "";
 
   if (
     !supabaseUrl ||
@@ -85,17 +86,16 @@ Deno.serve(async (request) => {
     return jsonResponse(
       { error: "Service unavailable" },
       503,
-    )
+    );
   }
 
-  const serviceAccount =
-    parseServiceAccount(serviceAccountJson)
+  const serviceAccount = parseServiceAccount(serviceAccountJson);
 
   if (!serviceAccount) {
     return jsonResponse(
       { error: "Service unavailable" },
       503,
-    )
+    );
   }
 
   const adminClient = createClient(
@@ -107,20 +107,19 @@ Deno.serve(async (request) => {
         persistSession: false,
       },
     },
-  )
+  );
 
   const batchSize = parseBatchSize(
     Deno.env.get("PUSH_DISPATCH_BATCH_SIZE"),
-  )
+  );
 
-  const { data, error } =
-    await adminClient.rpc(
-      "claim_push_deliveries",
-      {
-        p_limit: batchSize,
-        p_now: new Date().toISOString(),
-      },
-    )
+  const { data, error } = await adminClient.rpc(
+    "claim_push_deliveries",
+    {
+      p_limit: batchSize,
+      p_now: new Date().toISOString(),
+    },
+  );
 
   if (
     error ||
@@ -129,15 +128,14 @@ Deno.serve(async (request) => {
     return jsonResponse(
       { error: "Service unavailable" },
       503,
-    )
+    );
   }
 
   const claims = data
     .map(toPushClaim)
     .filter(
-      (claim): claim is PushClaim =>
-        claim !== null,
-    )
+      (claim): claim is PushClaim => claim !== null,
+    );
 
   if (claims.length === 0) {
     return jsonResponse({
@@ -145,21 +143,20 @@ Deno.serve(async (request) => {
       sent: 0,
       retrying: 0,
       failed: 0,
-    })
+    });
   }
 
-  let accessToken: string
+  let accessToken: string;
 
   try {
-    accessToken =
-      await createFirebaseAccessToken(
-        serviceAccount,
-      )
+    accessToken = await createFirebaseAccessToken(
+      serviceAccount,
+    );
   } catch (_) {
     return jsonResponse(
       { error: "Service unavailable" },
       503,
-    )
+    );
   }
 
   const result: DispatchResult = {
@@ -167,7 +164,7 @@ Deno.serve(async (request) => {
     retrying: 0,
     failed: 0,
     completionErrors: 0,
-  }
+  };
 
   for (
     let start = 0;
@@ -177,7 +174,7 @@ Deno.serve(async (request) => {
     const chunk = claims.slice(
       start,
       start + SEND_CONCURRENCY,
-    )
+    );
 
     const outcomes = await Promise.all(
       chunk.map(
@@ -189,14 +186,13 @@ Deno.serve(async (request) => {
             claim,
           ),
       ),
-    )
+    );
 
     for (const outcome of outcomes) {
-      result.sent += outcome.sent
-      result.retrying += outcome.retrying
-      result.failed += outcome.failed
-      result.completionErrors +=
-        outcome.completionErrors
+      result.sent += outcome.sent;
+      result.retrying += outcome.retrying;
+      result.failed += outcome.failed;
+      result.completionErrors += outcome.completionErrors;
     }
   }
 
@@ -205,13 +201,12 @@ Deno.serve(async (request) => {
     sent: result.sent,
     retrying: result.retrying,
     failed: result.failed,
-    completionErrors:
-      result.completionErrors,
-  })
-})
+    completionErrors: result.completionErrors,
+  });
+});
 
 async function sendAndComplete(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: AppClient,
   serviceAccount: ServiceAccount,
   accessToken: string,
   claim: PushClaim,
@@ -221,24 +216,24 @@ async function sendAndComplete(
     retrying: 0,
     failed: 0,
     completionErrors: 0,
-  }
+  };
 
-  const controller = new AbortController()
+  const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
     10_000,
-  )
+  );
 
   try {
     const response = await fetch(
-      `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(serviceAccount.project_id)}/messages:send`,
+      `https://fcm.googleapis.com/v1/projects/${
+        encodeURIComponent(serviceAccount.project_id)
+      }/messages:send`,
       {
         method: "POST",
         headers: {
-          Authorization:
-            `Bearer ${accessToken}`,
-          "Content-Type":
-            "application/json",
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
           message: {
@@ -248,19 +243,15 @@ async function sendAndComplete(
               body: claim.message,
             },
             data: {
-              notificationId:
-                claim.notification_id,
-              notificationType:
-                claim.notification_type,
+              notificationId: claim.notification_id,
+              notificationType: claim.notification_type,
               dueOn: claim.due_on,
             },
             android: {
               priority: "NORMAL",
               notification: {
-                channel_id:
-                  "medical_reminders",
-                tag:
-                  `medical_due_${claim.notification_id}`,
+                channel_id: "medical_reminders",
+                tag: `medical_due_${claim.notification_id}`,
                 default_sound: true,
               },
             },
@@ -268,152 +259,139 @@ async function sendAndComplete(
         }),
         signal: controller.signal,
       },
-    )
+    );
 
-    const responseBody =
-      await readJson(response)
+    const responseBody = await readJson(response);
 
     if (response.ok) {
-      const providerMessageId =
-        isRecord(responseBody) &&
-        typeof responseBody.name === "string"
-          ? responseBody.name
-          : ""
+      const providerMessageId = isRecord(responseBody) &&
+          typeof responseBody.name === "string"
+        ? responseBody.name
+        : "";
 
-      const completed =
-        await completeDelivery(
-          adminClient,
-          claim.delivery_id,
-          {
-            succeeded: true,
-            providerMessageId,
-            errorCode: null,
-            retryable: false,
-            disableDevice: false,
-            retryAfterSeconds: null,
-          },
-        )
+      const completed = await completeDelivery(
+        adminClient,
+        claim.delivery_id,
+        {
+          succeeded: true,
+          providerMessageId,
+          errorCode: null,
+          retryable: false,
+          disableDevice: false,
+          retryAfterSeconds: null,
+        },
+      );
 
       if (completed) {
-        outcome.sent = 1
+        outcome.sent = 1;
       } else {
-        outcome.completionErrors = 1
+        outcome.completionErrors = 1;
       }
 
-      return outcome
+      return outcome;
     }
 
-    const errorCode =
-      extractFcmErrorCode(
-        responseBody,
-        response.status,
-      )
+    const errorCode = extractFcmErrorCode(
+      responseBody,
+      response.status,
+    );
 
-    const retryable =
-      response.status === 429 ||
+    const retryable = response.status === 429 ||
       response.status >= 500 ||
       [
         "UNAVAILABLE",
         "INTERNAL",
         "QUOTA_EXCEEDED",
-      ].includes(errorCode)
+      ].includes(errorCode);
 
     const disableDevice = [
       "UNREGISTERED",
       "SENDER_ID_MISMATCH",
-    ].includes(errorCode)
+    ].includes(errorCode);
 
-    const completed =
-      await completeDelivery(
-        adminClient,
-        claim.delivery_id,
-        {
-          succeeded: false,
-          providerMessageId: null,
-          errorCode,
-          retryable,
-          disableDevice,
-          retryAfterSeconds:
-            parseRetryAfter(
-              response.headers.get(
-                "Retry-After",
-              ),
-            ),
-        },
-      )
+    const completed = await completeDelivery(
+      adminClient,
+      claim.delivery_id,
+      {
+        succeeded: false,
+        providerMessageId: null,
+        errorCode,
+        retryable,
+        disableDevice,
+        retryAfterSeconds: parseRetryAfter(
+          response.headers.get(
+            "Retry-After",
+          ),
+        ),
+      },
+    );
 
     if (!completed) {
-      outcome.completionErrors = 1
+      outcome.completionErrors = 1;
     } else if (
       retryable &&
       !disableDevice &&
       claim.delivery_attempt < 5
     ) {
-      outcome.retrying = 1
+      outcome.retrying = 1;
     } else {
-      outcome.failed = 1
+      outcome.failed = 1;
     }
 
-    return outcome
+    return outcome;
   } catch (_) {
-    const completed =
-      await completeDelivery(
-        adminClient,
-        claim.delivery_id,
-        {
-          succeeded: false,
-          providerMessageId: null,
-          errorCode: "NETWORK_ERROR",
-          retryable: true,
-          disableDevice: false,
-          retryAfterSeconds: null,
-        },
-      )
+    const completed = await completeDelivery(
+      adminClient,
+      claim.delivery_id,
+      {
+        succeeded: false,
+        providerMessageId: null,
+        errorCode: "NETWORK_ERROR",
+        retryable: true,
+        disableDevice: false,
+        retryAfterSeconds: null,
+      },
+    );
 
     if (completed) {
-      outcome.retrying = 1
+      outcome.retrying = 1;
     } else {
-      outcome.completionErrors = 1
+      outcome.completionErrors = 1;
     }
 
-    return outcome
+    return outcome;
   } finally {
-    clearTimeout(timeout)
+    clearTimeout(timeout);
   }
 }
 
 async function completeDelivery(
-  adminClient: ReturnType<typeof createClient>,
+  adminClient: AppClient,
   deliveryId: string,
   input: {
-    succeeded: boolean
-    providerMessageId: string | null
-    errorCode: string | null
-    retryable: boolean
-    disableDevice: boolean
-    retryAfterSeconds: number | null
+    succeeded: boolean;
+    providerMessageId: string | null;
+    errorCode: string | null;
+    retryable: boolean;
+    disableDevice: boolean;
+    retryAfterSeconds: number | null;
   },
 ): Promise<boolean> {
-  const { data, error } =
-    await adminClient.rpc(
-      "complete_push_delivery",
-      {
-        p_delivery_id: deliveryId,
-        p_succeeded: input.succeeded,
-        p_provider_message_id:
-          input.providerMessageId,
-        p_error_code: input.errorCode,
-        p_retryable: input.retryable,
-        p_disable_device:
-          input.disableDevice,
-        p_retry_after_seconds:
-          input.retryAfterSeconds,
-        p_completed_at:
-          new Date().toISOString(),
-      },
-    )
+  const { data, error } = await adminClient.rpc(
+    "complete_push_delivery",
+    {
+      p_delivery_id: deliveryId,
+      p_succeeded: input.succeeded,
+      p_provider_message_id: input.providerMessageId,
+      p_error_code: input.errorCode,
+      p_retryable: input.retryable,
+      p_disable_device: input.disableDevice,
+      p_retry_after_seconds: input.retryAfterSeconds,
+      p_completed_at: new Date().toISOString(),
+    },
+  );
 
-  return !error && data === true
+  return !error && data === true;
 }
 
 async function createFirebaseAccessToken(
@@ -421,71 +399,62 @@ async function createFirebaseAccessToken(
 ): Promise<string> {
   const now = Math.floor(
     Date.now() / 1_000,
-  )
+  );
 
-  const tokenUri =
-    serviceAccount.token_uri ??
-    "https://oauth2.googleapis.com/token"
+  const tokenUri = serviceAccount.token_uri ??
+    "https://oauth2.googleapis.com/token";
 
-  const encodedHeader =
-    base64UrlEncode(
-      JSON.stringify({
-        alg: "RS256",
-        typ: "JWT",
-      }),
-    )
+  const encodedHeader = base64UrlEncode(
+    JSON.stringify({
+      alg: "RS256",
+      typ: "JWT",
+    }),
+  );
 
-  const encodedClaims =
-    base64UrlEncode(
-      JSON.stringify({
-        iss: serviceAccount.client_email,
-        scope: OAUTH_SCOPE,
-        aud: tokenUri,
-        iat: now,
-        exp: now + 3_600,
-      }),
-    )
+  const encodedClaims = base64UrlEncode(
+    JSON.stringify({
+      iss: serviceAccount.client_email,
+      scope: OAUTH_SCOPE,
+      aud: tokenUri,
+      iat: now,
+      exp: now + 3_600,
+    }),
+  );
 
-  const signingInput =
-    `${encodedHeader}.${encodedClaims}`
+  const signingInput = `${encodedHeader}.${encodedClaims}`;
 
-  const privateKey =
-    await importPrivateKey(
-      serviceAccount.private_key,
-    )
+  const privateKey = await importPrivateKey(
+    serviceAccount.private_key,
+  );
 
-  const signature =
-    await crypto.subtle.sign(
-      "RSASSA-PKCS1-v1_5",
-      privateKey,
-      new TextEncoder().encode(
-        signingInput,
-      ),
-    )
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    privateKey,
+    new TextEncoder().encode(
+      signingInput,
+    ),
+  );
 
-  const assertion =
-    `${signingInput}.` +
+  const assertion = `${signingInput}.` +
     base64UrlEncodeBytes(
       new Uint8Array(signature),
-    )
+    );
 
   const response = await fetch(
     tokenUri,
     {
       method: "POST",
       headers: {
-        "Content-Type":
-          "application/x-www-form-urlencoded",
+        "Content-Type": "application/x-www-form-urlencoded",
       },
       body: new URLSearchParams({
-        grant_type:
-          "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
         assertion,
       }),
     },
-  )
+  );
 
-  const body = await readJson(response)
+  const body = await readJson(response);
 
   if (
     !response.ok ||
@@ -495,13 +464,13 @@ async function createFirebaseAccessToken(
   ) {
     throw new Error(
       "Firebase OAuth failed",
-    )
+    );
   }
 
-  return body.access_token
+  return body.access_token;
 }
 
-async function importPrivateKey(
+function importPrivateKey(
   pem: string,
 ): Promise<CryptoKey> {
   const normalized = pem
@@ -514,14 +483,12 @@ async function importPrivateKey(
       "-----END PRIVATE KEY-----",
       "",
     )
-    .replace(/\s/g, "")
+    .replace(/\s/g, "");
 
-  const bytes =
-    Uint8Array.from(
-      atob(normalized),
-      (character) =>
-        character.charCodeAt(0),
-    )
+  const bytes = Uint8Array.from(
+    atob(normalized),
+    (character) => character.charCodeAt(0),
+  );
 
   return crypto.subtle.importKey(
     "pkcs8",
@@ -532,14 +499,14 @@ async function importPrivateKey(
     },
     false,
     ["sign"],
-  )
+  );
 }
 
 function parseServiceAccount(
   value: string,
 ): ServiceAccount | null {
   try {
-    const parsed = JSON.parse(value)
+    const parsed = JSON.parse(value);
 
     if (
       !isRecord(parsed) ||
@@ -550,20 +517,19 @@ function parseServiceAccount(
       !parsed.client_email ||
       !parsed.private_key
     ) {
-      return null
+      return null;
     }
 
     return {
       project_id: parsed.project_id,
       client_email: parsed.client_email,
       private_key: parsed.private_key,
-      token_uri:
-        typeof parsed.token_uri === "string"
-          ? parsed.token_uri
-          : undefined,
-    }
+      token_uri: typeof parsed.token_uri === "string"
+        ? parsed.token_uri
+        : undefined,
+    };
   } catch (_) {
-    return null
+    return null;
   }
 }
 
@@ -571,7 +537,7 @@ function toPushClaim(
   value: unknown,
 ): PushClaim | null {
   if (!isRecord(value)) {
-    return null
+    return null;
   }
 
   const requiredStrings = [
@@ -583,7 +549,7 @@ function toPushClaim(
     "title",
     "message",
     "due_on",
-  ] as const
+  ] as const;
 
   if (
     !requiredStrings.every(
@@ -593,10 +559,10 @@ function toPushClaim(
     ) ||
     typeof value.delivery_attempt !== "number"
   ) {
-    return null
+    return null;
   }
 
-  return value as PushClaim
+  return value as PushClaim;
 }
 
 function extractFcmErrorCode(
@@ -607,7 +573,7 @@ function extractFcmErrorCode(
     isRecord(body) &&
     isRecord(body.error)
   ) {
-    const details = body.error.details
+    const details = body.error.details;
 
     if (Array.isArray(details)) {
       for (const detail of details) {
@@ -615,7 +581,7 @@ function extractFcmErrorCode(
           isRecord(detail) &&
           typeof detail.errorCode === "string"
         ) {
-          return detail.errorCode
+          return detail.errorCode;
         }
       }
     }
@@ -623,38 +589,37 @@ function extractFcmErrorCode(
     if (
       typeof body.error.status === "string"
     ) {
-      return body.error.status
+      return body.error.status;
     }
   }
 
-  return `HTTP_${status}`
+  return `HTTP_${status}`;
 }
 
 function parseRetryAfter(
   value: string | null,
 ): number | null {
   if (!value) {
-    return null
+    return null;
   }
 
   const seconds = Number.parseInt(
     value,
     10,
-  )
+  );
 
   if (
     Number.isFinite(seconds) &&
     seconds >= 1 &&
     seconds <= 3_600
   ) {
-    return seconds
+    return seconds;
   }
 
-  const dateMillis =
-    Date.parse(value)
+  const dateMillis = Date.parse(value);
 
   if (Number.isNaN(dateMillis)) {
-    return null
+    return null;
   }
 
   return Math.min(
@@ -668,7 +633,7 @@ function parseRetryAfter(
         ) / 1_000,
       ),
     ),
-  )
+  );
 }
 
 function parseBatchSize(
@@ -677,51 +642,48 @@ function parseBatchSize(
   const parsed = Number.parseInt(
     value ?? "",
     10,
-  )
+  );
 
   if (
     !Number.isFinite(parsed) ||
     parsed < 1
   ) {
-    return DEFAULT_BATCH_SIZE
+    return DEFAULT_BATCH_SIZE;
   }
 
   return Math.min(
     parsed,
     MAX_BATCH_SIZE,
-  )
+  );
 }
 
 function constantTimeEquals(
   left: string,
   right: string,
 ): boolean {
-  const leftBytes =
-    new TextEncoder().encode(left)
+  const leftBytes = new TextEncoder().encode(left);
 
-  const rightBytes =
-    new TextEncoder().encode(right)
+  const rightBytes = new TextEncoder().encode(right);
 
   if (
     leftBytes.length !==
-    rightBytes.length
+      rightBytes.length
   ) {
-    return false
+    return false;
   }
 
-  let difference = 0
+  let difference = 0;
 
   for (
     let index = 0;
     index < leftBytes.length;
     index += 1
   ) {
-    difference |=
-      leftBytes[index] ^
-      rightBytes[index]
+    difference |= leftBytes[index] ^
+      rightBytes[index];
   }
 
-  return difference === 0
+  return difference === 0;
 }
 
 function base64UrlEncode(
@@ -729,31 +691,31 @@ function base64UrlEncode(
 ): string {
   return base64UrlEncodeBytes(
     new TextEncoder().encode(value),
-  )
+  );
 }
 
 function base64UrlEncodeBytes(
   value: Uint8Array,
 ): string {
-  let binary = ""
+  let binary = "";
 
   for (const byte of value) {
-    binary += String.fromCharCode(byte)
+    binary += String.fromCharCode(byte);
   }
 
   return btoa(binary)
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
-    .replace(/=+$/g, "")
+    .replace(/=+$/g, "");
 }
 
 async function readJson(
   response: Response,
 ): Promise<unknown> {
   try {
-    return await response.json()
+    return await response.json();
   } catch (_) {
-    return null
+    return null;
   }
 }
 
@@ -764,7 +726,7 @@ function isRecord(
     typeof value === "object" &&
     value !== null &&
     !Array.isArray(value)
-  )
+  );
 }
 
 function jsonResponse(
@@ -777,5 +739,5 @@ function jsonResponse(
       status,
       headers: jsonHeaders,
     },
-  )
+  );
 }
