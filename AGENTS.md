@@ -133,14 +133,11 @@ deno fmt --check supabase/functions
 deno lint supabase/functions
 deno check --config supabase/functions/<name>/deno.json supabase/functions/<name>/index.ts
 
-# Edge Function tests
-deno test --config supabase/functions/<name>/deno.json supabase/functions/<name>
-
-# Database lint
+# Edge Function type-check (format, lint, check above); no Deno test suites currently exist
 supabase db lint --local --level error --fail-on error
 ```
 
-Connected instrumentation tests must pass before final acceptance. Before accepting a change, the Gradle checks above, the Deno Edge Function format/lint/check/tests, and `supabase db lint --local --level error --fail-on error` must all pass.
+Connected instrumentation tests must pass before final acceptance. Before accepting a change, the Gradle checks above, the Deno Edge Function format/lint/check, and `supabase db lint --local --level error --fail-on error` must all pass.
 
 ## Current Testing Baseline
 
@@ -148,6 +145,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - 3 instrumentation tests covering login form interactions and encrypted remembered-session storage.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
+- No Deno test suites currently exist for Supabase Edge Functions.
 
 ## Security Requirements
 
