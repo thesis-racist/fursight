@@ -1,6 +1,6 @@
 package com.thesis.fursight.test
 
-import com.thesis.fursight.core.model.AuthProvider
+import com.thesis.fursight.feature.users.domain.model.AuthProvider
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Pet
