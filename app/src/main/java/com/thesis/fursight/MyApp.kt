@@ -1,6 +1,7 @@
 package com.thesis.fursight
 
 import android.app.Application
+import com.thesis.fursight.core.network.SupabaseClient
 import com.thesis.fursight.di.allModules
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -8,6 +9,9 @@ import org.koin.core.context.startKoin
 class MyApp : Application() {
     override fun onCreate() {
         super.onCreate()
+
+        SupabaseClient.initialize(this)
+
         startKoin {
             androidContext(this@MyApp)
             modules(allModules)

@@ -42,13 +42,24 @@ The architecture migration and production hardening are complete. New and change
 - Platforms: minSdk 24, compileSdk/targetSdk 35
 - Dependency injection: Koin 3.5.3
 - Backend: Supabase Auth, PostgREST, Storage, and Edge Functions
+- Supabase baseline: `user_profiles`, profile triggers, `avatars`, and `pet-images` are reproducible from migrations and `config.toml`
+- Health-log backend: Android Quick Logs read and write structured `health_logs` rows through authenticated PostgREST; rows remain pet-owned and protected by RLS
+- Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
+- Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
+- Veterinary finder backend: authenticated `vet-clinic-search` proxies Google Places Nearby Search without persisting coordinates or clinic content
+- Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
+- Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
 - Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
-- AI: Phi-4-mini-instruct through the `pet-care-chat` Supabase Edge Function
+- AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Supabase Edge Function
+- AI context: the Edge Function loads pet profiles and durable health logs under the caller's RLS context; client-supplied pet details are not trusted
 - Persistence:
-  - Supabase for durable remote pet/profile data
-  - DataStore for session, profile cache, and theme preferences
-  - In-memory flows for health logs and transient selected-pet state
+  - Supabase for durable remote pet/profile data, structured health logs, medical records, private attachment metadata, in-app notifications, and push-delivery state
+  - Android Keystore-protected AES-GCM storage in `noBackupFilesDir` only when the user enables Remember me
+  - DataStore for non-secret profile cache and theme preferences
+  - In-memory Android flows as synchronized UI projections of durable `health_logs`; Supabase remains the source of truth
+  - In-memory state for non-remembered sessions and transient selected-pet state
 - Maps: Google Maps Compose and Play Services Location
+- Places: Google Places API (New) through the authenticated `vet-clinic-search` Edge Function
 - Image loading: Coil
 - Coroutines: 1.9.0
 - Tests: JUnit 4, MockK, kotlinx-coroutines-test, AndroidX Test, Espresso, Compose Test
@@ -71,20 +82,29 @@ Configure hosted Edge Function secrets instead:
 
 ```powershell
 supabase secrets set `
-    PHI_API_KEY="your-provider-key" `
-    PHI_BASE_URL="your-provider-base-url" `
+    PHI_API_KEY="<your-provider-key>" `
+    PHI_BASE_URL="<your-provider-base-url>" `
     PHI_MODEL="Phi-4-mini-instruct" `
     PHI_REQUESTS_PER_HOUR="20"
 ```
 
-Apply migrations and deploy the AI proxy to the correct linked Supabase project:
+Configure a separate server-side Places key:
+
+```powershell
+supabase secrets set `
+    GOOGLE_PLACES_API_KEY="<your-server-places-key>" `
+    VET_SEARCH_REQUESTS_PER_HOUR="30"
+```
+
+Apply migrations and deploy the authenticated Edge Functions to the correct linked Supabase project:
 
 ```powershell
 supabase db push
 supabase functions deploy pet-care-chat
+supabase functions deploy vet-clinic-search
 ```
 
-Do not deploy `pet-care-chat` with `--no-verify-jwt`.
+Do not deploy `pet-care-chat` or `vet-clinic-search` with `--no-verify-jwt`.
 
 ## Common Commands
 
@@ -108,36 +128,75 @@ adb shell am start -n com.thesis.fursight/.MainActivity
 # Minified release validation
 .\gradlew.bat :app:assembleRelease --console=plain
 
-# Complete repository verification
-.\scripts\verify-final.ps1
+# Edge Function format, lint, and type check
+deno fmt --check supabase/functions
+deno lint supabase/functions
+deno check --config supabase/functions/<name>/deno.json supabase/functions/<name>/index.ts
+
+# Edge Function type-check (format, lint, check above); no Deno test suites currently exist
+supabase db lint --local --level error --fail-on error
 ```
 
-Use `-SkipConnectedTests` only for local iteration when no emulator/device is available. Connected tests must pass before final acceptance.
+Connected instrumentation tests must pass before final acceptance. Before accepting a change, the Gradle checks above, the Deno Edge Function format/lint/check, and `supabase db lint --local --level error --fail-on error` must all pass.
 
 ## Current Testing Baseline
 
-- 41 JVM unit tests covering ViewModels, repositories, caches, and domain behavior.
-- 2 Compose instrumentation tests covering login form interactions.
+- 84 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, and domain validation.
+- 3 instrumentation tests covering login form interactions and encrypted remembered-session storage.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
+- No Deno test suites currently exist for Supabase Edge Functions.
 
 ## Security Requirements
 
 - `local.properties`, signing files, `.env` files, build outputs, and `supabase/.temp/` must remain untracked.
 - Android client configuration may be injected from `local.properties`; privileged provider credentials must remain in Supabase secrets.
 - The Android app must call the authenticated `pet-care-chat` Edge Function rather than the Phi provider directly.
+- The Android app must call `vet-clinic-search` rather than the Places web service directly; `GOOGLE_PLACES_API_KEY` belongs only in Supabase secrets.
+- Keep `GOOGLE_MAPS_API_KEY` separate and restrict it to the Android package/signing certificates and Maps SDK for Android.
+- Do not persist user search coordinates or Google Places content; clinic results are transient and returned with `Cache-Control: no-store`.
+- Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read their history but may not forge assistant messages.
+- Do not include `medical_records`, attachment metadata, Storage paths, or medical files in AI context without a separately approved consent design.
 - Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
 - Keep Android cleartext traffic disabled.
-- Keep session and profile DataStore files excluded from cloud backup and device transfer.
+- Keep Android app backup disabled and preserve complete cloud-backup and device-transfer exclusions for every app-data domain.
+- Never persist access, refresh, or provider tokens in DataStore, ordinary SharedPreferences, databases, logs, or backup-eligible files.
+- Remembered Supabase sessions must use the custom Android Keystore AES-GCM `SessionStore` under `noBackupFilesDir`; non-remembered sessions remain memory-only.
+- Logout and password-recovery completion must clear the Supabase local session, encrypted session file, Google Credential Manager state, and every user-scoped in-memory cache even when remote revocation fails.
+- Keep hosted Auth password policy and Android validation aligned: at least 10 characters with lowercase, uppercase, digits, and symbols.
+- Require email confirmation, dual email-change confirmation, a 60-second email resend interval, and 15-minute email OTP expiry.
+- Do not enable hosted secure-password-change enforcement until the Android client can submit `currentPassword` or a reauthentication nonce; supabase-kt 3.0.2 does not expose the required current-password field.
+- Do not enable Auth CAPTCHA until Android supplies CAPTCHA tokens for signup, verification, and recovery requests.
+- Do not add wildcard production Auth redirects; preserve only explicitly approved URLs and mobile schemes.
+- Hosted confirmation and recovery email templates must deliver `{{ .Token }}` because Android verifies six-digit OTP codes directly.
+- Use custom SMTP before production traffic; the built-in hosted mailer is only suitable for low-volume testing.
+- Do not run `supabase config push` for hosted Auth hardening while `config.toml` still contains local Site URL and redirect values; change the approved hosted Auth fields in the Dashboard instead.
 - Maintain RLS and storage ownership policies for all durable Supabase data.
+- A health-log row must reference a pet owned by the same `user_id`; preserve the composite `(pet_id, user_id)` foreign key.
+- Quick Log writes must preserve the structured `log_type`, `category_code`, `numeric_value`, and `unit` contract instead of reconstructing values from display text.
+- A medical record and its attachment metadata must reference the same user-owned pet; preserve all composite ownership foreign keys.
+- Medical attachments belong in the private `medical-records` bucket and must use `<user-id>/<pet-id>/<record-id>/<attachment-id>.<ext>` paths.
+- Create attachment metadata before uploading the corresponding medical file; Storage reads and uploads require an exact registered `storage_path`. Delete the Storage object before deleting its metadata or parent record.
+- Profile client access is authenticated-only; trigger functions must not be directly executable by client roles.
 - Security-definer functions require explicit privileges and a controlled `search_path`.
+- Reminder generation must remain server-controlled; clients may read notifications and update only `read_at` and `dismissed_at`.
+- FCM registration tokens are confidential server-side routing identifiers; never log them or expose push-delivery tables through client grants.
+- `dispatch-push-notifications` disables platform JWT verification only because Supabase Cron cannot provide a user JWT; the function must reject every request without the matching `PUSH_DISPATCH_SECRET`.
+- Do not persist notification payloads containing medical notes, provider names, attachment filenames, or Storage paths.
 
 ## Current Product Limitations
 
-- Health logs are intentionally stored in memory only and do not survive process death or reinstall.
+- Quick Logs are durable through `public.health_logs`; the Android in-memory store is only a synchronized Compose projection and is cleared on sign-out.
+- The medical-record backend and private attachment bucket are deployed, but Android has no medical-record data layer or UI yet.
+- Durable chat tables and the server-owned Edge Function contract are deployed; Android sends selected pet IDs, and durable history requires `persistHistory=true` plus retention of the returned `conversationId`.
 - Pet and profile data are durable in Supabase.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
-- Calendar, dashboard, and vets do not currently need repositories or ViewModels; do not add placeholder layers.
+- Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
+- The vets feature still displays hardcoded clinics until its frontend data layer is connected to `vet-clinic-search`.
+- Durable in-app reminders are generated from `medical_records.next_due_on`, but the Android notification popup and profile toggles still use process-local presentation state.
+- The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
+- The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
+- Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
 
 ## Change Policy
 

@@ -238,7 +238,8 @@ FurSight currently uses:
 
 - **Supabase Auth/PostgREST/Storage** for authenticated remote data and media.
 - **DataStore** for session preferences, cached profile information, and theme preferences.
-- **In-memory caches/flows** for health logs and transient selected-pet state where persistence is intentionally not implemented.
+- **Supabase PostgREST** as the source of truth for structured health logs, with an in-memory flow used only as a synchronized UI projection.
+- **In-memory state** for transient selected-pet selection where persistence is intentionally not implemented.
 - **Supabase Edge Functions** for privileged server-side operations, including Phi provider access.
 
 Do not introduce Room or another local database without an explicit architecture decision and migration plan. Supabase is not the only persistence mechanism; DataStore and intentional in-memory state are part of the architecture.

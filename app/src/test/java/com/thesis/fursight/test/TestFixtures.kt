@@ -29,6 +29,9 @@ fun testLog(
     petId: String = "pet-1",
     date: LocalDate = LocalDate.of(2026, 1, 2),
     type: LogType = LogType.APPETITE,
+    categoryCode: String? = "NORMAL",
+    numericValue: Double? = 3.0,
+    unit: String? = null,
     note: String = "Normal",
     createdAtMillis: Long = 100L
 ): LogEntry = LogEntry(
@@ -36,6 +39,9 @@ fun testLog(
     petId = petId,
     date = date,
     type = type,
+    categoryCode = categoryCode,
+    numericValue = numericValue,
+    unit = unit,
     note = note,
     createdAtMillis = createdAtMillis
 )

@@ -52,6 +52,7 @@ internal fun DashboardScaffold(
     val context = LocalContext.current
     val petsState by petsVm.state.collectAsState()
     val logs by logsVm.logs.collectAsState()
+    val logsError by logsVm.errorMessage.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
     val colors = MaterialTheme.colorScheme
     val profileState by profileVm.state.collectAsState()
@@ -61,6 +62,17 @@ internal fun DashboardScaffold(
         petsState.errorMessage?.let { message ->
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             petsVm.clearErrorMessage()
+        }
+    }
+
+    LaunchedEffect(logsError) {
+        logsError?.let { message ->
+            Toast.makeText(
+                context,
+                message,
+                Toast.LENGTH_LONG
+            ).show()
+            logsVm.clearErrorMessage()
         }
     }
 
@@ -190,14 +202,7 @@ internal fun DashboardScaffold(
                             logs = logs,
                             onSelectPet = petsVm::selectPet,
                             onUpdatePet = petsVm::updatePet,
-                            onAddLog = { petId, date, type, note ->
-                                logsVm.addLog(
-                                    petId = petId,
-                                    date = date,
-                                    type = type,
-                                    note = note
-                                )
-                            },
+                            onAddLog = logsVm::addLog,
                             onUpdateLog = logsVm::updateLog,
                             onDeleteLog = logsVm::deleteLog,
                             onGoManage = { tab = BottomTab.Pets },

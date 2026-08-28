@@ -21,8 +21,6 @@ class ChatbotViewModel(
     val selectedPetId: StateFlow<String?> = contextProvider.selectedPetId
     val lastActivePetId: StateFlow<String?> = contextProvider.lastActivePetId
 
-    private val logs = contextProvider.logs
-
     private val _messages = MutableStateFlow(initialMessages())
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
 
@@ -47,28 +45,8 @@ class ChatbotViewModel(
             _isLoading.value = true
 
             try {
-                val selectedPets = pets.value.filter {
-                    it.id in selectedPetIds
-                }
-
-                val relatedLogs = if (selectedPets.isEmpty()) {
-                    logs.value
-                        .sortedByDescending { it.createdAtMillis }
-                        .take(12)
-                } else {
-                    val selectedIds = selectedPets
-                        .map { it.id }
-                        .toSet()
-
-                    logs.value
-                        .filter { it.petId in selectedIds }
-                        .sortedByDescending { it.createdAtMillis }
-                        .take(12)
-                }
-
                 val reply = phiRepository.generatePetCareReply(
-                    selectedPets = selectedPets,
-                    relatedLogs = relatedLogs,
+                    selectedPetIds = selectedPetIds.toList(),
                     userMessage = trimmedMessage
                 )
 

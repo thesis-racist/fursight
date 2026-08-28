@@ -16,7 +16,6 @@ import com.thesis.fursight.feature.chatbot.presentation.state.QuickScope
 internal fun ChatMessageList(
     listState: LazyListState,
     pets: List<Pet>,
-    selectedPets: List<Pet>,
     selectedPetIds: Set<String>,
     quickScope: QuickScope,
     messages: List<ChatMessage>,
@@ -26,6 +25,8 @@ internal fun ChatMessageList(
     onOpenPetPicker: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val selectedPets = pets.filter { it.id in selectedPetIds }
+
     LazyColumn(
         state = listState,
         modifier = modifier,

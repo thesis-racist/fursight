@@ -44,3 +44,7 @@ Thumbs.db
 
 # Supabase CLI local metadata
 supabase/.temp/
+
+# Firebase Android app configuration
+google-services.json
+**/google-services.json

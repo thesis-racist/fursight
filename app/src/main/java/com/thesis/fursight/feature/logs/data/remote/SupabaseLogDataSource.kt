@@ -1,0 +1,138 @@
+package com.thesis.fursight.feature.logs.data.remote
+
+import com.thesis.fursight.core.model.LogDraft
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.feature.logs.data.HealthLogRow
+import com.thesis.fursight.feature.logs.data.toInsertRow
+import com.thesis.fursight.feature.logs.data.toLogEntry
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.postgrest.Postgrest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+class SupabaseLogDataSource(
+    private val auth: Auth,
+    private val postgrest: Postgrest
+) {
+    suspend fun getLogsForCurrentUser():
+        Result<List<LogEntry>> =
+        runOnIo {
+            val userId = requireCurrentUserId()
+
+            postgrest.from("health_logs")
+                .select {
+                    filter {
+                        eq("user_id", userId)
+                    }
+                }
+                .decodeList<HealthLogRow>()
+                .map { row ->
+                    row.toLogEntry()
+                }
+                .sortedWith(
+                    compareByDescending<LogEntry> {
+                        it.date
+                    }.thenByDescending {
+                        it.createdAtMillis
+                    }
+                )
+        }
+
+    suspend fun createLog(
+        draft: LogDraft
+    ): Result<LogEntry> =
+        runOnIo {
+            val userId = requireCurrentUserId()
+            val row = draft.toInsertRow(
+                id = UUID.randomUUID().toString(),
+                userId = userId
+            )
+
+            postgrest.from("health_logs")
+                .insert(row) {
+                    select()
+                }
+                .decodeSingle<HealthLogRow>()
+                .toLogEntry()
+        }
+
+    suspend fun updateLogNote(
+        logId: String,
+        note: String
+    ): Result<LogEntry> =
+        runOnIo {
+            val userId = requireCurrentUserId()
+            val normalizedNote = note.trim()
+
+            require(
+                normalizedNote.length <=
+                    LogDraft.MAX_NOTE_LENGTH
+            ) {
+                "Log note is too long."
+            }
+
+            postgrest.from("health_logs")
+                .update(
+                    {
+                        set(
+                            "note",
+                            normalizedNote
+                        )
+                    }
+                ) {
+                    select()
+                    filter {
+                        eq("id", logId)
+                        eq("user_id", userId)
+                    }
+                }
+                .decodeSingleOrNull<HealthLogRow>()
+                ?.toLogEntry()
+                ?: error(
+                    "Health log was not found."
+                )
+        }
+
+    suspend fun deleteLog(
+        logId: String
+    ): Result<Unit> =
+        runOnIo {
+            val userId = requireCurrentUserId()
+
+            val deletedRows =
+                postgrest.from("health_logs")
+                    .delete {
+                        select()
+                        filter {
+                            eq("id", logId)
+                            eq("user_id", userId)
+                        }
+                    }
+                    .decodeList<HealthLogRow>()
+
+            check(deletedRows.size == 1) {
+                "Health log was not found."
+            }
+        }
+
+    private fun requireCurrentUserId(): String {
+        return auth.currentUserOrNull()?.id
+            ?: error("User not authenticated.")
+    }
+
+    private suspend fun <T> runOnIo(
+        operation: suspend () -> T
+    ): Result<T> {
+        return withContext(Dispatchers.IO) {
+            try {
+                Result.success(operation())
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                Result.failure(exception)
+            }
+        }
+    }
+}

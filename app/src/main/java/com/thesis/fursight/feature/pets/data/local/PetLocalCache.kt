@@ -50,6 +50,12 @@ class PetLocalCache {
         _lastActivePetId.value = petId
     }
 
+    fun clear() {
+        _pets.value = emptyList()
+        _selectedPetId.value = null
+        _lastActivePetId.value = null
+    }
+
     fun setPets(pets: List<Pet>) {
         _pets.value = pets
         val newSelectedId = _selectedPetId.value?.let { selectedId ->

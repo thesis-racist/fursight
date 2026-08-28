@@ -217,8 +217,7 @@ fun AppRoot(
                                     ) {
                                         launchState = LaunchState.LOADING
                                     }
-                                },
-                                onLinkingRequired = null
+                                }
                             )
                         }
                     },
@@ -271,6 +270,7 @@ fun AppRoot(
 
                 LaunchedEffect(Unit) {
                     petsVm.loadPets()
+                    logsVm.loadLogs()
                 }
 
                 DashboardScaffold(
@@ -280,9 +280,12 @@ fun AppRoot(
                     profileVm = profileVm,
                     themeVm = themeVm,
                     onRequireLogin = {
-                        authVm.logout()
+                        petsVm.clearPets()
+                        logsVm.clearLogs()
                         profileVm.clearUserProfile()
-                        launchState = LaunchState.LOGIN
+                        authVm.logout {
+                            launchState = LaunchState.LOGIN
+                        }
                     }
                 )
             }
