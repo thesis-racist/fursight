@@ -1,7 +1,7 @@
 package com.thesis.fursight.feature.auth.data.repository
 
 import com.thesis.fursight.core.model.AuthenticatedUser
-import com.thesis.fursight.core.model.GoogleSignInProfile
+import com.thesis.fursight.feature.auth.domain.model.GoogleSignInProfile
 import com.thesis.fursight.feature.auth.data.local.SessionStore
 import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
 import com.thesis.fursight.feature.auth.data.remote.SupabaseAuthDataSource

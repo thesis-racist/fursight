@@ -7,5 +7,6 @@ internal data class VetClinicUi(
     val name: String,
     val address: String,
     val distanceLabel: String,
-    val position: LatLng
+    val position: LatLng,
+    val mapsUri: String
 )

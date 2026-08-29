@@ -1,6 +1,6 @@
 package com.thesis.fursight.feature.users.domain.model
 
-import com.thesis.fursight.core.model.AuthProvider
+import com.thesis.fursight.feature.users.domain.model.AuthProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
