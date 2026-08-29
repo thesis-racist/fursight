@@ -9,10 +9,10 @@ import com.thesis.fursight.feature.chatbot.di.chatbotModule
 import com.thesis.fursight.feature.logs.di.logModule
 import com.thesis.fursight.feature.pets.di.petModule
 import com.thesis.fursight.feature.users.di.userModule
+import com.thesis.fursight.feature.vets.di.vetModule
 import org.koin.android.ext.koin.androidApplication
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
-
 
 val appModule = module {
     single { SupabaseClient.client }
@@ -34,5 +34,6 @@ val allModules = listOf(
     petModule,
     logModule,
     chatbotModule,
-    userModule
+    userModule,
+    vetModule
 )

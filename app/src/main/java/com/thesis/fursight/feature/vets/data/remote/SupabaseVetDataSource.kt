@@ -23,14 +23,9 @@ class SupabaseVetDataSource(
         radiusMeters: Int
     ): Result<List<VetClinic>> = withContext(Dispatchers.IO) {
         val accessToken = auth.currentSessionOrNull()?.accessToken
-
-        android.util.Log.d("VetDebug", "accessToken is null: ${accessToken == null}")
-
-        if (accessToken == null) {
-            return@withContext Result.failure(
+            ?: return@withContext Result.failure(
                 IllegalStateException(SESSION_EXPIRED_MESSAGE)
             )
-        }
 
         val payload = JSONObject().apply {
             put("latitude", latitude)
@@ -42,7 +37,7 @@ class SupabaseVetDataSource(
         val request = Request.Builder()
             .url(
                 "${BuildConfig.SUPABASE_URL.trimEnd('/')}" +
-                        "/functions/v1/vet-clinic-search"
+                    "/functions/v1/vet-clinic-search"
             )
             .addHeader("Content-Type", "application/json")
             .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
@@ -53,8 +48,6 @@ class SupabaseVetDataSource(
         try {
             client.newCall(request).execute().use { response ->
                 val rawBody = response.body?.string().orEmpty()
-
-                android.util.Log.d("VetDebug", "response code: ${response.code}, body: $rawBody")
 
                 when (response.code) {
                     401 -> return@withContext Result.failure(
@@ -75,8 +68,7 @@ class SupabaseVetDataSource(
                 val clinics = parseClinics(body.optJSONArray("clinics"))
                 Result.success(clinics)
             }
-        } catch (e: Exception) {
-            android.util.Log.d("VetDebug", "exception: ${e::class.simpleName}: ${e.message}")
+        } catch (_: Exception) {
             Result.failure(IllegalStateException(GENERIC_FAILURE_MESSAGE))
         }
     }
@@ -98,7 +90,7 @@ class SupabaseVetDataSource(
         val name = obj.optString("name").trim().ifEmpty { return null }
         val latitude = obj.optDouble("latitude", Double.NaN)
         val longitude = obj.optDouble("longitude", Double.NaN)
-        val googleMapsUri = obj.optString("googleMapsUri").trim().ifEmpty { return null }
+        val mapsUri = obj.optString("mapsUri").trim().ifEmpty { return null }
 
         if (latitude.isNaN() || longitude.isNaN()) return null
 
@@ -109,7 +101,7 @@ class SupabaseVetDataSource(
             latitude = latitude,
             longitude = longitude,
             distanceMeters = obj.optInt("distanceMeters", 0),
-            googleMapsUri = googleMapsUri,
+            mapsUri = mapsUri,
             businessStatus = obj.optString("businessStatus").takeIf { it.isNotEmpty() }
         )
     }

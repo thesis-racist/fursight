@@ -26,8 +26,8 @@ class DefaultVetRepositoryTest {
         latitude = 14.6020,
         longitude = 120.9878,
         distanceMeters = 900,
-        googleMapsUri = "https://maps.google.com/?cid=1",
-        businessStatus = "OPERATIONAL"
+        mapsUri = "https://www.geoapify.com/maps?place_id=place-1",
+        businessStatus = null
     )
 
     @Test

@@ -32,8 +32,8 @@ class VetsViewModelTest {
         latitude = 14.6020,
         longitude = 120.9878,
         distanceMeters = 900,
-        googleMapsUri = "https://maps.google.com/?cid=1",
-        businessStatus = "OPERATIONAL"
+        mapsUri = "https://www.geoapify.com/maps?place_id=place-1",
+        businessStatus = null
     )
 
     @Test
@@ -66,7 +66,7 @@ class VetsViewModelTest {
         assertEquals("Paws & Care Veterinary Clinic", clinics[0].name)
         assertEquals("Quiapo, Manila", clinics[0].address)
         assertEquals("900 m away", clinics[0].distanceLabel)
-        assertEquals("https://maps.google.com/?cid=1", clinics[0].googleMapsUri)
+        assertEquals("https://www.geoapify.com/maps?place_id=place-1", clinics[0].mapsUri)
         assertEquals(testClinic.latitude, clinics[0].position.latitude, 0.0001)
         assertEquals(testClinic.longitude, clinics[0].position.longitude, 0.0001)
     }
@@ -98,7 +98,9 @@ class VetsViewModelTest {
                 longitude = testLongitude,
                 radiusMeters = any()
             )
-        } returns Result.failure(IllegalStateException("Unable to load nearby clinics. Please try again."))
+        } returns Result.failure(
+            IllegalStateException("Unable to load nearby clinics. Please try again.")
+        )
 
         val viewModel = VetsViewModel(vetRepository)
         viewModel.fetchNearbyClinics(testLatitude, testLongitude)
@@ -120,19 +122,17 @@ class VetsViewModelTest {
 
         val viewModel = VetsViewModel(vetRepository)
 
-        // First fetch — goes Loading → Success
         viewModel.fetchNearbyClinics(testLatitude, testLongitude)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value is VetsUiState.Success)
 
-        // Second fetch (retry) — must reset to Loading first
         coEvery {
             vetRepository.fetchNearbyClinics(any(), any(), any())
-        } returns Result.failure(IllegalStateException("Unable to load nearby clinics. Please try again."))
+        } returns Result.failure(
+            IllegalStateException("Unable to load nearby clinics. Please try again.")
+        )
 
         viewModel.fetchNearbyClinics(testLatitude, testLongitude)
-
-        // Before coroutine completes, state must be Loading
         assertTrue(viewModel.uiState.value is VetsUiState.Loading)
 
         advanceUntilIdle()

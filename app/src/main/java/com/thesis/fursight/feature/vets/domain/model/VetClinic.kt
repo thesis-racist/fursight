@@ -7,6 +7,6 @@ data class VetClinic(
     val latitude: Double,
     val longitude: Double,
     val distanceMeters: Int,
-    val googleMapsUri: String,
+    val mapsUri: String,
     val businessStatus: String?
 )

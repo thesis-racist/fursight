@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class VetsViewModel(
+internal class VetsViewModel(
     private val vetRepository: VetRepository
 ) : ViewModel() {
 
@@ -44,7 +44,7 @@ class VetsViewModel(
         address = address,
         distanceLabel = formatDistance(distanceMeters),
         position = LatLng(latitude, longitude),
-        googleMapsUri = googleMapsUri
+        mapsUri = mapsUri
     )
 
     private fun formatDistance(meters: Int): String {
@@ -52,7 +52,6 @@ class VetsViewModel(
             "$meters m away"
         } else {
             val km = meters / 1000.0
-            // Show one decimal place only when it matters (e.g. 1.4 km, not 2.0 km)
             if (km % 1.0 == 0.0) {
                 "${km.toInt()} km away"
             } else {
