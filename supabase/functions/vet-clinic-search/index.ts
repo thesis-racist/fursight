@@ -49,7 +49,7 @@ const responseHeaders = {
 
 const GEOAPIFY_PLACES_URL = "https://api.geoapify.com/v2/places";
 const GEOAPIFY_CATEGORY = "pet.veterinary";
-const GEOAPIFY_MAPS_BASE = "https://www.geoapify.com/maps";
+
 
 const DEFAULT_RADIUS_METERS = 5_000;
 const MIN_RADIUS_METERS = 500;
@@ -276,8 +276,8 @@ function normalizeClinic(value: unknown): VetClinic | null {
     return null;
   }
 
-  // Construct a stable Geoapify map link from the place_id
-  const mapsUri = `${GEOAPIFY_MAPS_BASE}?place_id=${encodeURIComponent(placeId)}`;
+  // Google Maps coordinate search URL — works on any device, no API key required
+  const mapsUri = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
 
   return {
     placeId,
