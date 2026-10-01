@@ -13,7 +13,8 @@ import kotlinx.coroutines.withContext
 
 class DefaultPetRepository(
     private val remoteDataSource: SupabasePetDataSource,
-    private val localCache: PetLocalCache
+    private val localCache: PetLocalCache,
+    private val context: Context
 ) : PetRepository {
 
     override val pets: StateFlow<List<Pet>> = localCache.pets
@@ -36,13 +37,11 @@ class DefaultPetRepository(
         pet: Pet,
         imagePath: String
     ): Result<Pet> {
-        return withContext(Dispatchers.IO) {
-            Result.failure(
-                IllegalStateException(
-                    "String image paths are not supported by the Android data source"
-                )
-            )
-        }
+        return remoteDataSource.createPetWithImage(
+            pet = pet,
+            imageUri = Uri.parse(imagePath),
+            context = context
+        ).onSuccess(localCache::addPet)
     }
 
     suspend fun createPetWithImage(
@@ -58,8 +57,17 @@ class DefaultPetRepository(
     }
 
     override suspend fun updatePet(pet: Pet): Result<Unit> {
+        val removedImage = localCache.pets.value
+            .firstOrNull { it.id == pet.id }
+            ?.imageUri
+            ?.takeIf { pet.imageUri == null && it.startsWith("http") }
         return remoteDataSource.updatePet(pet)
-            .onSuccess { localCache.updatePet(pet) }
+            .onSuccess {
+                localCache.updatePet(pet)
+                if (removedImage != null) {
+                    remoteDataSource.deletePetImage(removedImage)
+                }
+            }
     }
 
     override suspend fun updatePetWithImage(
@@ -67,11 +75,14 @@ class DefaultPetRepository(
         newImagePath: String?,
         oldImageUrl: String?
     ): Result<Unit> {
-        return Result.failure(
-            IllegalStateException(
-                "String image paths are not supported by the Android data source"
-            )
-        )
+        return remoteDataSource.updatePetWithImage(
+            pet = pet,
+            newImageUri = newImagePath?.let(Uri::parse),
+            oldImageUrl = oldImageUrl,
+            context = context
+        ).onSuccess {
+            remoteDataSource.getPetsForCurrentUser().onSuccess(localCache::setPets)
+        }
     }
 
     suspend fun updatePetWithImage(

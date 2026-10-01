@@ -29,6 +29,7 @@ fun AppTopBar(
     showNotifications: Boolean,
     attentionCount: Int,
     vaccinesDue: Int,
+    showNotificationsIcon: Boolean = true,
     onNotificationsClick: () -> Unit,
     onDismissNotifications: () -> Unit,
     onProfileClick: () -> Unit
@@ -60,20 +61,21 @@ fun AppTopBar(
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = subtitle,
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    if (subtitle.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = subtitle,
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Top
                 ) {
-                    Box {
+                    if (showNotificationsIcon) Box {
                         TopBarIconButton(
                             icon = Icons.Filled.NotificationsNone,
                             contentDescription = "Notifications",

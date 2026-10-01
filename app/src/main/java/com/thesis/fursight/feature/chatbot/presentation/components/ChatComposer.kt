@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -13,9 +12,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -33,51 +31,49 @@ import androidx.compose.ui.unit.dp
 fun ChatComposer(
     value: String,
     onValueChange: (String) -> Unit,
-    onSend: () -> Unit
+    placeholder: String,
+    onSend: () -> Unit,
+    isLoading: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
-    val canSend = value.trim().isNotEmpty()
+    val canSend = value.trim().isNotEmpty() && !isLoading
 
     Surface(
-        color = colors.surface.copy(alpha = 0.96f),
-        tonalElevation = 2.dp,
-        shadowElevation = 6.dp,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        color = colors.background,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             Row(
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
+                    enabled = !isLoading,
                     modifier = Modifier.weight(1f),
                     placeholder = {
-                        Text("Ask about appetite, stool, energy, vaccines…")
+                        Text(placeholder)
                     },
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences
                     ),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(28.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.onSurface,
                         unfocusedTextColor = colors.onSurface,
                         cursorColor = colors.primary,
-                        focusedBorderColor = colors.primary.copy(alpha = 0.85f),
-                        unfocusedBorderColor = colors.outlineVariant.copy(alpha = 0.75f),
-                        focusedContainerColor = colors.surfaceContainerLowest,
-                        unfocusedContainerColor = colors.surfaceContainerLowest,
+                        focusedBorderColor = colors.primary.copy(alpha = 0.6f),
+                        unfocusedBorderColor = colors.outlineVariant.copy(alpha = 0.55f),
+                        focusedContainerColor = colors.surfaceContainerLow,
+                        unfocusedContainerColor = colors.surfaceContainerLow,
                         focusedPlaceholderColor = colors.onSurfaceVariant,
                         unfocusedPlaceholderColor = colors.onSurfaceVariant
                     )
@@ -88,7 +84,7 @@ fun ChatComposer(
                 FilledIconButton(
                     onClick = onSend,
                     enabled = canSend,
-                    modifier = Modifier.size(54.dp),
+                    modifier = Modifier.size(48.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = colors.primary,
                         contentColor = colors.onPrimary,
@@ -97,7 +93,7 @@ fun ChatComposer(
                     )
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Send,
+                        imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = "Send"
                     )
                 }

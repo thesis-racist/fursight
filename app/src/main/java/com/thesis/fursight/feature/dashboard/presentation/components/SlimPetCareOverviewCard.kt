@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 fun SlimPetCareOverviewCard(
     petCount: Int,
     attentionNeeded: Int,
-    dueVaccines: Int,
+    vaccineStatusToReview: Int,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -64,16 +64,16 @@ fun SlimPetCareOverviewCard(
 
                 SlimOverviewStat(
                     modifier = Modifier.weight(1f),
-                    title = "Attention",
+                    title = "Care review",
                     value = attentionNeeded.toString(),
                     accentColor = if (attentionNeeded > 0) colors.tertiary else successColor
                 )
 
                 SlimOverviewStat(
                     modifier = Modifier.weight(1f),
-                    title = "Vaccines",
-                    value = dueVaccines.toString(),
-                    accentColor = if (dueVaccines > 0) colors.tertiary else colors.primary
+                    title = "Vaccine check",
+                    value = vaccineStatusToReview.toString(),
+                    accentColor = if (vaccineStatusToReview > 0) colors.tertiary else colors.primary
                 )
             }
         }

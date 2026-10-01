@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +27,7 @@ fun SlimOverviewStat(
     val colors = MaterialTheme.colorScheme
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 88.dp),
         shape = RoundedCornerShape(18.dp),
         color = accentColor.copy(alpha = 0.10f),
         border = BorderStroke(

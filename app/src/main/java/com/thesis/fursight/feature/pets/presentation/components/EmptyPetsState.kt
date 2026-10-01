@@ -60,7 +60,7 @@ fun EmptyPetsState() {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Use the Add Pet button above to create your first pet profile.",
+                text = "Tap + to create your first pet profile.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )

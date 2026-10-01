@@ -7,9 +7,15 @@ import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewMod
 import okhttp3.OkHttpClient
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
+import java.util.concurrent.TimeUnit
 
 val chatbotModule = module {
-    single { OkHttpClient() }
+    single {
+        OkHttpClient.Builder()
+            .callTimeout(140, TimeUnit.SECONDS)
+            .readTimeout(135, TimeUnit.SECONDS)
+            .build()
+    }
     single {
         PhiRemoteDataSource(
             auth = get(),

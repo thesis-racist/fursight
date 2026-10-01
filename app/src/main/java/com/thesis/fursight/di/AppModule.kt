@@ -5,10 +5,13 @@ import com.thesis.fursight.core.domain.PetCareContextProvider
 import com.thesis.fursight.core.network.SupabaseClient
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
 import com.thesis.fursight.feature.auth.di.authModule
+import com.thesis.fursight.feature.calendar.di.calendarModule
 import com.thesis.fursight.feature.chatbot.di.chatbotModule
+import com.thesis.fursight.feature.dashboard.di.dashboardModule
 import com.thesis.fursight.feature.logs.di.logModule
 import com.thesis.fursight.feature.pets.di.petModule
 import com.thesis.fursight.feature.users.di.userModule
+import com.thesis.fursight.feature.vets.di.vetModule
 import org.koin.android.ext.koin.androidApplication
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
@@ -34,5 +37,8 @@ val allModules = listOf(
     petModule,
     logModule,
     chatbotModule,
+    calendarModule,
+    vetModule,
+    dashboardModule,
     userModule
 )

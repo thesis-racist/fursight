@@ -1,0 +1,131 @@
+package com.thesis.fursight.feature.dashboard.presentation.state
+
+import com.thesis.fursight.core.model.LogType
+import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
+import com.thesis.fursight.test.testLog
+import com.thesis.fursight.test.testPet
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PetCarePriorityTest {
+    private val today = LocalDate.of(2026, 9, 24)
+
+    @Test
+    fun `pets with concerning recent logs appear before follow ups and check ins`() {
+        val pets = listOf(
+            testPet(id = "healthy", name = "Alfie"),
+            testPet(id = "check-in", name = "Basil"),
+            testPet(id = "follow-up", name = "Coco"),
+            testPet(id = "concern", name = "Daisy")
+        )
+        val logs = listOf(
+            testLog(id = "healthy-log", petId = "healthy", date = today),
+            testLog(
+                id = "concern-log",
+                petId = "concern",
+                date = today,
+                type = LogType.STOOL,
+                categoryCode = "BLOOD_PRESENT"
+            )
+        )
+
+        val care = UpcomingCare("care", "follow-up", "Rabies", "VACCINATION", today)
+        val cards = prioritizePetsForCare(pets, logs, today, listOf(care))
+
+        assertEquals(listOf("concern", "follow-up", "check-in", "healthy"), cards.map { it.pet.id })
+        assertEquals(CarePriority.ATTENTION, cards.first().priority)
+        assertTrue(cards.first().detail.contains("blood"))
+        assertEquals("concern-log", cards.first().sourceLogId)
+    }
+
+    @Test
+    fun `latest unresolved care signal remains active beyond the routine check in window`() {
+        val pets = listOf(
+            testPet(id = "lower", name = "Zoe"),
+            testPet(id = "higher", name = "Amy"),
+            testPet(id = "old", name = "Milo")
+        )
+        val logs = listOf(
+            testLog(id = "lower-log", petId = "lower", date = today, categoryCode = "LOW"),
+            testLog(id = "higher-low", petId = "higher", date = today, categoryCode = "LOW"),
+            testLog(
+                id = "higher-blood",
+                petId = "higher",
+                date = today,
+                type = LogType.STOOL,
+                categoryCode = "BLOOD_PRESENT"
+            ),
+            testLog(
+                id = "old-blood",
+                petId = "old",
+                date = today.minusDays(8),
+                type = LogType.STOOL,
+                categoryCode = "BLOOD_PRESENT"
+            )
+        )
+
+        val cards = prioritizePetsForCare(pets, logs, today)
+
+        assertEquals(listOf("higher", "old", "lower"), cards.map { it.pet.id })
+        assertEquals(CarePriority.ATTENTION, cards[1].priority)
+        assertEquals("old-blood", cards[1].sourceLogId)
+    }
+
+    @Test
+    fun `newer normal update clears an older concern of the same type`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val logs = listOf(
+            testLog(id = "diarrhea", petId = "pet", date = today.minusDays(30),
+                type = LogType.STOOL, categoryCode = "DIARRHEA", createdAtMillis = 100L),
+            testLog(id = "normal", petId = "pet", date = today,
+                type = LogType.STOOL, categoryCode = "NORMAL", createdAtMillis = 200L)
+        )
+
+        val card = prioritizePetsForCare(listOf(pet), logs, today).single()
+
+        assertEquals(CarePriority.ON_TRACK, card.priority)
+        assertEquals(null, card.sourceLogId)
+    }
+
+    @Test
+    fun `concerning follow up resolves the older entry while moving attention to the new one`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val previous = testLog(id = "previous", petId = pet.id, date = today,
+            type = LogType.STOOL, categoryCode = "DIARRHEA", createdAtMillis = 100L)
+        val followUp = testLog(id = "follow-up", petId = pet.id, date = today,
+            type = LogType.STOOL, categoryCode = "DIARRHEA", createdAtMillis = 200L)
+            .copy(respondsToLogId = previous.id)
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(previous, followUp), today).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertEquals(followUp.id, card.sourceLogId)
+        assertEquals(previous.id, followUp.respondsToLogId)
+    }
+
+    @Test
+    fun `overdue medical care moves a pet ahead of routine check ins`() {
+        val pets = listOf(
+            testPet(id = "routine", name = "Alfie"),
+            testPet(id = "due", name = "Bella")
+        )
+        val care = listOf(
+            UpcomingCare(
+                id = "record-1",
+                petId = "due",
+                title = "Rabies vaccine",
+                recordType = "vaccine",
+                dueOn = today.minusDays(2)
+            )
+        )
+
+        val cards = prioritizePetsForCare(pets, emptyList(), today, care)
+
+        assertEquals(listOf("due", "routine"), cards.map { it.pet.id })
+        assertEquals(CarePriority.FOLLOW_UP, cards.first().priority)
+        assertTrue(cards.first().hasScheduledDueCare)
+        assertTrue(cards.first().headline.contains("overdue"))
+    }
+}

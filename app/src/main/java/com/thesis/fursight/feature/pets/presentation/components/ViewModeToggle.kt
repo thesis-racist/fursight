@@ -40,12 +40,12 @@ internal fun ViewModeToggle(
                 modifier = Modifier.size(42.dp),
                 colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = if (viewMode == ManagePetsViewMode.LIST) {
-                        colors.primary.copy(alpha = 0.14f)
+                        colors.primary
                     } else {
                         Color.Transparent
                     },
                     contentColor = if (viewMode == ManagePetsViewMode.LIST) {
-                        colors.primary
+                        colors.onPrimary
                     } else {
                         colors.onSurfaceVariant
                     }
@@ -62,12 +62,12 @@ internal fun ViewModeToggle(
                 modifier = Modifier.size(42.dp),
                 colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = if (viewMode == ManagePetsViewMode.GRID) {
-                        colors.primary.copy(alpha = 0.14f)
+                        colors.primary
                     } else {
                         Color.Transparent
                     },
                     contentColor = if (viewMode == ManagePetsViewMode.GRID) {
-                        colors.primary
+                        colors.onPrimary
                     } else {
                         colors.onSurfaceVariant
                     }

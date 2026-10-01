@@ -3,235 +3,123 @@ package com.thesis.fursight.feature.chatbot.presentation.viewmodel
 import com.thesis.fursight.core.domain.PetCareContextProvider
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
+import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
 import com.thesis.fursight.test.MainDispatcherRule
-import com.thesis.fursight.test.testPet
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatbotViewModelTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    @get:Rule val mainDispatcherRule = MainDispatcherRule()
 
-    private val pets =
-        MutableStateFlow<List<Pet>>(emptyList())
+    private val contextProvider = object : PetCareContextProvider {
+        override val pets = MutableStateFlow<List<Pet>>(emptyList())
+        override val selectedPetId = MutableStateFlow<String?>(null)
+        override val lastActivePetId = MutableStateFlow<String?>(null)
+        override val logs = MutableStateFlow<List<LogEntry>>(emptyList())
+    }
+    private val repository = mockk<PhiRepository>()
 
-    private val selectedPetId =
-        MutableStateFlow<String?>(null)
+    init {
+        coEvery { repository.getConversations() } returns Result.success(emptyList())
+    }
 
-    private val lastActivePetId =
-        MutableStateFlow<String?>(null)
+    @Test fun `blank message is ignored`() = runTest {
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.sendMessage(emptySet(), "   ")
+        advanceUntilIdle()
+        assertEquals(emptyList<ChatMessage>(), viewModel.messages.value)
+        coVerify(exactly = 0) { repository.sendMessage(any(), any(), any()) }
+    }
 
-    private val logs =
-        MutableStateFlow<List<LogEntry>>(emptyList())
+    @Test fun `selected pets are sent and answer appears`() = runTest {
+        coEvery {
+            repository.sendMessage(listOf("pet-1"), "Help", null)
+        } returns Result.success(ChatReply("Advice", "chat-1", true))
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.sendMessage(setOf("pet-1"), " Help ")
+        advanceUntilIdle()
+        assertEquals(listOf(ChatRole.USER, ChatRole.AI), viewModel.messages.value.map { it.role })
+        assertEquals("Help", viewModel.messages.value.first().text)
+        assertEquals("Advice", viewModel.messages.value.last().text)
+        assertEquals("chat-1", viewModel.activeConversationId.value)
+        assertFalse(viewModel.isLoading.value)
+        coVerify(exactly = 1) { repository.sendMessage(listOf("pet-1"), "Help", null) }
+    }
 
-    private val contextProvider =
-        object : PetCareContextProvider {
-            override val pets =
-                this@ChatbotViewModelTest.pets
+    @Test fun `question appears while AI response is pending`() = runTest {
+        val pendingReply = CompletableDeferred<Result<ChatReply>>()
+        coEvery {
+            repository.sendMessage(emptyList(), "Question", null)
+        } coAnswers { pendingReply.await() }
+        val viewModel = ChatbotViewModel(contextProvider, repository)
 
-            override val selectedPetId =
-                this@ChatbotViewModelTest.selectedPetId
+        viewModel.sendMessage(emptySet(), "Question")
+        runCurrent()
 
-            override val lastActivePetId =
-                this@ChatbotViewModelTest.lastActivePetId
+        assertTrue(viewModel.isLoading.value)
+        assertEquals(listOf(ChatRole.USER), viewModel.messages.value.map { it.role })
+        pendingReply.complete(Result.success(ChatReply("Answer", null, false)))
+        advanceUntilIdle()
+        assertEquals(listOf(ChatRole.USER, ChatRole.AI), viewModel.messages.value.map { it.role })
+    }
 
-            override val logs =
-                this@ChatbotViewModelTest.logs
-        }
+    @Test fun `follow-up uses saved conversation for continuity`() = runTest {
+        coEvery { repository.sendMessage(emptyList(), "First", null) } returns
+            Result.success(ChatReply("First answer", "chat-1", true))
+        coEvery { repository.sendMessage(emptyList(), "Follow-up", "chat-1") } returns
+            Result.success(ChatReply("Second answer", "chat-1", true))
+        val viewModel = ChatbotViewModel(contextProvider, repository)
 
-    private val phiRepository =
-        mockk<PhiRepository>()
+        viewModel.sendMessage(emptySet(), "First")
+        advanceUntilIdle()
+        viewModel.sendMessage(emptySet(), "Follow-up")
+        advanceUntilIdle()
 
-    @Test
-    fun `should ignore blank messages`() =
-        runTest {
-            val viewModel =
-                ChatbotViewModel(
-                    contextProvider,
-                    phiRepository
-                )
+        coVerify(exactly = 1) { repository.sendMessage(emptyList(), "Follow-up", "chat-1") }
+    }
 
-            viewModel.sendMessage(
-                emptySet(),
-                "   "
-            )
+    @Test fun `failed request keeps conversation unchanged and reports error`() = runTest {
+        coEvery {
+            repository.sendMessage(emptyList(), "Question", null)
+        } returns Result.failure(IllegalStateException("Offline"))
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.sendMessage(emptySet(), "Question")
+        advanceUntilIdle()
+        assertEquals(emptyList<ChatMessage>(), viewModel.messages.value)
+        assertEquals("FurSight AI couldn't complete that request. Please try again.", viewModel.errorMessage.value)
+        assertNull(viewModel.activeConversationId.value)
+        assertFalse(viewModel.isLoading.value)
+    }
 
-            advanceUntilIdle()
-
-            assertEquals(
-                1,
-                viewModel.messages.value.size
-            )
-
-            coVerify(exactly = 0) {
-                phiRepository
-                    .generatePetCareReply(
-                        any(),
-                        any()
-                    )
-            }
-        }
-
-    @Test
-    fun `should send selected pet ids to repository`() =
-        runTest {
-            val selected =
-                testPet(id = "selected")
-
-            val other =
-                testPet(id = "other")
-
-            pets.value =
-                listOf(selected, other)
-
-            coEvery {
-                phiRepository
-                    .generatePetCareReply(
-                        selectedPetIds =
-                            listOf(selected.id),
-                        userMessage = "Help"
-                    )
-            } returns "Advice"
-
-            val viewModel =
-                ChatbotViewModel(
-                    contextProvider,
-                    phiRepository
-                )
-
-            viewModel.sendMessage(
-                setOf(selected.id),
-                " Help "
-            )
-
-            advanceUntilIdle()
-
-            assertEquals(
-                ChatRole.USER,
-                viewModel.messages.value[1].role
-            )
-
-            assertEquals(
-                "Help",
-                viewModel.messages.value[1].text
-            )
-
-            assertEquals(
-                "Advice",
-                viewModel.messages.value
-                    .last()
-                    .text
-            )
-
-            assertFalse(
-                viewModel.isLoading.value
-            )
-
-            coVerify(exactly = 1) {
-                phiRepository
-                    .generatePetCareReply(
-                        selectedPetIds =
-                            listOf(selected.id),
-                        userMessage = "Help"
-                    )
-            }
-        }
-
-    @Test
-    fun `should send empty pet ids in general mode`() =
-        runTest {
-            coEvery {
-                phiRepository
-                    .generatePetCareReply(
-                        selectedPetIds =
-                            emptyList(),
-                        userMessage = "General"
-                    )
-            } returns "General advice"
-
-            val viewModel =
-                ChatbotViewModel(
-                    contextProvider,
-                    phiRepository
-                )
-
-            viewModel.sendMessage(
-                emptySet(),
-                "General"
-            )
-
-            advanceUntilIdle()
-
-            assertEquals(
-                "General advice",
-                viewModel.messages.value
-                    .last()
-                    .text
-            )
-
-            coVerify(exactly = 1) {
-                phiRepository
-                    .generatePetCareReply(
-                        selectedPetIds =
-                            emptyList(),
-                        userMessage = "General"
-                    )
-            }
-        }
-
-    @Test
-    fun `should append safe error message when repository throws`() =
-        runTest {
-            coEvery {
-                phiRepository
-                    .generatePetCareReply(
-                        any(),
-                        any()
-                    )
-            } throws
-                IllegalStateException("offline")
-
-            val viewModel =
-                ChatbotViewModel(
-                    contextProvider,
-                    phiRepository
-                )
-
-            viewModel.sendMessage(
-                emptySet(),
-                "Question"
-            )
-
-            advanceUntilIdle()
-
-            assertEquals(
-                "Sorry, I couldn't generate a response right now. Please try again.",
-                viewModel.messages.value
-                    .last()
-                    .text
-            )
-
-            assertFalse(
-                viewModel.isLoading.value
-            )
-
-            viewModel.clearChat()
-
-            assertEquals(
-                1,
-                viewModel.messages.value.size
-            )
-        }
+    @Test fun `saved conversation restores its messages and pet context`() = runTest {
+        val saved = listOf(
+            ChatMessage(role = ChatRole.USER, text = "How is Bella?", contextPetIds = listOf("pet-1")),
+            ChatMessage(role = ChatRole.AI, text = "Review her recent notes.")
+        )
+        coEvery { repository.getMessages("conversation-1") } returns Result.success(saved)
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        var selectedIds: List<String>? = null
+        viewModel.openConversation("conversation-1") { selectedIds = it }
+        advanceUntilIdle()
+        assertEquals(saved, viewModel.messages.value)
+        assertEquals(listOf("pet-1"), selectedIds)
+        assertEquals("conversation-1", viewModel.activeConversationId.value)
+    }
 }

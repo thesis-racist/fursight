@@ -8,6 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -17,27 +18,24 @@ fun StatusChip(
     active: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
+    val tint = when {
+        active -> colors.primary
+        text == "Care review" -> colors.error
+        else -> Color(0xFF9A6114)
+    }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (active) {
-            colors.primary.copy(alpha = 0.12f)
-        } else {
-            colors.tertiary.copy(alpha = 0.12f)
-        },
+        color = tint.copy(alpha = 0.12f),
         border = BorderStroke(
             1.dp,
-            if (active) {
-                colors.primary.copy(alpha = 0.45f)
-            } else {
-                colors.tertiary.copy(alpha = 0.6f)
-            }
+            tint.copy(alpha = 0.35f)
         )
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            color = if (active) colors.primary else colors.tertiary,
+            color = tint,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium
         )
