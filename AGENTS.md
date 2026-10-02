@@ -31,13 +31,14 @@ The architecture migration and production hardening are complete. New and change
   - `logModule`
   - `chatbotModule`
   - `userModule`
-- Calendar, dashboard, and vets are presentation-only and intentionally have no empty Koin modules.
+  - `vetModule`
+- Calendar and dashboard are presentation-only and intentionally have no empty Koin modules.
 - The project intentionally has no generic global `UiState`. Use feature-specific state models or focused read-only flows.
 
 ## Tech Stack
 
-- Language: Kotlin 2.0.21
-- Build: Gradle Kotlin DSL, AGP 8.13.2
+- Language: Kotlin 2.2.10 (the `kotlin("plugin.serialization")` plugin is pinned separately to 2.0.21)
+- Build: Gradle Kotlin DSL, AGP 9.2.1
 - UI: Jetpack Compose, Compose BOM 2024.12.01, Material 3
 - Platforms: minSdk 24, compileSdk/targetSdk 35
 - Dependency injection: Koin 3.5.3
@@ -46,7 +47,7 @@ The architecture migration and production hardening are complete. New and change
 - Health-log backend: Android Quick Logs read and write structured `health_logs` rows through authenticated PostgREST; rows remain pet-owned and protected by RLS
 - Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
 - Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
-- Veterinary finder backend: authenticated `vet-clinic-search` proxies Google Places Nearby Search without persisting coordinates or clinic content
+- Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
 - Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
@@ -59,7 +60,7 @@ The architecture migration and production hardening are complete. New and change
   - In-memory Android flows as synchronized UI projections of durable `health_logs`; Supabase remains the source of truth
   - In-memory state for non-remembered sessions and transient selected-pet state
 - Maps: Google Maps Compose and Play Services Location
-- Places: Google Places API (New) through the authenticated `vet-clinic-search` Edge Function
+- Places: Geoapify Places API through the authenticated `vet-clinic-search` Edge Function (replaced Google Places due to a billing requirement)
 - Image loading: Coil
 - Coroutines: 1.9.0
 - Tests: JUnit 4, MockK, kotlinx-coroutines-test, AndroidX Test, Espresso, Compose Test
@@ -92,7 +93,7 @@ Configure a separate server-side Places key:
 
 ```powershell
 supabase secrets set `
-    GOOGLE_PLACES_API_KEY="<your-server-places-key>" `
+    GEOAPIFY_API_KEY="<your-geoapify-api-key>" `
     VET_SEARCH_REQUESTS_PER_HOUR="30"
 ```
 
@@ -141,7 +142,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 
 ## Current Testing Baseline
 
-- 84 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, and domain validation.
+- 97 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, and the vets clinic-search integration.
 - 3 instrumentation tests covering login form interactions and encrypted remembered-session storage.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
@@ -152,9 +153,9 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - `local.properties`, signing files, `.env` files, build outputs, and `supabase/.temp/` must remain untracked.
 - Android client configuration may be injected from `local.properties`; privileged provider credentials must remain in Supabase secrets.
 - The Android app must call the authenticated `pet-care-chat` Edge Function rather than the Phi provider directly.
-- The Android app must call `vet-clinic-search` rather than the Places web service directly; `GOOGLE_PLACES_API_KEY` belongs only in Supabase secrets.
+- The Android app must call `vet-clinic-search` rather than the Places provider directly; `GEOAPIFY_API_KEY` belongs only in Supabase secrets.
 - Keep `GOOGLE_MAPS_API_KEY` separate and restrict it to the Android package/signing certificates and Maps SDK for Android.
-- Do not persist user search coordinates or Google Places content; clinic results are transient and returned with `Cache-Control: no-store`.
+- Do not persist user search coordinates or Geoapify place content; clinic results are transient and returned with `Cache-Control: no-store`.
 - Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read their history but may not forge assistant messages.
 - Do not include `medical_records`, attachment metadata, Storage paths, or medical files in AI context without a separately approved consent design.
 - Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
@@ -192,7 +193,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Pet and profile data are durable in Supabase.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
-- The vets feature still displays hardcoded clinics until its frontend data layer is connected to `vet-clinic-search`.
+- The vets feature is wired end-to-end to `vet-clinic-search` (Geoapify-backed); `VetClinic.businessStatus` is always `null` because Geoapify does not expose an open/closed status field.
 - Durable in-app reminders are generated from `medical_records.next_due_on`, but the Android notification popup and profile toggles still use process-local presentation state.
 - The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
