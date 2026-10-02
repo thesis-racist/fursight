@@ -1,7 +1,7 @@
 package com.thesis.fursight.feature.users.presentation.viewmodel
 
 import com.thesis.fursight.core.domain.CurrentUserProvider
-import com.thesis.fursight.core.model.AuthProvider
+import com.thesis.fursight.feature.users.domain.model.AuthProvider
 import com.thesis.fursight.core.model.AuthenticatedUser
 import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
