@@ -1,0 +1,72 @@
+package com.thesis.fursight.feature.pets.presentation.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
+import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
+import java.time.LocalDate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+class VaccinationViewModel(private val repository: VaccinationRepository) : ViewModel() {
+    private val _records = MutableStateFlow<List<VaccinationRecord>>(emptyList())
+    val records = _records.asStateFlow()
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading = _isLoading.asStateFlow()
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving = _isSaving.asStateFlow()
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage = _errorMessage.asStateFlow()
+    private var loadJob: Job? = null
+
+    fun load(petId: String) {
+        loadJob?.cancel()
+        _records.value = emptyList()
+        loadJob = viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            repository.getRecords(petId)
+                .onSuccess { _records.value = it }
+                .onFailure { _errorMessage.value = "Could not load care records. Try again." }
+            _isLoading.value = false
+        }
+    }
+
+    fun add(record: VaccinationRecord, onSuccess: (VaccinationRecord) -> Unit) {
+        if (_isSaving.value) return
+        val today = LocalDate.now()
+        if (record.dateGiven.isAfter(today) ||
+            record.nextDueOn?.isBefore(record.dateGiven) == true ||
+            record.vaccineName.isBlank() || record.vaccineName.length > 200 ||
+            record.providerName.orEmpty().length > 200 || record.notes.length > 5000
+        ) {
+            _errorMessage.value = "Check the record dates and details."
+            return
+        }
+        viewModelScope.launch {
+            _isSaving.value = true
+            _errorMessage.value = null
+            repository.addRecord(record)
+                .onSuccess {
+                    _records.value = (listOf(record) + _records.value)
+                        .sortedByDescending { it.dateGiven }
+                    onSuccess(record)
+                }
+                .onFailure { _errorMessage.value = "Could not save the record. Try again." }
+            _isSaving.value = false
+        }
+    }
+
+    fun clearError() {
+        _errorMessage.value = null
+    }
+
+    fun clear() {
+        loadJob?.cancel()
+        _records.value = emptyList()
+        _errorMessage.value = null
+        _isLoading.value = false
+    }
+}

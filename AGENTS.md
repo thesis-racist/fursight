@@ -30,6 +30,9 @@ The architecture migration and production hardening are complete. New and change
   - `petModule`
   - `logModule`
   - `chatbotModule`
+  - `dashboardModule` (upcoming medical care dates)
+  - `calendarModule` (scheduled care dates)
+  - `vetModule` (nearby clinic search)
   - `userModule`
   - `vetModule`
 - Calendar and dashboard are presentation-only and intentionally have no empty Koin modules.
@@ -50,9 +53,10 @@ The architecture migration and production hardening are complete. New and change
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
-- Networking: Ktor for Supabase; OkHttp for the authenticated Edge Function client
-- AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Supabase Edge Function
-- AI context: the Edge Function loads pet profiles and durable health logs under the caller's RLS context; client-supplied pet details are not trusted
+- Networking: Ktor for Supabase; OkHttp for authenticated Edge Function clients
+- AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Edge Function and the Hugging Face Space
+- FurSight AI conversation is text-only and uses the current Phi-4-mini-instruct deployment. Chat has no file or image upload action.
+- AI context: with the owner's explicit approval, the Edge Function loads selected pet profiles, their recent health logs, and recent chat text; pet photos and other pets' notes are excluded
 - Persistence:
   - Supabase for durable remote pet/profile data, structured health logs, medical records, private attachment metadata, in-app notifications, and push-delivery state
   - Android Keystore-protected AES-GCM storage in `noBackupFilesDir` only when the user enables Remember me
@@ -74,7 +78,7 @@ sdk.dir=your-android-sdk-path
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your-anon-key
 GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
-GOOGLE_MAPS_API_KEY=your-maps-key
+GOOGLE_MAPS_API_KEY=your-android-maps-key
 ```
 
 Do not place Phi provider credentials in `local.properties`, Gradle, Android resources, or source code.
@@ -83,13 +87,11 @@ Configure hosted Edge Function secrets instead:
 
 ```powershell
 supabase secrets set `
-    PHI_API_KEY="<your-provider-key>" `
-    PHI_BASE_URL="<your-provider-base-url>" `
-    PHI_MODEL="Phi-4-mini-instruct" `
+    PHI_API_KEY="<your-hugging-face-token>" `
     PHI_REQUESTS_PER_HOUR="20"
 ```
 
-Configure a separate server-side Places key:
+Configure a server-side Places key (do not put it in Android source):
 
 ```powershell
 supabase secrets set `
@@ -146,7 +148,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - 3 instrumentation tests covering login form interactions and encrypted remembered-session storage.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
-- No Deno test suites currently exist for Supabase Edge Functions.
+- The `vet-clinic-search` Edge Function has Geoapify response-mapping tests.
 
 ## Security Requirements
 
@@ -188,8 +190,8 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 ## Current Product Limitations
 
 - Quick Logs are durable through `public.health_logs`; the Android in-memory store is only a synchronized Compose projection and is cleared on sign-out.
-- The medical-record backend and private attachment bucket are deployed, but Android has no medical-record data layer or UI yet.
-- Durable chat tables and the server-owned Edge Function contract are deployed; Android sends selected pet IDs, and durable history requires `persistHistory=true` plus retention of the returned `conversationId`.
+- The medical-record backend and private attachment bucket are deployed. Android reads and adds vaccination and deworming records through the Care Passport; other medical record types and attachment editing do not yet have Android UI.
+- Durable chat tables and the server-owned Edge Function contract support saved conversations once the updated function and token secret are deployed.
 - Pet and profile data are durable in Supabase.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.

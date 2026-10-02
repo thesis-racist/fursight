@@ -39,11 +39,8 @@ internal fun SearchAndViewBar(
                     contentDescription = null
                 )
             },
-            label = {
-                Text("Search pets")
-            },
             placeholder = {
-                Text("Name, breed, species, sex")
+                Text("Search pets")
             }
         )
 

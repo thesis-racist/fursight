@@ -1,0 +1,48 @@
+package com.thesis.fursight.feature.calendar.presentation.state
+
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.LogType
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CalendarAgendaTest {
+    private val today = LocalDate.now()
+
+    @Test
+    fun `care dates notes and logs share a day without leaking filtered pets`() {
+        val logs = listOf(
+            LogEntry("log-1", "pet-1", today, LogType.APPETITE, "NORMAL", 3.0, null,
+                "Appetite normal", 100L),
+            LogEntry("note-1", "pet-1", today, LogType.NOTES,
+                note = "Ask vet about diet", createdAtMillis = 200L),
+            LogEntry("other", "pet-2", today, LogType.NOTES,
+                note = "Hidden note", createdAtMillis = 300L)
+        )
+        val care = listOf(CalendarCareItem("care-1", "pet-1", "Vaccine booster",
+            "VACCINATION", today))
+
+        val agenda = agendaForDate(today, setOf("pet-1"), logs, care)
+        val markers = markersByDate(setOf("pet-1"), logs, care)
+
+        assertEquals(listOf("Vaccine booster", "Ask vet about diet", "Appetite normal"),
+            agenda.map { it.title })
+        assertEquals(setOf(CalendarMarker.CARE, CalendarMarker.LOG, CalendarMarker.NOTE),
+            markers[today])
+        assertFalse(agenda.any { it.petId == "pet-2" })
+        assertEquals("Health log", agenda.last().detail)
+    }
+
+    @Test
+    fun `care marker stays on the due date rather than record date`() {
+        val due = today.plusDays(5)
+        val care = listOf(CalendarCareItem("care-1", "pet-1", "Vet visit", "VET_VISIT", due))
+
+        assertTrue(agendaForDate(today, setOf("pet-1"), emptyList(), care).isEmpty())
+        assertEquals("Vet visit", agendaForDate(due, setOf("pet-1"), emptyList(), care).single().title)
+        assertEquals(setOf(CalendarMarker.CARE),
+            markersByDate(setOf("pet-1"), emptyList(), care)[due])
+    }
+}

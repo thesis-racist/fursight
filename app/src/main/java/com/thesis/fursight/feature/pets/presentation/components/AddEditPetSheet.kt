@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,10 +25,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults.buttonColors
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -54,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.core.ui.media.createCameraCapture
 import com.thesis.fursight.core.util.formatPetAge
 import java.util.Calendar
 
@@ -61,24 +68,32 @@ import java.util.Calendar
 @Composable
 internal fun AddEditPetSheet(
     initialPet: Pet?,
+    isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (Pet, Uri?, String?) -> Unit,
+    onOpenVaccinations: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
 
     var species by rememberSaveable { mutableStateOf(initialPet?.species ?: Species.DOG) }
     var name by rememberSaveable { mutableStateOf(initialPet?.name ?: "") }
     var breed by rememberSaveable { mutableStateOf(initialPet?.breed ?: "") }
-    var sex by rememberSaveable { mutableStateOf(initialPet?.sex ?: "Unknown") }
+    var sex by rememberSaveable {
+        mutableStateOf(initialPet?.sex?.takeIf { it == "Male" || it == "Female" } ?: "")
+    }
     var weightText by rememberSaveable {
         mutableStateOf(initialPet?.weightKg?.let { formatWeight(it) } ?: "")
     }
-    var vaccinated by rememberSaveable { mutableStateOf(initialPet?.vaccinated ?: false) }
     var imageUri by rememberSaveable { mutableStateOf(initialPet?.imageUri) }
     var birthDateMillis by rememberSaveable {
-        mutableLongStateOf(initialPet?.birthDateMillis ?: defaultBirthDateMillis())
+        mutableLongStateOf(initialPet?.birthDateMillis ?: 0L)
     }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showPhotoSource by rememberSaveable { mutableStateOf(false) }
+    var showLeaveForPassport by rememberSaveable { mutableStateOf(false) }
+    var pendingCameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
 
     val breedOptions: List<String> = remember(species) {
         if (species == Species.DOG) DOG_BREEDS else CAT_BREEDS
@@ -94,23 +109,88 @@ internal fun AddEditPetSheet(
         }
     }
 
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { saved ->
+        if (saved) {
+            imageUri = pendingCameraUri
+        } else {
+            pendingCameraPath?.let { java.io.File(it).delete() }
+        }
+        pendingCameraUri = null
+        pendingCameraPath = null
+    }
+
+    if (showPhotoSource) {
+        AlertDialog(
+            onDismissRequest = { showPhotoSource = false },
+            title = { Text("Pet photo") },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        showPhotoSource = false
+                        val capture = createCameraCapture(context)
+                        pendingCameraUri = capture.uri.toString()
+                        pendingCameraPath = capture.file.absolutePath
+                        cameraLauncher.launch(capture.uri)
+                    }) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Take photo")
+                    }
+                    TextButton(onClick = {
+                        showPhotoSource = false
+                        imagePickerLauncher.launch("image/*")
+                    }) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Choose from gallery")
+                    }
+                }
+            },
+            confirmButton = {}
+        )
+    }
+
     val weightValue: Double? = weightText.toDoubleOrNull()
-    val ageLabel: String = formatPetAge(birthDateMillis)
+    val hasUnsavedChanges = initialPet?.let { pet ->
+        species != pet.species || name != pet.name || breed != pet.breed ||
+            sex != pet.sex || birthDateMillis != pet.birthDateMillis ||
+            weightValue != pet.weightKg || imageUri != pet.imageUri
+    } ?: false
+
+    if (showLeaveForPassport) {
+        AlertDialog(
+            onDismissRequest = { showLeaveForPassport = false },
+            title = { Text("Leave pet editor?") },
+            text = { Text("Your unsaved profile changes will be lost.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLeaveForPassport = false
+                    onOpenVaccinations()
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveForPassport = false }) { Text("Stay") }
+            }
+        )
+    }
+    val ageLabel: String = if (birthDateMillis > 0L) formatPetAge(birthDateMillis) else ""
     val canSave: Boolean = name.trim().isNotEmpty() &&
             breed.trim().isNotEmpty() &&
-            weightValue != null &&
-            birthDateMillis > 0L
+            (sex == "Male" || sex == "Female") &&
+            (weightText.isBlank() || (weightValue != null && weightValue.isFinite() && weightValue > 0)) &&
+            birthDateMillis > 0L &&
+            !isSaving
 
     if (showDatePicker) {
-        val context = LocalContext.current
-
         LaunchedEffect(showDatePicker) {
             if (showDatePicker) {
                 val calendar = Calendar.getInstance().apply {
                     if (birthDateMillis > 0L) {
-                        birthDateMillis
+                        timeInMillis = birthDateMillis
                     } else {
-                        System.currentTimeMillis()
+                        timeInMillis = defaultBirthDateMillis()
                     }
                 }
 
@@ -158,42 +238,50 @@ internal fun AddEditPetSheet(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(scrollState)
-            .imePadding()
+            .fillMaxSize()
+            .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .imePadding()
     ) {
-        SheetTopHeader(
-            title = if (initialPet == null) "Add Pet" else "Edit Pet",
-            subtitle = "Set up your pet profile with cleaner and more complete information."
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onDismiss, enabled = !isSaving) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (initialPet == null) "Add pet" else "Edit pet",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface
+            )
+        }
 
-        Spacer(modifier = Modifier.height(18.dp))
-
-        FormSection(title = "Photo") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.BottomEnd
             ) {
                 Surface(
                     modifier = Modifier
-                        .size(92.dp)
+                        .size(116.dp)
                         .clip(CircleShape)
-                        .clickable { imagePickerLauncher.launch("image/*") },
+                        .clickable { showPhotoSource = true },
                     shape = CircleShape,
                     color = colors.surfaceVariant,
                     border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.55f))
                 ) {
                     if (imageUri.isNullOrBlank()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CameraAlt,
-                                contentDescription = "Pick photo",
-                                tint = colors.onSurfaceVariant
-                            )
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.CameraAlt, contentDescription = "Add pet photo", tint = colors.onSurfaceVariant)
                         }
                     } else {
                         AsyncImage(
@@ -204,46 +292,31 @@ internal fun AddEditPetSheet(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Pet photo",
-                        color = colors.onSurface,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Add a clear photo for faster recognition and a better-looking profile.",
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-
-                    if (!imageUri.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TextButton(
-                            onClick = { imageUri = null }
-                        ) {
-                            Text("Remove photo")
-                        }
+                Surface(
+                    modifier = Modifier.size(38.dp).clickable { showPhotoSource = true },
+                    shape = CircleShape,
+                    color = colors.primary
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Change pet photo", tint = colors.onPrimary, modifier = Modifier.size(20.dp))
                     }
                 }
             }
-        }
+            if (!imageUri.isNullOrBlank()) {
+                TextButton(onClick = { imageUri = null }) { Text("Remove photo") }
+            }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        FormSection(title = "Pet Type") {
+        FormSection(title = "Pet type") {
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 SegmentedButton(
                     selected = species == Species.DOG,
                     onClick = {
-                        species = Species.DOG
-                        if (breed !in DOG_BREEDS) {
+                        if (species != Species.DOG) {
+                            species = Species.DOG
                             breed = ""
                         }
                     },
@@ -255,8 +328,8 @@ internal fun AddEditPetSheet(
                 SegmentedButton(
                     selected = species == Species.CAT,
                     onClick = {
-                        species = Species.CAT
-                        if (breed !in CAT_BREEDS) {
+                        if (species != Species.CAT) {
+                            species = Species.CAT
                             breed = ""
                         }
                     },
@@ -269,7 +342,7 @@ internal fun AddEditPetSheet(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        FormSection(title = "Basic Information") {
+        FormSection(title = "Details") {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -295,7 +368,7 @@ internal fun AddEditPetSheet(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        FormSection(title = "Health Details") {
+        FormSection(title = "Health") {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -310,36 +383,35 @@ internal fun AddEditPetSheet(
                 StyledField(
                     value = weightText,
                     onValueChange = { weightText = it },
-                    label = "Weight (kg)",
+                    label = "Weight (kg) · optional",
                     keyboardType = KeyboardType.Decimal,
-                    isError = weightText.isNotBlank() && weightValue == null,
-                    supportingText = if (weightText.isNotBlank() && weightValue == null) {
-                        "Enter a valid number like 3.5"
+                    isError = weightText.isNotBlank() && (weightValue == null || !weightValue.isFinite() || weightValue <= 0),
+                    supportingText = if (weightText.isNotBlank() && (weightValue == null || !weightValue.isFinite() || weightValue <= 0)) {
+                        "Enter a weight above zero"
                     } else {
                         null
                     }
                 )
 
                 VaccinationRow(
-                    checked = vaccinated,
-                    onCheckedChange = { vaccinated = it }
+                    isAvailable = initialPet != null,
+                    onClick = {
+                        if (hasUnsavedChanges) showLeaveForPassport = true
+                        else onOpenVaccinations()
+                    }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+        }
 
-        Row(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            color = colors.surface,
+            shadowElevation = 8.dp
         ) {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Cancel")
-            }
-
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
             Button(
                 onClick = {
                     val petToSave: Pet = initialPet?.copy(
@@ -349,7 +421,6 @@ internal fun AddEditPetSheet(
                         sex = sex,
                         birthDateMillis = birthDateMillis,
                         weightKg = weightValue,
-                        vaccinated = vaccinated,
                         imageUri = imageUri
                     )
                         ?: Pet(
@@ -360,7 +431,6 @@ internal fun AddEditPetSheet(
                             sex = sex,
                             birthDateMillis = birthDateMillis,
                             weightKg = weightValue,
-                            vaccinated = vaccinated,
                             imageUri = imageUri
                         )
 
@@ -373,17 +443,24 @@ internal fun AddEditPetSheet(
                     onSave(petToSave, newImageUri, oldImageUrl)
                 },
                 enabled = canSave,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = buttonColors(
                     containerColor = colors.primary,
                     contentColor = colors.onPrimary
                 )
             ) {
-                Text("Save Pet")
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.onPrimary
+                    )
+                } else {
+                    Text(if (initialPet == null) "Save pet" else "Save changes")
+                }
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }

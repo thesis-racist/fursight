@@ -1,42 +1,46 @@
 package com.thesis.fursight.feature.pets.presentation.components
 
 import android.net.Uri
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.thesis.fursight.core.model.Pet
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PetEditorBottomSheet(
     initialPet: Pet?,
+    isSaving: Boolean,
     onDismiss: () -> Unit,
+    onOpenVaccinations: () -> Unit,
     onSave: (
         pet: Pet,
         imageUri: Uri?,
         oldImageUrl: String?
     ) -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
-
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true
-    )
-
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surface,
-        tonalElevation = 0.dp,
-        dragHandle = null
-    ) {
-        AddEditPetSheet(
-            initialPet = initialPet,
-            onDismiss = onDismiss,
-            onSave = onSave
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnClickOutside = false
         )
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            AddEditPetSheet(
+                initialPet = initialPet,
+                isSaving = isSaving,
+                onDismiss = onDismiss,
+                onOpenVaccinations = onOpenVaccinations,
+                onSave = onSave
+            )
+        }
     }
 }

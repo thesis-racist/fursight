@@ -1,7 +1,12 @@
 package com.thesis.fursight.feature.vets.presentation.screen
 
+<<<<<<< HEAD
+import androidx.compose.runtime.Composable
+=======
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
@@ -29,17 +35,27 @@ import com.thesis.fursight.feature.vets.presentation.components.VetClinicDetailS
 import com.thesis.fursight.feature.vets.presentation.components.VetMapContent
 import com.thesis.fursight.feature.vets.presentation.components.VetMapLoadingState
 import com.thesis.fursight.feature.vets.presentation.state.VetClinicUi
+import com.thesis.fursight.feature.vets.presentation.viewmodel.VetsUiState
+import com.thesis.fursight.feature.vets.presentation.viewmodel.VetsViewModel
 import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
+>>>>>>> 379e2cda774e4cfc0ac91afa8b346230255f335f
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VetMapScreen() {
+<<<<<<< HEAD
+    PremiumVetMapScreen()
+}
+=======
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val fusedLocationClient = remember {
         LocationServices.getFusedLocationProviderClient(context)
     }
+
+    val viewModel: VetsViewModel = koinViewModel()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val fallbackLocation = remember { LatLng(14.5995, 120.9842) }
 
@@ -55,32 +71,6 @@ fun VetMapScreen() {
     var userLocation by remember { mutableStateOf<LatLng?>(null) }
     var isLoadingLocation by remember { mutableStateOf(false) }
     var selectedClinic by remember { mutableStateOf<VetClinicUi?>(null) }
-
-    val nearbyClinics = remember {
-        listOf(
-            VetClinicUi(
-                id = "1",
-                name = "Paws & Care Veterinary Clinic",
-                address = "Quiapo, Manila",
-                distanceLabel = "0.9 km away",
-                position = LatLng(14.6020, 120.9878)
-            ),
-            VetClinicUi(
-                id = "2",
-                name = "Metro Pet Animal Care",
-                address = "Sampaloc, Manila",
-                distanceLabel = "1.7 km away",
-                position = LatLng(14.6107, 120.9891)
-            ),
-            VetClinicUi(
-                id = "3",
-                name = "City Pet Wellness Center",
-                address = "Ermita, Manila",
-                distanceLabel = "2.4 km away",
-                position = LatLng(14.5888, 120.9812)
-            )
-        )
-    }
 
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(fallbackLocation, 13f)
@@ -99,6 +89,18 @@ fun VetMapScreen() {
         }
     }
 
+    fun openInMaps(uri: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        // Fall back to any app that handles geo URIs if Google Maps is not installed
+        if (intent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(intent)
+        } else {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+        }
+    }
+
     LaunchedEffect(hasLocationPermission) {
         if (!hasLocationPermission) {
             isLoadingLocation = false
@@ -111,11 +113,16 @@ fun VetMapScreen() {
         runCatching {
             fusedLocationClient.lastLocation
                 .addOnSuccessListener { location ->
-                    userLocation = location?.let { LatLng(it.latitude, it.longitude) }
+                    val resolved = location?.let { LatLng(it.latitude, it.longitude) }
+                    userLocation = resolved
                     isLoadingLocation = false
+
+                    val fetchLocation = resolved ?: fallbackLocation
+                    viewModel.fetchNearbyClinics(fetchLocation.latitude, fetchLocation.longitude)
                 }
                 .addOnFailureListener {
                     isLoadingLocation = false
+                    viewModel.fetchNearbyClinics(fallbackLocation.latitude, fallbackLocation.longitude)
                 }
         }.onFailure {
             isLoadingLocation = false
@@ -125,6 +132,16 @@ fun VetMapScreen() {
     LaunchedEffect(userLocation, hasLocationPermission) {
         if (hasLocationPermission) {
             moveCamera(userLocation ?: fallbackLocation, 13.5f)
+        }
+    }
+
+    // Deselect a clinic if it is no longer in the results (e.g. after a refresh)
+    LaunchedEffect(uiState) {
+        if (uiState is VetsUiState.Success) {
+            val currentIds = (uiState as VetsUiState.Success).clinics.map { it.id }.toSet()
+            if (selectedClinic != null && selectedClinic!!.id !in currentIds) {
+                selectedClinic = null
+            }
         }
     }
 
@@ -149,12 +166,18 @@ fun VetMapScreen() {
             }
 
             else -> {
+                val clinics = when (val state = uiState) {
+                    is VetsUiState.Success -> state.clinics
+                    else -> emptyList()
+                }
+
                 VetMapContent(
-                    nearbyClinics = nearbyClinics,
+                    nearbyClinics = clinics,
                     userLocation = userLocation ?: fallbackLocation,
                     selectedClinic = selectedClinic,
                     cameraPositionState = cameraPositionState,
                     hasLocationPermission = hasLocationPermission,
+                    uiState = uiState,
                     onClinicSelected = { clinic ->
                         selectedClinic = clinic
                         moveCamera(clinic.position, 15f)
@@ -162,6 +185,10 @@ fun VetMapScreen() {
                     onRecenter = {
                         selectedClinic = null
                         moveCamera(userLocation ?: fallbackLocation, 13.5f)
+                    },
+                    onRetry = {
+                        val fetchLocation = userLocation ?: fallbackLocation
+                        viewModel.fetchNearbyClinics(fetchLocation.latitude, fetchLocation.longitude)
                     }
                 )
             }
@@ -175,9 +202,11 @@ fun VetMapScreen() {
             ) {
                 VetClinicDetailSheet(
                     clinic = selectedClinic!!,
-                    onClose = { selectedClinic = null }
+                    onClose = { selectedClinic = null },
+                    onOpenInMaps = ::openInMaps
                 )
             }
         }
     }
 }
+>>>>>>> 379e2cda774e4cfc0ac91afa8b346230255f335f

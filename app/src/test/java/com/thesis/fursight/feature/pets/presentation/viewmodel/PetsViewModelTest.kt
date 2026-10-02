@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -74,11 +75,30 @@ class PetsViewModelTest {
         val viewModel = PetsViewModel(repository)
         advanceUntilIdle()
 
-        viewModel.upsertPet(pet)
+        var saved: Boolean? = null
+        viewModel.upsertPet(pet, newImageUri = null, oldImageUrl = null) { saved = it }
         advanceUntilIdle()
 
+        assertEquals(true, saved)
         coVerify(exactly = 1) { repository.createPet(pet) }
         coVerify(exactly = 0) { repository.updatePet(any()) }
+    }
+
+    @Test
+    fun `should keep editor informed when save fails`() = runTest {
+        val pet = testPet(id = "new")
+        coEvery { repository.createPet(pet) } returns
+            Result.failure(IllegalStateException("offline"))
+        val viewModel = PetsViewModel(repository)
+        advanceUntilIdle()
+
+        var saved: Boolean? = null
+        viewModel.upsertPet(pet, newImageUri = null, oldImageUrl = null) { saved = it }
+        advanceUntilIdle()
+
+        assertEquals(false, saved)
+        assertFalse(viewModel.state.value.isLoading)
+        assertTrue(viewModel.state.value.errorMessage != null)
     }
 
     @Test
@@ -89,11 +109,25 @@ class PetsViewModelTest {
         val viewModel = PetsViewModel(repository)
         advanceUntilIdle()
 
-        viewModel.upsertPet(pet)
+        viewModel.upsertPet(pet, newImageUri = null, oldImageUrl = null)
         advanceUntilIdle()
 
         coVerify(exactly = 1) { repository.updatePet(pet) }
         coVerify(exactly = 0) { repository.createPet(any()) }
+    }
+
+    @Test
+    fun `should delete pet with its photo`() = runTest {
+        val pet = testPet().copy(imageUri = "https://example.test/pet.jpg")
+        pets.value = listOf(pet)
+        coEvery { repository.deletePetWithImage(pet.id, pet.imageUri) } returns Result.success(Unit)
+        val viewModel = PetsViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.deletePet(pet.id)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.deletePetWithImage(pet.id, pet.imageUri) }
     }
 
     @Test
