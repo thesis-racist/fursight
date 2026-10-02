@@ -6,7 +6,12 @@ data class VetClinic(
     val address: String,
     val latitude: Double,
     val longitude: Double,
+<<<<<<< HEAD
+    val distanceMeters: Int
+)
+=======
     val distanceMeters: Int,
     val mapsUri: String,
     val businessStatus: String?
 )
+>>>>>>> 379e2cda774e4cfc0ac91afa8b346230255f335f

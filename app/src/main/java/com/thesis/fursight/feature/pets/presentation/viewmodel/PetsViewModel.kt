@@ -93,7 +93,8 @@ class PetsViewModel(
             isLoading.value = true
             errorMessage.value = null
 
-            petRepository.deletePet(petId)
+            val imageUrl = state.value.pets.firstOrNull { it.id == petId }?.imageUri
+            petRepository.deletePetWithImage(petId, imageUrl)
                 .onFailure {
                     errorMessage.value =
                         "Failed to delete pet. Please check your internet connection."
@@ -113,13 +114,28 @@ class PetsViewModel(
         errorMessage.value = null
     }
 
-    fun upsertPet(pet: Pet) {
+    fun upsertPet(
+        pet: Pet,
+        newImageUri: String?,
+        oldImageUrl: String?,
+        onResult: (Boolean) -> Unit = {}
+    ) {
         val existingPet = state.value.pets.find { it.id == pet.id }
-
-        if (existingPet == null) {
-            addPet(pet)
-        } else {
-            updatePet(pet)
+        viewModelScope.launch {
+            isLoading.value = true
+            errorMessage.value = null
+            val result = when {
+                existingPet == null && newImageUri != null ->
+                    petRepository.createPetWithImage(pet, newImageUri).map { Unit }
+                existingPet == null -> petRepository.createPet(pet).map { Unit }
+                newImageUri != null -> petRepository.updatePetWithImage(pet, newImageUri, oldImageUrl)
+                else -> petRepository.updatePet(pet)
+            }
+            result.onFailure {
+                errorMessage.value = "Could not save your pet. Check the photo size and connection."
+            }
+            isLoading.value = false
+            onResult(result.isSuccess)
         }
     }
 }

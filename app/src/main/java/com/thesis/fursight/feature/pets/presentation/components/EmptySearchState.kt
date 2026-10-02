@@ -42,7 +42,7 @@ fun EmptySearchState() {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Try searching with a different name, breed, or species.",
+                text = "Try another search or select All.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )

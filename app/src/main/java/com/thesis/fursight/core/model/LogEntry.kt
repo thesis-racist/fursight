@@ -11,5 +11,6 @@ data class LogEntry(
     val numericValue: Double? = null,
     val unit: String? = null,
     val note: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val respondsToLogId: String? = null
 )

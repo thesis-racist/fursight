@@ -42,6 +42,6 @@ internal enum class AppetiteLevel(
 }
 
 internal enum class VaccineLogAction(val label: String) {
-    VACCINATED("Vaccinated"),
-    DEWORMED("Dewormed")
+    VACCINATED("Record a vaccine"),
+    DEWORMED("Log deworming")
 }

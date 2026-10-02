@@ -1,5 +1,8 @@
 package com.thesis.fursight.feature.vets.presentation.screen
 
+<<<<<<< HEAD
+import androidx.compose.runtime.Composable
+=======
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -36,10 +39,14 @@ import com.thesis.fursight.feature.vets.presentation.viewmodel.VetsUiState
 import com.thesis.fursight.feature.vets.presentation.viewmodel.VetsViewModel
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+>>>>>>> 379e2cda774e4cfc0ac91afa8b346230255f335f
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VetMapScreen() {
+<<<<<<< HEAD
+    PremiumVetMapScreen()
+}
+=======
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -202,3 +209,4 @@ fun VetMapScreen() {
         }
     }
 }
+>>>>>>> 379e2cda774e4cfc0ac91afa8b346230255f335f

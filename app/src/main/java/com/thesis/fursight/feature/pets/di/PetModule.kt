@@ -2,9 +2,12 @@ package com.thesis.fursight.feature.pets.di
 
 import com.thesis.fursight.feature.pets.data.local.PetLocalCache
 import com.thesis.fursight.feature.pets.data.remote.SupabasePetDataSource
+import com.thesis.fursight.feature.pets.data.remote.SupabaseVaccinationDataSource
 import com.thesis.fursight.feature.pets.data.repository.DefaultPetRepository
 import com.thesis.fursight.feature.pets.domain.repository.PetRepository
+import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
+import com.thesis.fursight.feature.pets.presentation.viewmodel.VaccinationViewModel
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
 
@@ -20,7 +23,8 @@ val petModule = module {
     single<PetRepository> {
         DefaultPetRepository(
             remoteDataSource = get(),
-            localCache = get()
+            localCache = get(),
+            context = get()
         )
     }
     viewModel {
@@ -28,4 +32,6 @@ val petModule = module {
             petRepository = get()
         )
     }
+    single<VaccinationRepository> { SupabaseVaccinationDataSource(auth = get(), postgrest = get()) }
+    viewModel { VaccinationViewModel(repository = get()) }
 }

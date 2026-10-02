@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,12 +24,14 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun VaccinationRow(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    isAvailable: Boolean,
+    onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
 
     Surface(
+        onClick = onClick,
+        enabled = isAvailable,
         shape = RoundedCornerShape(18.dp),
         color = colors.surfaceVariant,
         border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.5f))
@@ -37,26 +42,26 @@ fun VaccinationRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = onCheckedChange
-            )
+            Icon(Icons.Default.Shield, contentDescription = null, tint = colors.primary)
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Vaccinated",
+                    text = "Care passport",
                     color = colors.onSurface,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = "Mark this if the pet already has basic vaccination coverage.",
+                    text = if (isAvailable) "Vaccines, deworming and dates"
+                        else "Save this pet to add care records",
                     color = colors.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            if (isAvailable) Icon(Icons.Default.ChevronRight, contentDescription = null,
+                tint = colors.onSurfaceVariant)
         }
     }
 }

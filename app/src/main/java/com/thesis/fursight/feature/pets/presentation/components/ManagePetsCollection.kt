@@ -3,7 +3,6 @@ package com.thesis.fursight.feature.pets.presentation.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +19,7 @@ internal fun ManagePetsCollection(
     pets: List<Pet>,
     filteredPets: List<Pet>,
     selectedPetId: String?,
+    careStatusByPetId: Map<String, String>,
     viewMode: ManagePetsViewMode,
     onSelectPet: (Pet) -> Unit,
     onEditPet: (Pet) -> Unit,
@@ -41,7 +41,7 @@ internal fun ManagePetsCollection(
 
         viewMode == ManagePetsViewMode.LIST -> {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = modifier,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(
@@ -51,6 +51,7 @@ internal fun ManagePetsCollection(
                     PetListCard(
                         pet = pet,
                         isSelected = pet.id == selectedPetId,
+                        careStatus = careStatusByPetId[pet.id],
                         onClick = { onSelectPet(pet) },
                         onEdit = { onEditPet(pet) },
                         onDelete = { onDeletePet(pet) }
@@ -65,7 +66,7 @@ internal fun ManagePetsCollection(
 
         else -> {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = modifier,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(gridRows) { rowPets ->
@@ -77,6 +78,7 @@ internal fun ManagePetsCollection(
                             PetGridCard(
                                 pet = pet,
                                 isSelected = pet.id == selectedPetId,
+                                careStatus = careStatusByPetId[pet.id],
                                 onClick = { onSelectPet(pet) },
                                 onEdit = { onEditPet(pet) },
                                 onDelete = { onDeletePet(pet) },

@@ -68,20 +68,14 @@ internal fun BirthDatePickerCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = formatFullDate(birthDateMillis),
+                    text = if (birthDateMillis > 0L) formatFullDate(birthDateMillis) else "Select date",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "Auto age: $ageLabel",
-                    style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
             }
 
             Text(
-                text = "Change",
+                text = if (birthDateMillis > 0L) ageLabel else "Choose",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.primary,
                 fontWeight = FontWeight.SemiBold

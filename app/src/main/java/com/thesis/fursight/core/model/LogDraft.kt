@@ -9,7 +9,8 @@ data class LogDraft(
     val categoryCode: String? = null,
     val numericValue: Double? = null,
     val unit: String? = null,
-    val note: String = ""
+    val note: String = "",
+    val respondsToLogId: String? = null
 ) {
     init {
         require(petId.isNotBlank()) {
@@ -17,6 +18,9 @@ data class LogDraft(
         }
         require(note.length <= MAX_NOTE_LENGTH) {
             "Log note is too long."
+        }
+        require(respondsToLogId == null || respondsToLogId.isNotBlank()) {
+            "The reviewed log identifier is invalid."
         }
 
         when (type) {

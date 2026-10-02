@@ -1,6 +1,10 @@
 package com.thesis.fursight.feature.pets.data.remote
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.network.SupabaseClient
@@ -13,6 +17,7 @@ import io.github.jan.supabase.storage.Storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.Result.Companion.success
+import java.io.ByteArrayOutputStream
 
 
 class SupabasePetDataSource(
@@ -23,7 +28,7 @@ class SupabasePetDataSource(
 
     companion object {
         private const val BUCKET_NAME = "pet-images"
-        private const val MAX_IMAGE_SIZE_MB = 5
+        private const val MAX_IMAGE_BYTES = 1_900_000
     }
 
 
@@ -60,8 +65,7 @@ class SupabasePetDataSource(
 
             val row = pet.toPetRow(userId)
 
-            postgrest.from("pets")
-                .insert(row)
+            postgrest.from("pets").insert(row)
 
             success(pet)
         } catch (e: Exception) {
@@ -89,8 +93,12 @@ class SupabasePetDataSource(
             val petWithImage = pet.copy(imageUri = imageUrl)
             val row = petWithImage.toPetRow(userId)
 
-            postgrest.from("pets")
-                .insert(row)
+            try {
+                postgrest.from("pets").insert(row)
+            } catch (e: Exception) {
+                deletePetImage(imageUrl)
+                throw e
+            }
 
             success(petWithImage)
         } catch (e: Exception) {
@@ -142,20 +150,27 @@ class SupabasePetDataSource(
                 updatedPet = pet.copy(imageUri = imageUrl)
 
 
-                if (oldImageUrl != null && oldImageUrl != imageUrl) {
-                    deletePetImage(oldImageUrl)
-                }
             }
 
             val row = updatedPet.toPetRow(userId)
 
-            postgrest.from("pets")
-                .update(row) {
-                    filter {
-                        eq("id", pet.id)
-                        eq("user_id", userId)
+            try {
+                postgrest.from("pets")
+                    .update(row) {
+                        filter {
+                            eq("id", pet.id)
+                            eq("user_id", userId)
+                        }
                     }
+            } catch (e: Exception) {
+                if (updatedPet.imageUri != pet.imageUri) {
+                    updatedPet.imageUri?.let { deletePetImage(it) }
                 }
+                throw e
+            }
+            if (oldImageUrl != null && oldImageUrl != updatedPet.imageUri) {
+                deletePetImage(oldImageUrl)
+            }
 
             success(Unit)
         } catch (e: Exception) {
@@ -226,18 +241,7 @@ class SupabasePetDataSource(
             val path = "${userId}/${fileName}"
 
 
-            val inputStream = context.contentResolver.openInputStream(imageUri)
-                ?: return@withContext Result.failure(Exception("Could not open image"))
-
-            val imageBytes = inputStream.use { it.readBytes() }
-
-
-            val sizeInMB = imageBytes.size / (1024.0 * 1024.0)
-            if (sizeInMB > MAX_IMAGE_SIZE_MB) {
-                return@withContext Result.failure(
-                    Exception("Image too large. Maximum size is ${MAX_IMAGE_SIZE_MB}MB")
-                )
-            }
+            val imageBytes = encodePetPhoto(context, imageUri)
 
 
             val bucket = storage.from(BUCKET_NAME)
@@ -249,6 +253,47 @@ class SupabasePetDataSource(
             success(publicUrl)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private fun encodePetPhoto(context: Context, uri: Uri): ByteArray {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val boundsStream = resolver.openInputStream(uri) ?: error("Could not open photo")
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("Could not read photo")
+        val sample = generateSequence(1) { it * 2 }
+            .first { maxOf(bounds.outWidth, bounds.outHeight) / it <= 1600 }
+        val decoded = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: error("Could not read photo")
+        val orientation = resolver.openInputStream(uri)?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } ?: ExifInterface.ORIENTATION_NORMAL
+        val degrees = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        val image = if (degrees == 0f) decoded else {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, Matrix().apply {
+                postRotate(degrees)
+            }, true).also { decoded.recycle() }
+        }
+        try {
+            var quality = 86
+            var bytes: ByteArray
+            do {
+                val output = ByteArrayOutputStream()
+                image.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                bytes = output.toByteArray()
+                quality -= 12
+            } while (bytes.size > MAX_IMAGE_BYTES && quality >= 38)
+            if (bytes.size > MAX_IMAGE_BYTES) error("Photo is too large. Choose a smaller image.")
+            return bytes
+        } finally {
+            image.recycle()
         }
     }
 

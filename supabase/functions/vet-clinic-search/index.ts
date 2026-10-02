@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { normalizeClinics } from "./geoapify.ts";
 
 type SearchRequest = {
   latitude: number;
