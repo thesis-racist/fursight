@@ -3,7 +3,7 @@ package com.thesis.fursight.feature.users.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.core.domain.CurrentUserProvider
-import com.thesis.fursight.core.model.AuthProvider
+import com.thesis.fursight.feature.users.domain.model.AuthProvider
 import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
 import com.thesis.fursight.feature.users.presentation.state.ProfileUiState

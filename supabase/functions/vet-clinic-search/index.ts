@@ -38,59 +38,31 @@ const PROVIDER_TIMEOUT_MILLIS = 10_000;
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
-    return new Response("ok", {
-      headers: responseHeaders,
-    });
+    return new Response("ok", { headers: responseHeaders });
   }
 
   if (request.method !== "POST") {
-    return jsonResponse(
-      { error: "Method not allowed" },
-      405,
-    );
+    return jsonResponse({ error: "Method not allowed" }, 405);
   }
 
   const authorization = request.headers.get("Authorization");
 
   if (!authorization) {
-    return jsonResponse(
-      { error: "Unauthorized" },
-      401,
-    );
+    return jsonResponse({ error: "Unauthorized" }, 401);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-  if (
-    !supabaseUrl ||
-    !anonKey ||
-    !serviceRoleKey
-  ) {
-    return jsonResponse(
-      { error: "Service unavailable" },
-      503,
-    );
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+    return jsonResponse({ error: "Service unavailable" }, 503);
   }
 
-  const userClient = createClient(
-    supabaseUrl,
-    anonKey,
-    {
-      global: {
-        headers: {
-          Authorization: authorization,
-        },
-      },
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    },
-  );
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authorization } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
 
   const {
     data: { user },
@@ -98,75 +70,57 @@ Deno.serve(async (request) => {
   } = await userClient.auth.getUser();
 
   if (userError || !user) {
-    return jsonResponse(
-      { error: "Unauthorized" },
-      401,
-    );
+    return jsonResponse({ error: "Unauthorized" }, 401);
   }
 
   const parsedRequest = await readSearchRequest(request);
 
   if (!parsedRequest.ok) {
-    return jsonResponse(
-      { error: parsedRequest.error },
-      400,
-    );
+    return jsonResponse({ error: parsedRequest.error }, 400);
   }
 
-  const adminClient = createClient(
-    supabaseUrl,
-    serviceRoleKey,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    },
-  );
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
 
   const requestLimit = parsePositiveInteger(
-    Deno.env.get(
-      "VET_SEARCH_REQUESTS_PER_HOUR",
-    ),
+    Deno.env.get("VET_SEARCH_REQUESTS_PER_HOUR"),
     DEFAULT_REQUESTS_PER_HOUR,
   );
 
-  const {
-    data: allowed,
-    error: quotaError,
-  } = await adminClient.rpc(
+  const { data: allowed, error: quotaError } = await adminClient.rpc(
     "consume_vet_search_quota",
-    {
-      p_user_id: user.id,
-      p_limit: requestLimit,
-    },
+    { p_user_id: user.id, p_limit: requestLimit },
   );
 
   if (quotaError) {
-    return jsonResponse(
-      { error: "Service unavailable" },
-      503,
-    );
+    return jsonResponse({ error: "Service unavailable" }, 503);
   }
 
   if (allowed !== true) {
-    return jsonResponse(
-      { error: "Rate limit exceeded" },
-      429,
-    );
+    return jsonResponse({ error: "Rate limit exceeded" }, 429);
   }
 
   const placesApiKey = Deno.env.get("GEOAPIFY_API_KEY") ?? "";
 
-  if (!placesApiKey) {
-    return jsonResponse(
-      { error: "Service unavailable" },
-      503,
-    );
+  if (!geoapifyApiKey) {
+    return jsonResponse({ error: "Service unavailable" }, 503);
   }
 
-  const abortController = new AbortController();
+  const { latitude, longitude, radiusMeters, maxResults } = parsedRequest.value;
 
+  // Geoapify Places API uses GET with query parameters.
+  // filter=circle:lon,lat,radius  (note: longitude first, then latitude)
+  // bias=proximity:lon,lat orders results by distance from the user.
+  const url = new URL(GEOAPIFY_PLACES_URL);
+  url.searchParams.set("categories", GEOAPIFY_CATEGORY);
+  url.searchParams.set("filter", `circle:${longitude},${latitude},${radiusMeters}`);
+  url.searchParams.set("bias", `proximity:${longitude},${latitude}`);
+  url.searchParams.set("limit", String(maxResults));
+  url.searchParams.set("lang", "en");
+  url.searchParams.set("apiKey", geoapifyApiKey);
+
+  const abortController = new AbortController();
   const timeoutId = setTimeout(
     () => abortController.abort(),
     PROVIDER_TIMEOUT_MILLIS,
@@ -196,19 +150,13 @@ Deno.serve(async (request) => {
     });
 
     if (!providerResponse.ok) {
-      return jsonResponse(
-        { error: "Clinic search unavailable" },
-        502,
-      );
+      return jsonResponse({ error: "Clinic search unavailable" }, 502);
     }
 
     const providerBody = await providerResponse
       .json() as GeoapifyPlacesResponse;
 
-    const clinics = normalizeClinics(
-      providerBody,
-      parsedRequest.value,
-    );
+    const clinics = normalizeClinics(providerBody, parsedRequest.value);
 
     return jsonResponse({
       clinics,
@@ -216,61 +164,39 @@ Deno.serve(async (request) => {
       searchedRadiusMeters: parsedRequest.value.radiusMeters,
     });
   } catch (_) {
-    return jsonResponse(
-      { error: "Clinic search unavailable" },
-      502,
-    );
+    return jsonResponse({ error: "Clinic search unavailable" }, 502);
   } finally {
     clearTimeout(timeoutId);
   }
 });
 
+// ---------------------------------------------------------------------------
+// Request parsing — unchanged from original
+// ---------------------------------------------------------------------------
+
 async function readSearchRequest(
   request: Request,
-): Promise<
-  | {
-    ok: true;
-    value: SearchRequest;
-  }
-  | {
-    ok: false;
-    error: string;
-  }
-> {
+): Promise<{ ok: true; value: SearchRequest } | { ok: false; error: string }> {
   let input: unknown;
 
   try {
     input = await request.json();
   } catch (_) {
-    return {
-      ok: false,
-      error: "Invalid JSON body",
-    };
+    return { ok: false, error: "Invalid JSON body" };
   }
 
   if (!isRecord(input)) {
-    return {
-      ok: false,
-      error: "Invalid request body",
-    };
+    return { ok: false, error: "Invalid request body" };
   }
 
   const latitude = readFiniteNumber(input.latitude);
-
   const longitude = readFiniteNumber(input.longitude);
 
   if (
-    latitude === null ||
-    latitude < -90 ||
-    latitude > 90 ||
-    longitude === null ||
-    longitude < -180 ||
-    longitude > 180
+    latitude === null || latitude < -90 || latitude > 90 ||
+    longitude === null || longitude < -180 || longitude > 180
   ) {
-    return {
-      ok: false,
-      error: "Invalid search location",
-    };
+    return { ok: false, error: "Invalid search location" };
   }
 
   const radiusMeters = input.radiusMeters === undefined
@@ -282,36 +208,18 @@ async function readSearchRequest(
     radiusMeters < MIN_RADIUS_METERS ||
     radiusMeters > MAX_RADIUS_METERS
   ) {
-    return {
-      ok: false,
-      error: "Invalid search radius",
-    };
+    return { ok: false, error: "Invalid search radius" };
   }
 
   const maxResults = input.maxResults === undefined
     ? DEFAULT_MAX_RESULTS
     : readInteger(input.maxResults);
 
-  if (
-    maxResults === null ||
-    maxResults < 1 ||
-    maxResults > MAX_RESULTS
-  ) {
-    return {
-      ok: false,
-      error: "Invalid result limit",
-    };
+  if (maxResults === null || maxResults < 1 || maxResults > MAX_RESULTS) {
+    return { ok: false, error: "Invalid result limit" };
   }
 
-  return {
-    ok: true,
-    value: {
-      latitude,
-      longitude,
-      radiusMeters,
-      maxResults,
-    },
-  };
+  return { ok: true, value: { latitude, longitude, radiusMeters, maxResults } };
 }
 
 function readInteger(
@@ -334,34 +242,16 @@ function parsePositiveInteger(
   fallback: number,
 ): number {
   const parsed = Number.parseInt(value ?? "", 10);
-
-  return (
-      Number.isFinite(parsed) &&
-      parsed > 0
-    )
-    ? parsed
-    : fallback;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function isRecord(
-  value: unknown,
-): value is Record<string, unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value)
-  );
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function jsonResponse(
   body: Record<string, unknown>,
   status = 200,
 ): Response {
-  return new Response(
-    JSON.stringify(body),
-    {
-      status,
-      headers: responseHeaders,
-    },
-  );
+  return new Response(JSON.stringify(body), { status, headers: responseHeaders });
 }
