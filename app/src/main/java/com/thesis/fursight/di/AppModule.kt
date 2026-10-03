@@ -16,7 +16,6 @@ import org.koin.android.ext.koin.androidApplication
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
 
-
 val appModule = module {
     single { SupabaseClient.client }
     single { SupabaseClient.auth }
@@ -37,8 +36,6 @@ val allModules = listOf(
     petModule,
     logModule,
     chatbotModule,
-    calendarModule,
-    vetModule,
-    dashboardModule,
-    userModule
+    userModule,
+    vetModule
 )

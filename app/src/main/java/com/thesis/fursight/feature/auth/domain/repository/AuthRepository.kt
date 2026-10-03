@@ -1,7 +1,7 @@
 package com.thesis.fursight.feature.auth.domain.repository
 
 import com.thesis.fursight.core.domain.CurrentUserProvider
-import com.thesis.fursight.core.model.GoogleSignInProfile
+import com.thesis.fursight.feature.auth.domain.model.GoogleSignInProfile
 
 interface AuthRepository : CurrentUserProvider {
     suspend fun signIn(email: String, password: String): Result<Unit>
