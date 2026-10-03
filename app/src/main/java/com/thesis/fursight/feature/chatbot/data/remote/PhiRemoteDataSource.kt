@@ -1,81 +1,159 @@
 package com.thesis.fursight.feature.chatbot.data.remote
 
 import com.thesis.fursight.BuildConfig
+import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
+import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
+import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
+import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 import io.github.jan.supabase.auth.Auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 class PhiRemoteDataSource(
     private val auth: Auth,
     private val client: OkHttpClient
 ) {
-
-    suspend fun generatePetCareReply(
+    suspend fun sendMessage(
         selectedPetIds: List<String>,
-        userMessage: String
-    ): String = withContext(Dispatchers.IO) {
-        val accessToken = auth.currentSessionOrNull()?.accessToken
-            ?: return@withContext SESSION_EXPIRED_MESSAGE
-
-        val payload = JSONObject().apply {
-            put("userMessage", userMessage)
-            put("selectedPetIds", selectedPetIds)
-            put("persistHistory", false)
-        }
-
-        val request = Request.Builder()
-            .url(
-                "${BuildConfig.SUPABASE_URL.trimEnd('/')}" +
-                    "/functions/v1/pet-care-chat"
+        userMessage: String,
+        conversationId: String?,
+        saveHistory: Boolean
+    ): Result<ChatReply> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("userMessage", userMessage)
+                put("selectedPetIds", JSONArray(selectedPetIds))
+                put("persistHistory", saveHistory)
+                if (saveHistory) put("requestId", UUID.randomUUID().toString())
+                if (conversationId != null) put("conversationId", conversationId)
+            }
+            val request = authorizedRequest(functionUrl())
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            val response = execute(request)
+            ChatReply(
+                text = response.getString("reply"),
+                conversationId = if (response.isNull("conversationId")) {
+                    null
+                } else {
+                    response.optString("conversationId").takeIf { it.isNotBlank() }
+                },
+                historySaved = response.optBoolean("historySaved", false)
             )
+        }
+    }
+
+    suspend fun getConversations(): Result<List<ChatConversation>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = restUrl("chat_conversations")
+                .newBuilder()
+                .addQueryParameter("select", "id,title,last_message_at")
+                .addQueryParameter("order", "last_message_at.desc")
+                .addQueryParameter("limit", "100")
+                .build()
+            val rows = JSONArray(executeRaw(authorizedRequest(url.toString()).get().build()))
+            (0 until rows.length()).map { index ->
+                val row = rows.getJSONObject(index)
+                ChatConversation(
+                    id = row.getString("id"),
+                    title = row.getString("title"),
+                    lastMessageAt = row.getString("last_message_at")
+                )
+            }
+        }
+    }
+
+    suspend fun getMessages(conversationId: String): Result<List<ChatMessage>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = restUrl("chat_messages")
+                .newBuilder()
+                .addQueryParameter("select", "id,role,content,created_at,context_pet_ids")
+                .addQueryParameter("conversation_id", "eq.$conversationId")
+                .addQueryParameter("order", "created_at.asc,id.asc")
+                .addQueryParameter("limit", "200")
+                .build()
+            val rows = JSONArray(executeRaw(authorizedRequest(url.toString()).get().build()))
+            (0 until rows.length()).map { index ->
+                val row = rows.getJSONObject(index)
+                ChatMessage(
+                    role = if (row.getString("role") == "USER") ChatRole.USER else ChatRole.AI,
+                    text = row.getString("content"),
+                    id = row.getString("id"),
+                    createdAt = row.getString("created_at"),
+                    contextPetIds = row.optJSONArray("context_pet_ids")?.let { ids ->
+                        (0 until ids.length()).map(ids::getString)
+                    }.orEmpty()
+                )
+            }
+        }
+    }
+
+    suspend fun renameConversation(conversationId: String, title: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = restUrl("chat_conversations")
+                .newBuilder()
+                .addQueryParameter("id", "eq.$conversationId")
+                .build()
+            val body = JSONObject().put("title", title).toString().toRequestBody(JSON_MEDIA_TYPE)
+            executeRaw(authorizedRequest(url.toString()).patch(body).build())
+            Unit
+        }
+    }
+
+    suspend fun deleteConversation(conversationId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = restUrl("chat_conversations")
+                .newBuilder()
+                .addQueryParameter("id", "eq.$conversationId")
+                .build()
+            executeRaw(authorizedRequest(url.toString()).delete().build())
+            Unit
+        }
+    }
+
+    private fun functionUrl(): String =
+        "${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/pet-care-chat"
+
+    private fun restUrl(table: String) =
+        "${BuildConfig.SUPABASE_URL.trimEnd('/')}/rest/v1/$table".toHttpUrl()
+
+    private fun authorizedRequest(url: String): Request.Builder {
+        val token = auth.currentSessionOrNull()?.accessToken
+            ?: throw IllegalStateException("Your session expired. Please sign in again.")
+        return Request.Builder()
+            .url(url)
             .addHeader("Content-Type", "application/json")
             .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-            .addHeader("Authorization", "Bearer $accessToken")
-            .post(
-                payload.toString()
-                    .toRequestBody(JSON_MEDIA_TYPE)
-            )
-            .build()
+            .addHeader("Authorization", "Bearer $token")
+    }
 
-        try {
-            client.newCall(request).execute().use { response ->
-                val rawBody = response.body?.string().orEmpty()
+    private fun execute(request: Request): JSONObject = JSONObject(executeRaw(request))
 
-                when (response.code) {
-                    401 -> return@withContext SESSION_EXPIRED_MESSAGE
-                    429 -> return@withContext RATE_LIMIT_MESSAGE
+    private fun executeRaw(request: Request): String {
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val error = when (response.code) {
+                    401 -> "Your session expired. Please sign in again."
+                    429 -> "You've reached the AI request limit. Please try again later."
+                    503 -> "FurSight AI is unavailable right now. Please try again."
+                    else -> "FurSight AI couldn't complete that request. Please try again."
                 }
-
-                if (!response.isSuccessful) {
-                    return@withContext GENERIC_FAILURE_MESSAGE
-                }
-
-                JSONObject(rawBody)
-                    .optString("reply")
-                    .trim()
-                    .ifBlank { GENERIC_FAILURE_MESSAGE }
+                throw IllegalStateException(error)
             }
-        } catch (_: Exception) {
-            GENERIC_FAILURE_MESSAGE
+            return body
         }
     }
 
     private companion object {
-        val JSON_MEDIA_TYPE =
-            "application/json".toMediaType()
-
-        const val SESSION_EXPIRED_MESSAGE =
-            "Your session expired. Please sign in again."
-
-        const val RATE_LIMIT_MESSAGE =
-            "You've reached the AI request limit. Please try again later."
-
-        const val GENERIC_FAILURE_MESSAGE =
-            "Sorry, I couldn't generate a response right now. Please try again."
+        val JSON_MEDIA_TYPE = "application/json".toMediaType()
     }
 }

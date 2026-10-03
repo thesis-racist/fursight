@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { normalizeClinics } from "./geoapify.ts";
 
 type SearchRequest = {
   latitude: number;
@@ -7,33 +8,8 @@ type SearchRequest = {
   maxResults: number;
 };
 
-type GooglePlace = {
-  id?: unknown;
-  displayName?: {
-    text?: unknown;
-  };
-  formattedAddress?: unknown;
-  location?: {
-    latitude?: unknown;
-    longitude?: unknown;
-  };
-  googleMapsUri?: unknown;
-  businessStatus?: unknown;
-};
-
-type GooglePlacesResponse = {
-  places?: unknown;
-};
-
-type VetClinic = {
-  placeId: string;
-  name: string;
-  address: string;
-  latitude: number;
-  longitude: number;
-  distanceMeters: number;
-  googleMapsUri: string;
-  businessStatus: string | null;
+type GeoapifyPlacesResponse = {
+  features?: unknown;
 };
 
 const corsHeaders = {
@@ -50,17 +26,7 @@ const responseHeaders = {
   "Pragma": "no-cache",
 };
 
-const PLACES_NEARBY_URL =
-  "https://places.googleapis.com/v1/places:searchNearby";
-
-const PLACES_FIELD_MASK = [
-  "places.id",
-  "places.displayName",
-  "places.formattedAddress",
-  "places.location",
-  "places.googleMapsUri",
-  "places.businessStatus",
-].join(",");
+const PLACES_NEARBY_URL = "https://api.geoapify.com/v2/places";
 
 const DEFAULT_RADIUS_METERS = 5_000;
 const MIN_RADIUS_METERS = 500;
@@ -190,7 +156,7 @@ Deno.serve(async (request) => {
     );
   }
 
-  const placesApiKey = Deno.env.get("GOOGLE_PLACES_API_KEY") ?? "";
+  const placesApiKey = Deno.env.get("GEOAPIFY_API_KEY") ?? "";
 
   if (!placesApiKey) {
     return jsonResponse(
@@ -207,34 +173,27 @@ Deno.serve(async (request) => {
   );
 
   try {
-    const providerResponse = await fetch(
-      PLACES_NEARBY_URL,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Goog-Api-Key": placesApiKey,
-          "X-Goog-FieldMask": PLACES_FIELD_MASK,
-        },
-        body: JSON.stringify({
-          includedTypes: [
-            "veterinary_care",
-          ],
-          maxResultCount: parsedRequest.value.maxResults,
-          rankPreference: "DISTANCE",
-          locationRestriction: {
-            circle: {
-              center: {
-                latitude: parsedRequest.value.latitude,
-                longitude: parsedRequest.value.longitude,
-              },
-              radius: parsedRequest.value.radiusMeters,
-            },
-          },
-        }),
-        signal: abortController.signal,
+    const { latitude, longitude, radiusMeters, maxResults } =
+      parsedRequest.value;
+    const providerResponse = await fetch(PLACES_NEARBY_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": placesApiKey,
       },
-    );
+      body: JSON.stringify({
+        categories: ["pet.veterinary"],
+        filter: {
+          type: "circle",
+          lon: longitude,
+          lat: latitude,
+          radius: radiusMeters,
+        },
+        bias: { type: "proximity", lon: longitude, lat: latitude },
+        limit: maxResults,
+      }),
+      signal: abortController.signal,
+    });
 
     if (!providerResponse.ok) {
       return jsonResponse(
@@ -243,7 +202,8 @@ Deno.serve(async (request) => {
       );
     }
 
-    const providerBody = await providerResponse.json() as GooglePlacesResponse;
+    const providerBody = await providerResponse
+      .json() as GeoapifyPlacesResponse;
 
     const clinics = normalizeClinics(
       providerBody,
@@ -252,7 +212,7 @@ Deno.serve(async (request) => {
 
     return jsonResponse({
       clinics,
-      source: "Google Maps",
+      source: "Geoapify / OpenStreetMap",
       searchedRadiusMeters: parsedRequest.value.radiusMeters,
     });
   } catch (_) {
@@ -354,156 +314,6 @@ async function readSearchRequest(
   };
 }
 
-function normalizeClinics(
-  response: GooglePlacesResponse,
-  request: SearchRequest,
-): VetClinic[] {
-  if (!Array.isArray(response.places)) {
-    return [];
-  }
-
-  return response.places
-    .map((place) =>
-      normalizeClinic(
-        place,
-        request.latitude,
-        request.longitude,
-      )
-    )
-    .filter(
-      (clinic): clinic is VetClinic => clinic !== null,
-    )
-    .sort(
-      (left, right) =>
-        left.distanceMeters -
-        right.distanceMeters,
-    )
-    .slice(0, request.maxResults);
-}
-
-function normalizeClinic(
-  value: unknown,
-  originLatitude: number,
-  originLongitude: number,
-): VetClinic | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  const place = value as GooglePlace;
-
-  const placeId = typeof place.id === "string" ? place.id.trim() : "";
-
-  const name = isRecord(place.displayName) &&
-      typeof place.displayName.text === "string"
-    ? place.displayName.text.trim()
-    : "";
-
-  const address = typeof place.formattedAddress === "string"
-    ? place.formattedAddress.trim()
-    : "";
-
-  const latitude = isRecord(place.location)
-    ? readFiniteNumber(
-      place.location.latitude,
-    )
-    : null;
-
-  const longitude = isRecord(place.location)
-    ? readFiniteNumber(
-      place.location.longitude,
-    )
-    : null;
-
-  const googleMapsUri = typeof place.googleMapsUri === "string"
-    ? place.googleMapsUri.trim()
-    : "";
-
-  const businessStatus = typeof place.businessStatus === "string"
-    ? place.businessStatus
-    : null;
-
-  if (
-    !placeId ||
-    !name ||
-    latitude === null ||
-    longitude === null ||
-    !googleMapsUri ||
-    businessStatus ===
-      "CLOSED_PERMANENTLY"
-  ) {
-    return null;
-  }
-
-  return {
-    placeId,
-    name,
-    address,
-    latitude,
-    longitude,
-    distanceMeters: calculateDistanceMeters(
-      originLatitude,
-      originLongitude,
-      latitude,
-      longitude,
-    ),
-    googleMapsUri,
-    businessStatus,
-  };
-}
-
-function calculateDistanceMeters(
-  startLatitude: number,
-  startLongitude: number,
-  endLatitude: number,
-  endLongitude: number,
-): number {
-  const earthRadiusMeters = 6_371_000;
-
-  const latitudeDelta = degreesToRadians(
-    endLatitude - startLatitude,
-  );
-
-  const longitudeDelta = degreesToRadians(
-    endLongitude - startLongitude,
-  );
-
-  const startLatitudeRadians = degreesToRadians(startLatitude);
-
-  const endLatitudeRadians = degreesToRadians(endLatitude);
-
-  const haversine = Math.sin(latitudeDelta / 2) ** 2 +
-    Math.cos(startLatitudeRadians) *
-      Math.cos(endLatitudeRadians) *
-      Math.sin(longitudeDelta / 2) ** 2;
-
-  const centralAngle = 2 * Math.atan2(
-    Math.sqrt(haversine),
-    Math.sqrt(1 - haversine),
-  );
-
-  return Math.round(
-    earthRadiusMeters * centralAngle,
-  );
-}
-
-function degreesToRadians(
-  value: number,
-): number {
-  return value * Math.PI / 180;
-}
-
-function readFiniteNumber(
-  value: unknown,
-): number | null {
-  return (
-      typeof value === "number" &&
-      Number.isFinite(value)
-    )
-    ? value
-    : null;
-}
-
 function readInteger(
   value: unknown,
 ): number | null {
@@ -513,6 +323,10 @@ function readInteger(
     )
     ? value
     : null;
+}
+
+function readFiniteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function parsePositiveInteger(

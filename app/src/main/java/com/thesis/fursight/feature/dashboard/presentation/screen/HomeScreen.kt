@@ -1,11 +1,8 @@
 package com.thesis.fursight.feature.dashboard.presentation.screen
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,14 +14,15 @@ import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.logging.EditLogDialog
 import com.thesis.fursight.core.ui.logging.quicklog.QuickLogCategory
-import com.thesis.fursight.core.ui.logging.quicklog.QuickLogDialog
+import com.thesis.fursight.core.ui.logging.quicklog.PremiumQuickLogSheet
 import com.thesis.fursight.core.ui.logging.quicklog.VaccineLogAction
 import com.thesis.fursight.feature.dashboard.presentation.components.FullScreenPetProfile
 import com.thesis.fursight.feature.dashboard.presentation.components.HomeContent
-import com.thesis.fursight.feature.dashboard.presentation.state.PetFilter
-import com.thesis.fursight.feature.dashboard.presentation.state.PetViewMode
+import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
+import org.koin.androidx.compose.koinViewModel
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
-import com.thesis.fursight.feature.dashboard.presentation.state.buildRecommendationHeroState
+import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
+import com.thesis.fursight.feature.dashboard.presentation.state.buildCareQuests
 import java.time.LocalDate
 
 @Composable
@@ -37,15 +35,18 @@ internal fun HomeScreen(
     onUpdateLog: (LogEntry, () -> Unit) -> Unit,
     onDeleteLog: (String) -> Unit,
     onGoManage: () -> Unit,
-    onOpenAi: () -> Unit,
-    onFindVet: () -> Unit,
-    onOpenCalendar: () -> Unit,
-    viewMode: PetViewMode,
-    onViewModeChange: (PetViewMode) -> Unit
+    onOpenAi: (String?) -> Unit,
+    onOpenVaccination: (Pet, String, String?, LogType) -> Unit,
+    onViewAll: () -> Unit,
+    initialPetId: String? = null,
+    onInitialPetOpened: () -> Unit = {},
+    today: LocalDate = LocalDate.now(),
+    careVm: HomeCareViewModel = koinViewModel()
 ) {
-    var selectedFilter by remember {
-        mutableStateOf(PetFilter.ALL)
-    }
+    val upcomingCare by careVm.items.collectAsState()
+    val isCareLoading by careVm.isLoading.collectAsState()
+    val hasCareError by careVm.hasError.collectAsState()
+    LaunchedEffect(today) { careVm.refresh() }
     var selectedPet by remember {
         mutableStateOf<Pet?>(null)
     }
@@ -55,136 +56,37 @@ internal fun HomeScreen(
     var quickLogCategory by remember {
         mutableStateOf<QuickLogCategory?>(null)
     }
+    var quickLogRespondsToId by remember { mutableStateOf<String?>(null) }
     var editingLog by remember {
         mutableStateOf<LogEntry?>(null)
     }
-    var permissionsAsked by remember {
-        mutableStateOf(false)
+    var savedMessage by remember { mutableStateOf<String?>(null) }
+    val careCards = remember(pets, logs, upcomingCare, today) {
+        prioritizePetsForCare(pets, logs, today, upcomingCare)
+    }
+    val quests = remember(careCards, upcomingCare, today) {
+        buildCareQuests(careCards, upcomingCare, today)
     }
 
-    val locationLauncher =
-        rememberLauncherForActivityResult(
-            contract =
-                ActivityResultContracts.RequestPermission()
-        ) {}
-
-    val photosPermission =
-        if (Build.VERSION.SDK_INT >= 33) {
-            Manifest.permission.READ_MEDIA_IMAGES
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-
-    val photosLauncher =
-        rememberLauncherForActivityResult(
-            contract =
-                ActivityResultContracts.RequestPermission()
-        ) {}
-
-    LaunchedEffect(Unit) {
-        if (!permissionsAsked) {
-            locationLauncher.launch(
-                Manifest.permission.ACCESS_FINE_LOCATION
-            )
-            photosLauncher.launch(photosPermission)
-            permissionsAsked = true
+    LaunchedEffect(initialPetId, pets) {
+        if (initialPetId != null) {
+            selectedPet = pets.firstOrNull { it.id == initialPetId }
+            onInitialPetOpened()
         }
     }
-
-    val vaccinesDue =
-        pets.count { pet -> !pet.vaccinated }
-
-    val attentionNeeded =
-        remember(logs, vaccinesDue) {
-            val recentLogs =
-                logs.filter { entry ->
-                    entry.date >=
-                        LocalDate.now().minusDays(7)
-                }
-
-            val flaggedLogsCount =
-                recentLogs.count { entry ->
-                    when (entry.type) {
-                        LogType.APPETITE ->
-                            entry.categoryCode in
-                                setOf(
-                                    "VERY_POOR",
-                                    "LOW"
-                                )
-
-                        LogType.STOOL ->
-                            entry.categoryCode in
-                                setOf(
-                                    "LOOSE",
-                                    "DIARRHEA",
-                                    "BLOOD_PRESENT",
-                                    "MUCUS_PRESENT"
-                                )
-
-                        LogType.ENERGY ->
-                            entry.categoryCode in
-                                setOf(
-                                    "FEAR",
-                                    "ANXIETY",
-                                    "ANGER"
-                                )
-
-                        else -> false
-                    }
-                }
-
-            vaccinesDue + flaggedLogsCount
-        }
-
-    val recommendationState =
-        remember(pets, logs) {
-            buildRecommendationHeroState(
-                pets,
-                logs
-            )
-        }
-
-    val filteredPets =
-        remember(pets, selectedFilter) {
-            when (selectedFilter) {
-                PetFilter.ALL -> pets
-                PetFilter.DOGS ->
-                    pets.filter {
-                        it.species == Species.DOG
-                    }
-
-                PetFilter.CATS ->
-                    pets.filter {
-                        it.species == Species.CAT
-                    }
-
-                PetFilter.VACCINATED ->
-                    pets.filter { it.vaccinated }
-
-                PetFilter.NEEDS_VACCINE ->
-                    pets.filter { !it.vaccinated }
-            }
-        }
 
     HomeContent(
-        pets = pets,
-        filteredPets = filteredPets,
-        recommendationState = recommendationState,
-        attentionNeeded = attentionNeeded,
-        vaccinesDue = vaccinesDue,
-        selectedFilter = selectedFilter,
-        viewMode = viewMode,
-        onFilterSelected = {
-            selectedFilter = it
-        },
-        onViewModeChange = onViewModeChange,
+        cards = careCards,
+        quests = quests,
+        today = today,
+        isCareLoading = isCareLoading,
+        hasCareError = hasCareError,
         onGoManage = onGoManage,
-        onOpenAi = onOpenAi,
-        onFindVet = onFindVet,
-        onOpenCalendar = onOpenCalendar,
-        onPetSelected = { pet ->
-            onSelectPet(pet.id)
-            selectedPet = pet
+        onOpenAi = { onOpenAi(null) },
+        onViewAll = onViewAll,
+        onPetSelected = { card ->
+            onSelectPet(card.pet.id)
+            selectedPet = card.pet
         }
     )
 
@@ -196,19 +98,57 @@ internal fun HomeScreen(
             pet = latestPet,
             pets = pets,
             logs = logs,
+            careCard = careCards.firstOrNull { it.pet.id == latestPet.id },
+            today = today,
+            savedMessage = savedMessage,
+            onSavedMessageShown = { savedMessage = null },
             onClose = {
                 selectedPet = null
+                savedMessage = null
+            },
+            onAskAi = {
+                onSelectPet(latestPet.id)
+                selectedPet = null
+                onOpenAi(latestPet.id)
+            },
+            onOpenVaccinations = {
+                onSelectPet(latestPet.id)
+                selectedPet = null
+                onOpenVaccination(latestPet, "", null, LogType.VACCINE)
             },
             onEditLog = {
                 editingLog = it
+            },
+            onReviewLog = { log ->
+                if (log.type == LogType.VACCINE || log.type == LogType.DEWORM) {
+                    onSelectPet(latestPet.id)
+                    selectedPet = null
+                    onOpenVaccination(latestPet, "", log.id, log.type)
+                } else {
+                    quickLogPet = latestPet
+                    quickLogRespondsToId = log.id
+                    quickLogCategory = when (log.type) {
+                    LogType.APPETITE -> QuickLogCategory.APPETITE
+                    LogType.ENERGY -> QuickLogCategory.EMOTION
+                    LogType.WEIGHT -> QuickLogCategory.WEIGHT
+                    LogType.STOOL -> QuickLogCategory.STOOL
+                    LogType.NOTES -> null
+                    LogType.VACCINE, LogType.DEWORM -> null
+                    }
+                }
             },
             onDeleteLog = {
                 onDeleteLog(it.id)
             },
             onLogClick = { logType ->
-                quickLogPet = pet
-                quickLogCategory =
-                    when (logType) {
+                if (logType == ProfileQuickLogType.VaccineDeworm) {
+                    onSelectPet(latestPet.id)
+                    selectedPet = null
+                    onOpenVaccination(latestPet, "", null, LogType.VACCINE)
+                } else {
+                    quickLogPet = latestPet
+                    quickLogRespondsToId = null
+                    quickLogCategory = when (logType) {
                         ProfileQuickLogType.Appetite ->
                             QuickLogCategory.APPETITE
 
@@ -219,11 +159,12 @@ internal fun HomeScreen(
                             QuickLogCategory.WEIGHT
 
                         ProfileQuickLogType.VaccineDeworm ->
-                            QuickLogCategory.VACCINE
+                            null
 
                         ProfileQuickLogType.Stool ->
                             QuickLogCategory.STOOL
                     }
+                }
             }
         )
     }
@@ -233,12 +174,13 @@ internal fun HomeScreen(
             pets.find { it.id == pet.id } ?: pet
 
         quickLogCategory?.let { category ->
-            QuickLogDialog(
+            PremiumQuickLogSheet(
                 pet = latestPet,
                 category = category,
                 onDismiss = {
                     quickLogPet = null
                     quickLogCategory = null
+                    quickLogRespondsToId = null
                 },
                 onSaveEmotion = {
                         emotion,
@@ -275,11 +217,14 @@ internal fun HomeScreen(
                             type = LogType.ENERGY,
                             categoryCode =
                                 emotion.name,
-                            note = finalNote
+                            note = finalNote,
+                            respondsToLogId = quickLogRespondsToId
                         )
                     ) {
                         quickLogPet = null
                         quickLogCategory = null
+                        quickLogRespondsToId = null
+                        savedMessage = "Energy update saved for ${latestPet.name}"
                     }
                 },
                 onSaveAppetite = {
@@ -300,11 +245,14 @@ internal fun HomeScreen(
                             numericValue =
                                 appetite.score
                                     .toDouble(),
-                            note = finalNote
+                            note = finalNote,
+                            respondsToLogId = quickLogRespondsToId
                         )
                     ) {
                         quickLogPet = null
                         quickLogCategory = null
+                        quickLogRespondsToId = null
+                        savedMessage = "Appetite update saved for ${latestPet.name}"
                     }
                 },
                 onSaveWeight = {
@@ -331,7 +279,8 @@ internal fun HomeScreen(
                                 unit =
                                     LogDraft.WEIGHT_UNIT,
                                 note =
-                                    finalNote
+                                    finalNote,
+                                respondsToLogId = quickLogRespondsToId
                             )
                         ) {
                             onUpdatePet(
@@ -342,6 +291,8 @@ internal fun HomeScreen(
                             )
                             quickLogPet = null
                             quickLogCategory = null
+                            quickLogRespondsToId = null
+                            savedMessage = "Weight update saved for ${latestPet.name}"
                         }
                     }
                 },
@@ -359,53 +310,27 @@ internal fun HomeScreen(
                             type = LogType.STOOL,
                             categoryCode =
                                 stool.name,
-                            note = finalNote
+                            note = finalNote,
+                            respondsToLogId = quickLogRespondsToId
                         )
                     ) {
                         quickLogPet = null
                         quickLogCategory = null
+                        quickLogRespondsToId = null
+                        savedMessage = "Stool update saved for ${latestPet.name}"
                     }
                 },
                 onSaveVaccine = {
                         action,
                         note ->
-                    val finalNote =
-                        "${action.label} today" +
-                            noteSuffix(note)
-
-                    val dataType =
-                        when (action) {
-                            VaccineLogAction.VACCINATED ->
-                                LogType.VACCINE
-
-                            VaccineLogAction.DEWORMED ->
-                                LogType.DEWORM
-                        }
-
-                    onAddLog(
-                        LogDraft(
-                            petId = latestPet.id,
-                            date = LocalDate.now(),
-                            type = dataType,
-                            note = finalNote
-                        )
-                    ) {
-                        if (
-                            action ==
-                                VaccineLogAction
-                                    .VACCINATED &&
-                            !latestPet.vaccinated
-                        ) {
-                            onUpdatePet(
-                                latestPet.copy(
-                                    vaccinated = true
-                                )
-                            )
-                        }
-
-                        quickLogPet = null
-                        quickLogCategory = null
+                    quickLogPet = null
+                    quickLogCategory = null
+                    val careType = if (action == VaccineLogAction.DEWORMED) LogType.DEWORM else LogType.VACCINE
+                    val followUpId = quickLogRespondsToId?.takeIf { id ->
+                        logs.firstOrNull { it.id == id }?.type == careType
                     }
+                    quickLogRespondsToId = null
+                    onOpenVaccination(latestPet, note, followUpId, careType)
                 }
             )
         }
@@ -424,6 +349,7 @@ internal fun HomeScreen(
                     )
                 ) {
                     editingLog = null
+                    savedMessage = "Log updated"
                 }
             }
         )

@@ -1,9 +1,11 @@
 package com.thesis.fursight.feature.pets.presentation.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,16 +18,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -40,18 +48,24 @@ import com.thesis.fursight.core.util.formatPetAge
 internal fun PetListCard(
     pet: Pet,
     isSelected: Boolean,
+    careStatus: String?,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val ageLabel: String = formatPetAge(pet.birthDateMillis)
+    var menuOpen by remember { mutableStateOf(false) }
+    val cardColor by animateColorAsState(
+        targetValue = if (isSelected) colors.surfaceVariant else colors.surface,
+        label = "Pet card selection"
+    )
 
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
         colors = CardDefaults.elevatedCardColors(
-            containerColor = if (isSelected) colors.surfaceVariant else colors.surface
+            containerColor = cardColor
         ),
         shape = RoundedCornerShape(24.dp),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
@@ -60,9 +74,7 @@ internal fun PetListCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     modifier = Modifier.size(58.dp),
                     shape = CircleShape,
@@ -90,7 +102,7 @@ internal fun PetListCard(
                     } else {
                         AsyncImage(
                             model = pet.imageUri,
-                            contentDescription = "Pet photo",
+                            contentDescription = "Photo of ${pet.name}",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
@@ -116,44 +128,33 @@ internal fun PetListCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Options for ${pet.name}")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Edit pet") },
+                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            onClick = { menuOpen = false; onEdit() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Remove pet") },
+                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                            onClick = { menuOpen = false; onDelete() }
+                        )
+                    }
+                }
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 MetaChip(text = ageLabel)
-                MetaChip(text = "${formatWeight(pet.weightKg)} kg")
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MetaChip(text = formatShortDate(pet.birthDateMillis))
-                StatusChip(
-                    text = if (pet.vaccinated) "Vaccinated" else "Needs vaccine",
-                    active = pet.vaccinated
-                )
-            }
-
-            HorizontalDivider(color = colors.outline.copy(alpha = 0.45f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit",
-                        tint = colors.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete",
-                        tint = colors.tertiary
-                    )
+                if (pet.weightKg != null) MetaChip(text = "${formatWeight(pet.weightKg)} kg")
+                if (careStatus != null) {
+                    StatusChip(text = careStatus, active = careStatus == "On track")
                 }
             }
         }

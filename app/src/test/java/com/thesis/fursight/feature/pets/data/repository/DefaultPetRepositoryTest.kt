@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.pets.data.repository
 
+import android.content.Context
 import com.thesis.fursight.feature.pets.data.local.PetLocalCache
 import com.thesis.fursight.feature.pets.data.remote.SupabasePetDataSource
 import com.thesis.fursight.test.testPet
@@ -14,7 +15,7 @@ import org.junit.Test
 class DefaultPetRepositoryTest {
     private val remoteDataSource = mockk<SupabasePetDataSource>()
     private val localCache = PetLocalCache()
-    private val repository = DefaultPetRepository(remoteDataSource, localCache)
+    private val repository = DefaultPetRepository(remoteDataSource, localCache, mockk<Context>())
 
     @Test
     fun `should cache pets after successful load`() = runTest {
@@ -60,6 +61,21 @@ class DefaultPetRepositoryTest {
         repository.deletePet(pet.id)
 
         assertTrue(repository.pets.value.isEmpty())
+    }
+
+    @Test
+    fun `should remove old photo only after profile update succeeds`() = runTest {
+        val original = testPet().copy(imageUri = "https://example.test/pet.jpg")
+        localCache.addPet(original)
+        val updated = original.copy(imageUri = null)
+        coEvery { remoteDataSource.updatePet(updated) } returns Result.success(Unit)
+        coEvery { remoteDataSource.deletePetImage(original.imageUri!!) } returns Result.success(Unit)
+
+        val result = repository.updatePet(updated)
+
+        assertTrue(result.isSuccess)
+        assertEquals(updated, repository.pets.value.single())
+        coVerify(exactly = 1) { remoteDataSource.deletePetImage(original.imageUri!!) }
     }
 
     @Test

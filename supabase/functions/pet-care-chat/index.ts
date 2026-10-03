@@ -12,7 +12,7 @@ import {
   type PetContext,
 } from "./prompt.ts";
 
-import { requestProviderCompletion } from "./provider.ts";
+import { requestSpaceCompletion } from "./provider.ts";
 
 // CreateClient's inferred return type is SupabaseClient<any, "public", ...>,
 // which does not match ReturnType<typeof createClient> (unknown, never schema).
@@ -219,34 +219,25 @@ Deno.serve(async (request) => {
 
   const apiKey = Deno.env.get("PHI_API_KEY") ?? "";
 
-  const baseUrl = Deno.env.get("PHI_BASE_URL") ?? "";
+  const model = "Phi-4-mini-instruct";
 
-  const model = Deno.env.get("PHI_MODEL") ??
-    "Phi-4-mini-instruct";
-
-  if (!apiKey || !baseUrl) {
+  if (!apiKey) {
     return jsonResponse(
       { error: "Service unavailable" },
       503,
     );
   }
 
-  const providerPayload = {
-    model,
-    messages: buildProviderMessages(
-      body.value.userMessage,
-      contextResult.pets,
-      contextResult.logs,
-      historyResult.messages,
-    ),
-    temperature: 0.4,
-    max_tokens: 500,
-  };
+  const messages = buildProviderMessages(
+    body.value.userMessage,
+    contextResult.pets,
+    contextResult.logs,
+    historyResult.messages,
+  );
 
-  const providerResult = await requestProviderCompletion({
-    baseUrl,
+  const providerResult = await requestSpaceCompletion({
     apiKey,
-    payload: providerPayload,
+    messages,
   });
 
   if (!providerResult.ok) {
@@ -432,19 +423,17 @@ async function loadPetCareContext(
     status: number;
   }
 > {
-  let petQuery = userClient
+  if (input.selectedPetIds.length === 0) {
+    return { ok: true, pets: [], logs: [] };
+  }
+
+  const petQuery = userClient
     .from("pets")
     .select(
-      "id,species,name,breed,sex,birth_date_millis,weight_kg,vaccinated",
+      "id,species,name,breed,sex,birth_date_millis,weight_kg",
     )
+    .in("id", input.selectedPetIds)
     .limit(MAX_PETS);
-
-  if (input.selectedPetIds.length > 0) {
-    petQuery = petQuery.in(
-      "id",
-      input.selectedPetIds,
-    );
-  }
 
   const {
     data: petRows,
@@ -476,9 +465,7 @@ async function loadPetCareContext(
     };
   }
 
-  const contextPetIds = input.selectedPetIds.length > 0
-    ? input.selectedPetIds
-    : pets.map((pet) => pet.id);
+  const contextPetIds = input.selectedPetIds;
 
   if (contextPetIds.length === 0) {
     return {
@@ -636,8 +623,7 @@ function toPetContext(
     typeof value.name !== "string" ||
     typeof value.breed !== "string" ||
     typeof value.sex !== "string" ||
-    typeof value.birth_date_millis !== "number" ||
-    typeof value.vaccinated !== "boolean"
+    typeof value.birth_date_millis !== "number"
   ) {
     return null;
   }
@@ -656,7 +642,6 @@ function toPetContext(
     sex: value.sex,
     birthDateMillis: value.birth_date_millis,
     weightKg,
-    vaccinated: value.vaccinated,
   };
 }
 

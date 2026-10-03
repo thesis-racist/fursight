@@ -61,7 +61,7 @@ internal fun PetPickerBottomSheet(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Select one pet, many pets, or use quick groups.",
+                text = "Selected pets' profiles and recent logs are shared with FurSight AI.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )
