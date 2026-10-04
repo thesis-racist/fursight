@@ -165,7 +165,10 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Never persist access, refresh, or provider tokens in DataStore, ordinary SharedPreferences, databases, logs, or backup-eligible files.
 - Remembered Supabase sessions must use the custom Android Keystore AES-GCM `SessionStore` under `noBackupFilesDir`; non-remembered sessions remain memory-only.
 - Logout and password-recovery completion must clear the Supabase local session, encrypted session file, Google Credential Manager state, and every user-scoped in-memory cache even when remote revocation fails.
-- Keep hosted Auth password policy and Android validation aligned: at least 10 characters with lowercase, uppercase, digits, and symbols.
+- Keep hosted Auth password policy and Android validation aligned: at least 8 characters (`PasswordStrengthPolicy.MIN_LENGTH`); the checklist/meter UI is the client authority and the server is the backstop for weak passwords.
+- Auth transport failures must be classified by inspecting `io.github.jan.supabase.exceptions.HttpRequestException`, which supabase-kt 3.0.2 throws for every failed HTTP call. It extends `java.lang.Exception` and carries no nested cause, so an `IOException`-only check silently misses offline requests.
+- Registration may only surface `AuthFailure.EmailAlreadyRegistered` when the server itself returns `email_exists`/`user_already_exists`, which Supabase sends solely for already-confirmed addresses. Unconfirmed duplicates are answered with fake success, so the client must never probe for account existence to reproduce that message.
+- Generic invalid-credential and password-reset messaging must stay non-enumerating; never reveal whether an address is registered.
 - Require email confirmation, dual email-change confirmation, a 60-second email resend interval, and 15-minute email OTP expiry.
 - Do not enable hosted secure-password-change enforcement until the Android client can submit `currentPassword` or a reauthentication nonce; supabase-kt 3.0.2 does not expose the required current-password field.
 - Do not enable Auth CAPTCHA until Android supplies CAPTCHA tokens for signup, verification, and recovery requests.

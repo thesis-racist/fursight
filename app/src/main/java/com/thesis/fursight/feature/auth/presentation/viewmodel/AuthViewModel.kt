@@ -2,7 +2,6 @@ package com.thesis.fursight.feature.auth.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.thesis.fursight.core.security.PasswordPolicy
 import com.thesis.fursight.feature.auth.domain.model.AuthFailure
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
@@ -25,7 +24,11 @@ private const val MSG_NETWORK =
 private const val MSG_SIGN_IN_FALLBACK =
     "Sign in failed. Please try again."
 private const val MSG_SIGN_UP_FALLBACK =
-    "Couldn't create the account. Try signing in or resetting your password."
+    "Couldn't create the account. Please try again or sign in."
+private const val MSG_WEAK_PASSWORD =
+    "Password must be at least 8 characters."
+private const val MSG_EMAIL_ALREADY_REGISTERED =
+    "An account already exists with this email. Try signing in instead."
 
 private const val MSG_OTP_INVALID =
     "That code is incorrect or has expired. Request a new one."
@@ -151,12 +154,6 @@ class AuthViewModel(
         onOtpSent: () -> Unit
     ) {
         viewModelScope.launch {
-            val passwordError = PasswordPolicy.validationError(password)
-            if (passwordError != null) {
-                _authError.value = passwordError
-                return@launch
-            }
-
             _isLoading.value = true
             _authError.value = null
 
@@ -170,6 +167,9 @@ class AuthViewModel(
                     _authError.value = when (error) {
                         is AuthFailure.RateLimited        -> MSG_RATE_LIMITED
                         is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        is AuthFailure.WeakPassword       -> MSG_WEAK_PASSWORD
+                        is AuthFailure.EmailAlreadyRegistered ->
+                            MSG_EMAIL_ALREADY_REGISTERED
                         else                              -> MSG_SIGN_UP_FALLBACK
                     }
                 }
@@ -338,12 +338,6 @@ class AuthViewModel(
         onComplete: (Boolean, String?) -> Unit
     ) {
         viewModelScope.launch {
-            val passwordError = PasswordPolicy.validationError(newPassword)
-            if (passwordError != null) {
-                onComplete(false, passwordError)
-                return@launch
-            }
-
             _isLoading.value = true
             _authError.value = null
 
@@ -379,6 +373,7 @@ class AuthViewModel(
                 .onFailure { error ->
                     val message = when (error) {
                         is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        is AuthFailure.WeakPassword       -> MSG_WEAK_PASSWORD
                         else                             -> MSG_PASSWORD_CHANGE_FALLBACK
                     }
                     _authError.value = message
@@ -455,13 +450,6 @@ class AuthViewModel(
             _isLoading.value = true
             _authError.value = null
 
-            val passwordError = PasswordPolicy.validationError(newPassword)
-            if (passwordError != null) {
-                _authError.value = passwordError
-                _isLoading.value = false
-                return@launch
-            }
-
             authRepository.updatePasswordAfterReset(newPassword)
                 .onSuccess {
                     _pendingPasswordResetEmail.value = null
@@ -472,6 +460,7 @@ class AuthViewModel(
                 .onFailure { error ->
                     _authError.value = when (error) {
                         is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        is AuthFailure.WeakPassword       -> MSG_WEAK_PASSWORD
                         else                             -> MSG_UPDATE_PASSWORD_FALLBACK
                     }
                 }

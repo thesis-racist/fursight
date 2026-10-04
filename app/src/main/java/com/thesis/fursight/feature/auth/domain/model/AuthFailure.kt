@@ -12,4 +12,6 @@ sealed class AuthFailure(message: String) : Exception(message) {
     class InvalidOrExpiredOtp : AuthFailure("otp_expired")
     class RateLimited : AuthFailure("over_rate_limit")
     class NetworkUnavailable : AuthFailure("network_unavailable")
+    class WeakPassword : AuthFailure("weak_password")
+    class EmailAlreadyRegistered : AuthFailure("email_already_registered")
 }

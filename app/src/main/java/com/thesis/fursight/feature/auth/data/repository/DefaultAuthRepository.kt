@@ -9,6 +9,8 @@ import com.thesis.fursight.feature.auth.domain.model.GoogleSignInProfile
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import io.github.jan.supabase.auth.exception.AuthErrorCode
 import io.github.jan.supabase.auth.exception.AuthRestException
+import io.github.jan.supabase.auth.exception.AuthWeakPasswordException
+import io.github.jan.supabase.exceptions.HttpRequestException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
@@ -125,7 +127,7 @@ class DefaultAuthRepository(
     }.mapAuthError()
 
     override suspend fun signInWithGoogle(): Result<GoogleSignInProfile> =
-        googleSignInManager.signIn()
+        googleSignInManager.signIn().mapAuthError()
 
     override suspend fun linkGoogleIdentity(): Result<Unit> = runCatching {
         authDataSource.linkGoogleIdentity()
@@ -150,8 +152,18 @@ class DefaultAuthRepository(
     // ── Private helpers ───────────────────────────────────────────────────────
 
     /**
-     * Translates [AuthRestException] and [IOException] into [AuthFailure]
+     * Translates transport failures and [AuthRestException] into [AuthFailure]
      * subtypes so no SDK type escapes the data layer.
+     *
+     * Transport detection covers [HttpRequestException] — the wrapper supabase-kt 3.0.2
+     * throws for *every* failed HTTP call (DNS failure, refused connection, timeout). It
+     * extends plain [Exception] rather than [IOException] and carries no nested cause, so
+     * an [IOException]-only check never matches it and offline requests fall through to a
+     * generic message. [IOException] is still matched because Credential Manager and the
+     * Google flow surface raw transport exceptions.
+     *
+     * [AuthWeakPasswordException] is checked before the generic [AuthRestException] mapping
+     * since it is a subclass.
      *
      * [CancellationException] is always re-thrown — runCatching swallows it
      * by default, which would silently cancel coroutines without propagating
@@ -160,23 +172,35 @@ class DefaultAuthRepository(
     private fun Throwable.toAuthFailure(): AuthFailure? {
         if (this is CancellationException) throw this
 
-        if (this is IOException || cause is IOException) {
+        if (hasNetworkCause()) {
             return AuthFailure.NetworkUnavailable()
         }
 
         if (this is AuthRestException) {
+            if (this is AuthWeakPasswordException || errorCode == AuthErrorCode.WeakPassword) {
+                return AuthFailure.WeakPassword()
+            }
             return when (errorCode) {
                 AuthErrorCode.InvalidCredentials   -> AuthFailure.InvalidCredentials()
                 AuthErrorCode.EmailNotConfirmed    -> AuthFailure.EmailNotConfirmed()
                 AuthErrorCode.OtpExpired           -> AuthFailure.InvalidOrExpiredOtp()
                 AuthErrorCode.OverRequestRateLimit,
                 AuthErrorCode.OverEmailSendRateLimit -> AuthFailure.RateLimited()
+                // Supabase only returns these for an already-confirmed address; an
+                // unconfirmed duplicate is deliberately answered with fake success.
+                AuthErrorCode.EmailExists,
+                AuthErrorCode.UserAlreadyExists    -> AuthFailure.EmailAlreadyRegistered()
                 else                               -> null
             }
         }
 
         return null
     }
+
+    private fun Throwable.hasNetworkCause(): Boolean =
+        generateSequence<Throwable>(this) { it.cause }.any {
+            it is IOException || it is HttpRequestException
+        }
 
     private fun <T> Result<T>.mapAuthError(): Result<T> =
         mapFailure { it.toAuthFailure() ?: it }

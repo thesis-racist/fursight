@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.auth.presentation.viewmodel
 
+import com.thesis.fursight.feature.auth.domain.model.AuthFailure
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.test.MainDispatcherRule
@@ -284,9 +285,11 @@ class AuthViewModelTest {
         }
 
     @Test
-    fun `should not call repository when sign in email is invalid`() =
+    fun `sign in shows connection message when offline`() =
         runTest {
             val repository = repository()
+            coEvery { repository.signIn(any(), any()) } returns
+                Result.failure(AuthFailure.NetworkUnavailable())
             var completed = false
             val viewModel = AuthViewModel(repository)
             advanceUntilIdle()
@@ -302,37 +305,78 @@ class AuthViewModelTest {
             assertFalse(completed)
             assertFalse(viewModel.isLoggedIn.value)
             assertFalse(viewModel.isLoading.value)
-            assertNull(viewModel.authError.value)
-            coVerify(exactly = 0) {
+            assertEquals(
+                "No internet connection. Check your connection and try again.",
+                viewModel.authError.value
+            )
+            coVerify(exactly = 1) {
                 repository.signIn(any(), any())
             }
         }
 
     @Test
-    fun `should not call repository when sign up email is invalid`() =
+    fun `sign in delegates email format validation to the server`() =
         runTest {
             val repository = repository()
+            coEvery { repository.signIn(any(), any()) } returns
+                Result.failure(AuthFailure.InvalidCredentials())
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signIn(
+                email = "not-an-email",
+                password = "secret",
+                rememberMe = true,
+                onSuccess = { completed = true }
+            )
+            advanceUntilIdle()
+
+            assertFalse(completed)
+            assertFalse(viewModel.isLoggedIn.value)
+            assertEquals(
+                "Incorrect email or password. New here? Create an account.",
+                viewModel.authError.value
+            )
+            coVerify(exactly = 1) {
+                repository.signIn(any(), any())
+            }
+        }
+
+    @Test
+    fun `sign up delegates email format validation to the server`() =
+        runTest {
+            val repository = repository()
+            coEvery { repository.signUp(any(), any()) } returns
+                Result.failure(AuthFailure.InvalidCredentials())
+            var otpSent = false
             val viewModel = AuthViewModel(repository)
             advanceUntilIdle()
 
             viewModel.signUp(
                 email = "not-an-email",
                 password = "StrongPass9!",
-                onOtpSent = {}
+                onOtpSent = { otpSent = true }
             )
             advanceUntilIdle()
 
+            assertFalse(otpSent)
             assertEquals(EmailAuthStep.None, viewModel.emailAuthStep.value)
-            assertNull(viewModel.authError.value)
-            coVerify(exactly = 0) {
+            assertEquals(
+                "Couldn't create the account. Please try again or sign in.",
+                viewModel.authError.value
+            )
+            coVerify(exactly = 1) {
                 repository.signUp(any(), any())
             }
         }
 
     @Test
-    fun `password reset email invalid does not call repository`() =
+    fun `password reset surfaces only network failures`() =
         runTest {
             val repository = repository()
+            coEvery { repository.sendPasswordResetEmail(any()) } returns
+                Result.failure(AuthFailure.NetworkUnavailable())
             var completed = false
             val viewModel = AuthViewModel(repository)
             advanceUntilIdle()
@@ -344,9 +388,169 @@ class AuthViewModelTest {
 
             assertFalse(completed)
             assertNull(viewModel.pendingPasswordResetEmail.value)
-            assertNull(viewModel.authError.value)
-            coVerify(exactly = 0) {
+            assertEquals(
+                "No internet connection. Check your connection and try again.",
+                viewModel.authError.value
+            )
+            coVerify(exactly = 1) {
                 repository.sendPasswordResetEmail(any())
             }
+        }
+
+    @Test
+    fun `password reset stays non revealing when server rejects the email`() =
+        runTest {
+            val repository = repository()
+            coEvery { repository.sendPasswordResetEmail(any()) } returns
+                Result.failure(AuthFailure.InvalidCredentials())
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.sendPasswordResetEmail("not-an-email") {
+                completed = true
+            }
+            advanceUntilIdle()
+
+            assertTrue(completed)
+            assertEquals(
+                "If an account exists for this email, password reset instructions have been sent.",
+                viewModel.authError.value
+            )
+        }
+
+    @Test
+    fun `sign up shows connection message when offline`() = runTest {
+        val repository = repository()
+        coEvery { repository.signUp(any(), any()) } returns
+            Result.failure(AuthFailure.NetworkUnavailable())
+        var otpSent = false
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.signUp(
+            email = "user@example.com",
+            password = "StrongPass9!",
+            onOtpSent = { otpSent = true }
+        )
+        advanceUntilIdle()
+
+        assertFalse(otpSent)
+        assertEquals(
+            "No internet connection. Check your connection and try again.",
+            viewModel.authError.value
+        )
+    }
+
+    @Test
+    fun `google sign in shows connection message when offline`() = runTest {
+        val repository = repository()
+        coEvery { repository.signInWithGoogle() } returns
+            Result.failure(AuthFailure.NetworkUnavailable())
+        var completed = false
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.signInWithGoogle(onSuccess = { _, _ -> completed = true })
+        advanceUntilIdle()
+
+        assertFalse(completed)
+        assertEquals(
+            "No internet connection. Check your connection and try again.",
+            viewModel.authError.value
+        )
+    }
+
+    @Test
+    fun `google sign in keeps fallback message for non network failures`() =
+        runTest {
+            val repository = repository()
+            coEvery { repository.signInWithGoogle() } returns
+                Result.failure(AuthFailure.InvalidCredentials())
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signInWithGoogle(onSuccess = { _, _ -> completed = true })
+            advanceUntilIdle()
+
+            assertFalse(completed)
+            assertEquals(
+                "Unable to continue with Google. Sign in another way or try again.",
+                viewModel.authError.value
+            )
+        }
+
+    @Test
+    fun `sign up prompts signing in when email is already registered`() =
+        runTest {
+            val repository = repository()
+            coEvery { repository.signUp(any(), any()) } returns
+                Result.failure(AuthFailure.EmailAlreadyRegistered())
+            var otpSent = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signUp(
+                email = "user@example.com",
+                password = "StrongPass9!",
+                onOtpSent = { otpSent = true }
+            )
+            advanceUntilIdle()
+
+            assertFalse(otpSent)
+            assertEquals(EmailAuthStep.None, viewModel.emailAuthStep.value)
+            assertEquals(
+                "An account already exists with this email. Try signing in instead.",
+                viewModel.authError.value
+            )
+        }
+
+    @Test
+    fun `sign up shows eight character message when server rejects weak password`() =
+        runTest {
+            val repository = repository()
+            coEvery { repository.signUp(any(), any()) } returns
+                Result.failure(AuthFailure.WeakPassword())
+            var otpSent = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signUp(
+                email = "user@example.com",
+                password = "short",
+                onOtpSent = { otpSent = true }
+            )
+            advanceUntilIdle()
+
+            assertFalse(otpSent)
+            assertEquals(
+                "Password must be at least 8 characters.",
+                viewModel.authError.value
+            )
+        }
+
+    @Test
+    fun `change password shows eight character message when server rejects`() =
+        runTest {
+            val repository = repository()
+            coEvery { repository.updatePasswordWithMetadata(any()) } returns
+                Result.failure(AuthFailure.WeakPassword())
+            var success: Boolean? = null
+            var message: String? = null
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.addPasswordToGoogleAccount(
+                newPassword = "short",
+                onComplete = { result, error ->
+                    success = result
+                    message = error
+                }
+            )
+            advanceUntilIdle()
+
+            assertEquals(false, success)
+            assertEquals("Password must be at least 8 characters.", message)
         }
 }
