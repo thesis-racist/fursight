@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.auth.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thesis.fursight.core.security.EmailPolicy
 import com.thesis.fursight.core.security.PasswordPolicy
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
@@ -89,6 +90,8 @@ class AuthViewModel(
         onNeedsVerification: () -> Unit = {}
     ) {
         viewModelScope.launch {
+            if (EmailPolicy.validationError(email) != null) return@launch
+
             _isLoading.value = true
             _authError.value = null
 
@@ -113,6 +116,8 @@ class AuthViewModel(
         onOtpSent: () -> Unit
     ) {
         viewModelScope.launch {
+            if (EmailPolicy.validationError(email) != null) return@launch
+
             val passwordError = PasswordPolicy.validationError(password)
             if (passwordError != null) {
                 _authError.value = passwordError
@@ -356,10 +361,12 @@ class AuthViewModel(
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
+            val normalizedEmail = email.trim()
+            if (EmailPolicy.validationError(normalizedEmail) != null) return@launch
+
             _isLoading.value = true
             _authError.value = null
 
-            val normalizedEmail = email.trim()
             authRepository.sendPasswordResetEmail(normalizedEmail)
 
             _pendingPasswordResetEmail.value = normalizedEmail

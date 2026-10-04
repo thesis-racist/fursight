@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.security.EmailPolicy
 import com.thesis.fursight.core.security.PasswordPolicy
 
 @Composable
@@ -33,10 +34,17 @@ fun RegisterForm(
     var confirm by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
+    var isEmailFocused by remember { mutableStateOf(false) }
+    var emailWasFocused by remember { mutableStateOf(false) }
 
+    val emailError = EmailPolicy.validationError(email)
+    val showEmailError =
+        !isEmailFocused && emailWasFocused &&
+            email.isNotBlank() && emailError != null
     val passwordError = PasswordPolicy.validationError(password)
     val canRegister =
         email.isNotBlank() &&
+            emailError == null &&
             passwordError == null &&
             password == confirm
 
@@ -45,7 +53,15 @@ fun RegisterForm(
             value = email,
             onValueChange = { email = it },
             label = "Email",
-            keyboardType = KeyboardType.Email
+            keyboardType = KeyboardType.Email,
+            isError = showEmailError,
+            supportingText = if (showEmailError) emailError else null,
+            onFocusChanged = { focused ->
+                isEmailFocused = focused
+                if (focused) {
+                    emailWasFocused = true
+                }
+            }
         )
 
         AuthTextField(

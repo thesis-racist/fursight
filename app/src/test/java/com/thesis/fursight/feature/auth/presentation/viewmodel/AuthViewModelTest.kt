@@ -276,4 +276,71 @@ class AuthViewModelTest {
                 )
             )
         }
+
+    @Test
+    fun `should not call repository when sign in email is invalid`() =
+        runTest {
+            val repository = repository()
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signIn(
+                email = "not-an-email",
+                password = "secret",
+                rememberMe = true,
+                onSuccess = { completed = true }
+            )
+            advanceUntilIdle()
+
+            assertFalse(completed)
+            assertFalse(viewModel.isLoggedIn.value)
+            assertFalse(viewModel.isLoading.value)
+            assertNull(viewModel.authError.value)
+            coVerify(exactly = 0) {
+                repository.signIn(any(), any())
+            }
+        }
+
+    @Test
+    fun `should not call repository when sign up email is invalid`() =
+        runTest {
+            val repository = repository()
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signUp(
+                email = "not-an-email",
+                password = "StrongPass9!",
+                onOtpSent = {}
+            )
+            advanceUntilIdle()
+
+            assertEquals(EmailAuthStep.None, viewModel.emailAuthStep.value)
+            assertNull(viewModel.authError.value)
+            coVerify(exactly = 0) {
+                repository.signUp(any(), any())
+            }
+        }
+
+    @Test
+    fun `password reset email invalid does not call repository`() =
+        runTest {
+            val repository = repository()
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.sendPasswordResetEmail("not-an-email") {
+                completed = true
+            }
+            advanceUntilIdle()
+
+            assertFalse(completed)
+            assertNull(viewModel.pendingPasswordResetEmail.value)
+            assertNull(viewModel.authError.value)
+            coVerify(exactly = 0) {
+                repository.sendPasswordResetEmail(any())
+            }
+        }
 }

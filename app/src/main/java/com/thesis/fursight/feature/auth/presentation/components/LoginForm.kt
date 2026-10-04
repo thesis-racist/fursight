@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.security.EmailPolicy
 
 @Composable
 fun LoginForm(
@@ -35,13 +36,29 @@ fun LoginForm(
     var password by remember { mutableStateOf("") }
     var rememberMe by remember { mutableStateOf(true) }
     var showPassword by remember { mutableStateOf(false) }
+    var isEmailFocused by remember { mutableStateOf(false) }
+    var emailWasFocused by remember { mutableStateOf(false) }
+
+    val emailError = EmailPolicy.validationError(email)
+    val showEmailError =
+        !isEmailFocused && emailWasFocused &&
+            email.isNotBlank() && emailError != null
+    val canLogin = email.isNotBlank() && emailError == null
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
             value = email,
             onValueChange = { email = it },
             label = "Email",
-            keyboardType = KeyboardType.Email
+            keyboardType = KeyboardType.Email,
+            isError = showEmailError,
+            supportingText = if (showEmailError) emailError else null,
+            onFocusChanged = { focused ->
+                isEmailFocused = focused
+                if (focused) {
+                    emailWasFocused = true
+                }
+            }
         )
 
         AuthTextField(
@@ -77,6 +94,7 @@ fun LoginForm(
         Button(
             onClick = { onLogin(email.trim(), password, rememberMe) },
             modifier = Modifier.fillMaxWidth(),
+            enabled = canLogin,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF14B8A6),
                 contentColor = Color.Black
