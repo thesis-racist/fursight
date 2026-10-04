@@ -2,7 +2,8 @@ package com.thesis.fursight.feature.auth.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.thesis.fursight.core.security.EmailPolicy
+import com.thesis.fursight.core.security.PasswordPolicy
+import com.thesis.fursight.feature.auth.domain.model.AuthFailure
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,27 +11,64 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-private const val SIGN_IN_PUBLIC_ERROR =
-    "Unable to sign in with those credentials."
+// ── User-facing message constants ────────────────────────────────────────────
 
-private const val SIGN_UP_PUBLIC_ERROR =
-    "Unable to create the account. " +
-        "Try signing in or resetting your password."
+private const val MSG_INVALID_CREDENTIALS =
+    "Incorrect email or password. New here? Create an account."
+private const val MSG_EMAIL_NOT_CONFIRMED =
+    "Your email hasn't been verified yet. Check your inbox or resend the code."
+private const val MSG_RATE_LIMITED =
+    "Too many attempts. Please wait a moment and try again."
+private const val MSG_NETWORK =
+    "No internet connection. Check your connection and try again."
 
-private const val GOOGLE_SIGN_IN_PUBLIC_ERROR =
-    "Unable to continue with Google. " +
-        "Sign in another way or try again."
+private const val MSG_SIGN_IN_FALLBACK =
+    "Sign in failed. Please try again."
+private const val MSG_SIGN_UP_FALLBACK =
+    "Couldn't create the account. Try signing in or resetting your password."
 
-private const val SESSION_PERSISTENCE_PUBLIC_ERROR =
+private const val MSG_OTP_INVALID =
+    "That code is incorrect or has expired. Request a new one."
+private const val MSG_OTP_RESEND_RATE_LIMITED =
+    "Too many code requests. Please wait a moment before trying again."
+private const val MSG_OTP_RESEND_FALLBACK =
+    "Couldn't resend the code. Please try again."
+
+private const val MSG_GOOGLE_FALLBACK =
+    "Unable to continue with Google. Sign in another way or try again."
+
+private const val MSG_SESSION_PERSISTENCE =
     "Unable to complete sign in securely. Please try again."
 
-private const val PASSWORD_RESET_PUBLIC_MESSAGE =
-    "If an account exists for this email, " +
-        "password reset instructions have been sent."
+private const val MSG_PASSWORD_RESET_SENT =
+    "If an account exists for this email, password reset instructions have been sent."
+private const val MSG_RESET_OTP_FALLBACK =
+    "Invalid verification code. Please try again."
+private const val MSG_UPDATE_PASSWORD_FALLBACK =
+    "Couldn't update password. Please try again."
+
+private const val MSG_CURRENT_PASSWORD_WRONG =
+    "Current password is incorrect."
+private const val MSG_PASSWORD_CHANGED =
+    "Password changed successfully."
+private const val MSG_PASSWORD_ADDED =
+    "Password added. You can now sign in with email and password."
+private const val MSG_PASSWORD_CHANGE_FALLBACK =
+    "Couldn't update password. Please try again."
+
+private const val MSG_LINK_WRONG_PASSWORD =
+    "Incorrect password. Please try again."
+private const val MSG_LINK_SUCCESS =
+    "Your Google account has been connected."
+private const val MSG_LINK_FALLBACK =
+    "Failed to connect Google account. Please try again."
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 class AuthViewModel(
     private val authRepository: AuthRepository
 ) : ViewModel() {
+
     private val _isLoggedIn = MutableStateFlow(false)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
@@ -47,12 +85,10 @@ class AuthViewModel(
     val emailAuthStep: StateFlow<EmailAuthStep> = _emailAuthStep.asStateFlow()
 
     private val _pendingEmailForOtp = MutableStateFlow<String?>(null)
-    val pendingEmailForOtp: StateFlow<String?> =
-        _pendingEmailForOtp.asStateFlow()
+    val pendingEmailForOtp: StateFlow<String?> = _pendingEmailForOtp.asStateFlow()
 
     private val _pendingLinkingEmail = MutableStateFlow<String?>(null)
-    val pendingLinkingEmail: StateFlow<String?> =
-        _pendingLinkingEmail.asStateFlow()
+    val pendingLinkingEmail: StateFlow<String?> = _pendingLinkingEmail.asStateFlow()
 
     private val _pendingPasswordResetEmail = MutableStateFlow<String?>(null)
     val pendingPasswordResetEmail: StateFlow<String?> =
@@ -65,17 +101,13 @@ class AuthViewModel(
         viewModelScope.launch {
             val restored = authRepository.restoreSavedSession()
             _isLoggedIn.value = restored
-            if (restored) {
-                refreshPasswordStatusInternal()
-            }
+            if (restored) refreshPasswordStatusInternal()
             _isSessionChecked.value = true
         }
     }
 
     fun refreshPasswordStatus() {
-        viewModelScope.launch {
-            refreshPasswordStatusInternal()
-        }
+        viewModelScope.launch { refreshPasswordStatusInternal() }
     }
 
     fun isGoogleUser(): Boolean = authRepository.isGoogleUser()
@@ -89,8 +121,6 @@ class AuthViewModel(
         onNeedsVerification: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            if (EmailPolicy.validationError(email) != null) return@launch
-
             _isLoading.value = true
             _authError.value = null
 
@@ -101,8 +131,14 @@ class AuthViewModel(
                         onSuccess()
                     }
                 }
-                .onFailure {
-                    _authError.value = SIGN_IN_PUBLIC_ERROR
+                .onFailure { error ->
+                    _authError.value = when (error) {
+                        is AuthFailure.InvalidCredentials  -> MSG_INVALID_CREDENTIALS
+                        is AuthFailure.EmailNotConfirmed   -> MSG_EMAIL_NOT_CONFIRMED
+                        is AuthFailure.RateLimited         -> MSG_RATE_LIMITED
+                        is AuthFailure.NetworkUnavailable  -> MSG_NETWORK
+                        else                               -> MSG_SIGN_IN_FALLBACK
+                    }
                 }
 
             _isLoading.value = false
@@ -115,7 +151,11 @@ class AuthViewModel(
         onOtpSent: () -> Unit
     ) {
         viewModelScope.launch {
-            if (EmailPolicy.validationError(email) != null) return@launch
+            val passwordError = PasswordPolicy.validationError(password)
+            if (passwordError != null) {
+                _authError.value = passwordError
+                return@launch
+            }
 
             _isLoading.value = true
             _authError.value = null
@@ -126,8 +166,12 @@ class AuthViewModel(
                     _emailAuthStep.value = EmailAuthStep.RegistrationOtp
                     onOtpSent()
                 }
-                .onFailure {
-                    _authError.value = SIGN_UP_PUBLIC_ERROR
+                .onFailure { error ->
+                    _authError.value = when (error) {
+                        is AuthFailure.RateLimited        -> MSG_RATE_LIMITED
+                        is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        else                              -> MSG_SIGN_UP_FALLBACK
+                    }
                 }
 
             _isLoading.value = false
@@ -153,8 +197,10 @@ class AuthViewModel(
                     }
                 }
                 .onFailure { error ->
-                    _authError.value =
-                        error.message ?: "Verification code is incorrect"
+                    _authError.value = when (error) {
+                        is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        else                             -> MSG_OTP_INVALID
+                    }
                 }
 
             _isLoading.value = false
@@ -170,8 +216,11 @@ class AuthViewModel(
 
             authRepository.resendConfirmationEmail(email)
                 .onFailure { error ->
-                    _authError.value =
-                        error.message ?: "Failed to resend verification code"
+                    _authError.value = when (error) {
+                        is AuthFailure.RateLimited        -> MSG_OTP_RESEND_RATE_LIMITED
+                        is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        else                              -> MSG_OTP_RESEND_FALLBACK
+                    }
                 }
 
             _isLoading.value = false
@@ -209,28 +258,25 @@ class AuthViewModel(
 
     fun signInWithGoogle(
         rememberMe: Boolean = false,
-        onSuccess: (
-            displayName: String?,
-            avatarUrl: String?
-        ) -> Unit
+        onSuccess: (displayName: String?, avatarUrl: String?) -> Unit
     ) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
 
             authRepository.signInWithGoogle()
-                .onSuccess { googleSignInResult ->
+                .onSuccess { profile ->
                     if (activateCurrentSession(rememberMe)) {
                         refreshPasswordStatusInternal()
-                        onSuccess(
-                            googleSignInResult.displayName,
-                            googleSignInResult.avatarUrl
-                        )
+                        onSuccess(profile.displayName, profile.avatarUrl)
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     _pendingLinkingEmail.value = null
-                    _authError.value = GOOGLE_SIGN_IN_PUBLIC_ERROR
+                    _authError.value = when (error) {
+                        is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        else                             -> MSG_GOOGLE_FALLBACK
+                    }
                 }
 
             _isLoading.value = false
@@ -252,22 +298,29 @@ class AuthViewModel(
                         .onSuccess {
                             if (activateCurrentSession(rememberMe = true)) {
                                 _pendingLinkingEmail.value = null
-                                _authError.value =
-                                    "Your Google account has been connected."
+                                _authError.value = MSG_LINK_SUCCESS
                                 onComplete(true, null)
                             } else {
-                                onComplete(false, SESSION_PERSISTENCE_PUBLIC_ERROR)
+                                onComplete(false, MSG_SESSION_PERSISTENCE)
                             }
                         }
-                        .onFailure { linkError ->
-                            _authError.value =
-                                "Failed to connect Google account. Please try again."
-                            onComplete(false, linkError.message)
+                        .onFailure { error ->
+                            val message = when (error) {
+                                is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                                else                             -> MSG_LINK_FALLBACK
+                            }
+                            _authError.value = message
+                            onComplete(false, message)
                         }
                 }
-                .onFailure {
-                    _authError.value = "Incorrect password. Please try again."
-                    onComplete(false, "Incorrect password")
+                .onFailure { error ->
+                    val message = when (error) {
+                        is AuthFailure.InvalidCredentials -> MSG_LINK_WRONG_PASSWORD
+                        is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        else                             -> MSG_LINK_WRONG_PASSWORD
+                    }
+                    _authError.value = message
+                    onComplete(false, message)
                 }
 
             _isLoading.value = false
@@ -285,58 +338,51 @@ class AuthViewModel(
         onComplete: (Boolean, String?) -> Unit
     ) {
         viewModelScope.launch {
+            val passwordError = PasswordPolicy.validationError(newPassword)
+            if (passwordError != null) {
+                onComplete(false, passwordError)
+                return@launch
+            }
+
             _isLoading.value = true
             _authError.value = null
 
             if (currentPassword != null) {
-                val user = authRepository.getCurrentUser()
-                val userEmail = user?.email
+                val userEmail = authRepository.getCurrentUser()?.email
                 if (userEmail.isNullOrBlank()) {
                     _isLoading.value = false
                     onComplete(false, "No authenticated user")
                     return@launch
                 }
 
-                val verifyResult =
-                    authRepository.signIn(userEmail, currentPassword)
-                verifyResult.onFailure { error ->
-                    _isLoading.value = false
-                    val errorMessage = error.message.orEmpty()
-                    if (
-                        errorMessage.contains(
-                            "Invalid login credentials",
-                            ignoreCase = true
-                        ) || errorMessage.contains(
-                            "invalid grant",
-                            ignoreCase = true
-                        )
-                    ) {
-                        onComplete(false, "Current password is incorrect")
-                    } else {
-                        onComplete(
-                            false,
-                            "Failed to verify password: $errorMessage"
-                        )
+                authRepository.signIn(userEmail, currentPassword)
+                    .onFailure { error ->
+                        _isLoading.value = false
+                        val message = when (error) {
+                            is AuthFailure.InvalidCredentials -> MSG_CURRENT_PASSWORD_WRONG
+                            is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                            else                             -> MSG_CURRENT_PASSWORD_WRONG
+                        }
+                        onComplete(false, message)
+                        return@launch
                     }
-                    return@launch
-                }
             }
 
             authRepository.updatePasswordWithMetadata(newPassword)
                 .onSuccess {
                     _hasPassword.value = true
-                    _authError.value = if (currentPassword != null) {
-                        "Password changed successfully"
-                    } else {
-                        "Password added. You can now log in with email and password."
-                    }
+                    _authError.value =
+                        if (currentPassword != null) MSG_PASSWORD_CHANGED
+                        else MSG_PASSWORD_ADDED
                     onComplete(true, null)
                 }
                 .onFailure { error ->
-                    val errorMessage =
-                        error.message ?: "Failed to update password"
-                    _authError.value = errorMessage
-                    onComplete(false, errorMessage)
+                    val message = when (error) {
+                        is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        else                             -> MSG_PASSWORD_CHANGE_FALLBACK
+                    }
+                    _authError.value = message
+                    onComplete(false, message)
                 }
 
             _isLoading.value = false
@@ -348,16 +394,26 @@ class AuthViewModel(
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
-            val normalizedEmail = email.trim()
-            if (EmailPolicy.validationError(normalizedEmail) != null) return@launch
-
             _isLoading.value = true
             _authError.value = null
 
+            val normalizedEmail = email.trim()
+
             authRepository.sendPasswordResetEmail(normalizedEmail)
+                .onFailure { error ->
+                    // Only network failures are safe to surface here.
+                    // Rate-limit and all other failures still show the
+                    // non-revealing message so we don't leak whether an
+                    // account exists for this email.
+                    if (error is AuthFailure.NetworkUnavailable) {
+                        _authError.value = MSG_NETWORK
+                        _isLoading.value = false
+                        return@launch
+                    }
+                }
 
             _pendingPasswordResetEmail.value = normalizedEmail
-            _authError.value = PASSWORD_RESET_PUBLIC_MESSAGE
+            _authError.value = MSG_PASSWORD_RESET_SENT
             _isLoading.value = false
             onSuccess()
         }
@@ -369,8 +425,7 @@ class AuthViewModel(
     ) {
         val email = _pendingPasswordResetEmail.value
         if (email == null) {
-            _authError.value =
-                "No pending password reset found. Please start over."
+            _authError.value = "No pending password reset found. Please start over."
             return
         }
 
@@ -381,8 +436,11 @@ class AuthViewModel(
             authRepository.verifyPasswordResetOtp(email, otp)
                 .onSuccess { onSuccess() }
                 .onFailure { error ->
-                    _authError.value =
-                        error.message ?: "Invalid verification code"
+                    _authError.value = when (error) {
+                        is AuthFailure.InvalidOrExpiredOtp -> MSG_OTP_INVALID
+                        is AuthFailure.NetworkUnavailable  -> MSG_NETWORK
+                        else                               -> MSG_RESET_OTP_FALLBACK
+                    }
                 }
 
             _isLoading.value = false
@@ -397,6 +455,13 @@ class AuthViewModel(
             _isLoading.value = true
             _authError.value = null
 
+            val passwordError = PasswordPolicy.validationError(newPassword)
+            if (passwordError != null) {
+                _authError.value = passwordError
+                _isLoading.value = false
+                return@launch
+            }
+
             authRepository.updatePasswordAfterReset(newPassword)
                 .onSuccess {
                     _pendingPasswordResetEmail.value = null
@@ -405,8 +470,10 @@ class AuthViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    _authError.value =
-                        error.message ?: "Failed to update password"
+                    _authError.value = when (error) {
+                        is AuthFailure.NetworkUnavailable -> MSG_NETWORK
+                        else                             -> MSG_UPDATE_PASSWORD_FALLBACK
+                    }
                 }
 
             _isLoading.value = false
@@ -418,11 +485,10 @@ class AuthViewModel(
         _authError.value = null
     }
 
-    private suspend fun activateCurrentSession(
-        rememberMe: Boolean
-    ): Boolean {
-        val persistenceResult =
-            authRepository.setSessionPersistence(rememberMe)
+    // ── Private helpers ───────────────────────────────────────────────────────
+
+    private suspend fun activateCurrentSession(rememberMe: Boolean): Boolean {
+        val persistenceResult = authRepository.setSessionPersistence(rememberMe)
 
         if (persistenceResult.isSuccess) {
             _isLoggedIn.value = true
@@ -432,13 +498,12 @@ class AuthViewModel(
         authRepository.signOut()
         _isLoggedIn.value = false
         _hasPassword.value = false
-        _authError.value = SESSION_PERSISTENCE_PUBLIC_ERROR
+        _authError.value = MSG_SESSION_PERSISTENCE
         return false
     }
 
     private fun refreshPasswordStatusInternal() {
-        val fromMetadata = authRepository.getHasPasswordFromMetadata()
-        val fromIdentity = authRepository.hasPassword()
-        _hasPassword.value = fromMetadata || fromIdentity
+        _hasPassword.value =
+            authRepository.getHasPasswordFromMetadata() || authRepository.hasPassword()
     }
 }

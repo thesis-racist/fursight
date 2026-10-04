@@ -36,6 +36,8 @@ val allModules = listOf(
     petModule,
     logModule,
     chatbotModule,
+    dashboardModule,
+    calendarModule,
     userModule,
     vetModule
 )

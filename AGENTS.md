@@ -34,8 +34,7 @@ The architecture migration and production hardening are complete. New and change
   - `calendarModule` (scheduled care dates)
   - `vetModule` (nearby clinic search)
   - `userModule`
-  - `vetModule`
-- Calendar and dashboard are presentation-only and intentionally have no empty Koin modules.
+- Every declared `*Module.kt` must be listed in the `di/AppModule.kt` `allModules` collection. An unregistered module compiles cleanly but throws `NoBeanDefFoundException` at runtime; `AppModuleRegistrationTest` guards this.
 - The project intentionally has no generic global `UiState`. Use feature-specific state models or focused read-only flows.
 
 ## Tech Stack
