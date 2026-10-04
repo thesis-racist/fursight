@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.core.security.PasswordPolicy
 
 
 @Composable
@@ -33,9 +32,8 @@ fun ForgotPasswordResetForm(
     var showPassword by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
 
-    val passwordError = PasswordPolicy.validationError(password)
     val canSubmit =
-        passwordError == null &&
+        password.isNotBlank() &&
             password == confirmPassword
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -49,6 +47,8 @@ fun ForgotPasswordResetForm(
             onTogglePassword = { showPassword = !showPassword }
         )
 
+        PasswordStrengthMeter(password = password)
+
         AuthTextField(
             value = confirmPassword,
             onValueChange = { confirmPassword = it },
@@ -60,13 +60,7 @@ fun ForgotPasswordResetForm(
         )
 
 
-        if (password.isNotBlank() && passwordError != null) {
-            Text(
-                text = passwordError,
-                color = Color(0xFFFF6B6B),
-                style = MaterialTheme.typography.bodySmall
-            )
-        } else if (confirmPassword.isNotBlank() && password != confirmPassword) {
+        if (confirmPassword.isNotBlank() && password != confirmPassword) {
             Text(
                 text = "Passwords do not match",
                 color = Color(0xFFFF6B6B),

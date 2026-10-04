@@ -21,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.security.EmailPolicy
-import com.thesis.fursight.core.security.PasswordPolicy
 
 @Composable
 fun RegisterForm(
@@ -41,11 +40,10 @@ fun RegisterForm(
     val showEmailError =
         !isEmailFocused && emailWasFocused &&
             email.isNotBlank() && emailError != null
-    val passwordError = PasswordPolicy.validationError(password)
     val canRegister =
         email.isNotBlank() &&
             emailError == null &&
-            passwordError == null &&
+            password.isNotBlank() &&
             password == confirm
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -74,6 +72,8 @@ fun RegisterForm(
             onTogglePassword = { showPassword = !showPassword }
         )
 
+        PasswordStrengthMeter(password = password)
+
         AuthTextField(
             value = confirm,
             onValueChange = { confirm = it },
@@ -84,13 +84,7 @@ fun RegisterForm(
             onTogglePassword = { showConfirm = !showConfirm }
         )
 
-        if (password.isNotBlank() && passwordError != null) {
-            Text(
-                text = passwordError,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        } else if (confirm.isNotBlank() && password != confirm) {
+        if (confirm.isNotBlank() && password != confirm) {
             Text(
                 text = "Passwords do not match",
                 color = MaterialTheme.colorScheme.error,
