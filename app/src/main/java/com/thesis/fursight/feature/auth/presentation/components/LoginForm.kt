@@ -43,7 +43,10 @@ fun LoginForm(
     val showEmailError =
         !isEmailFocused && emailWasFocused &&
             email.isNotBlank() && emailError != null
-    val canLogin = email.isNotBlank() && emailError == null
+    val canLogin =
+        email.isNotBlank() &&
+            emailError == null &&
+            password.isNotBlank()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
@@ -97,7 +100,9 @@ fun LoginForm(
             enabled = canLogin,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black
+                contentColor = Color.Black,
+                disabledContainerColor = Color(0xFF14B8A6).copy(alpha = 0.22f),
+                disabledContentColor = Color.White.copy(alpha = 0.70f)
             ),
             shape = RoundedCornerShape(14.dp)
         ) {

@@ -93,7 +93,9 @@ fun RegisterForm(
             enabled = canRegister,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black
+                contentColor = Color.Black,
+                disabledContainerColor = Color(0xFF14B8A6).copy(alpha = 0.22f),
+                disabledContentColor = Color.White.copy(alpha = 0.70f)
             ),
             shape = RoundedCornerShape(14.dp)
         ) {
