@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.security.EmailPolicy
 
 
 @Composable
@@ -27,19 +28,34 @@ internal fun ForgotPasswordEmailForm(
     onBackToLogin: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
+    var isEmailFocused by remember { mutableStateOf(false) }
+    var emailWasFocused by remember { mutableStateOf(false) }
+
+    val emailError = EmailPolicy.validationError(email)
+    val showEmailError =
+        !isEmailFocused && emailWasFocused &&
+            email.isNotBlank() && emailError != null
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
             value = email,
             onValueChange = { email = it },
             label = "Email",
-            keyboardType = KeyboardType.Email
+            keyboardType = KeyboardType.Email,
+            isError = showEmailError,
+            supportingText = if (showEmailError) emailError else null,
+            onFocusChanged = { focused ->
+                isEmailFocused = focused
+                if (focused) {
+                    emailWasFocused = true
+                }
+            }
         )
 
         Button(
             onClick = { onSubmit(email.trim()) },
             modifier = Modifier.fillMaxWidth(),
-            enabled = email.isNotBlank(),
+            enabled = email.isNotBlank() && emailError == null,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF14B8A6),
                 contentColor = Color.Black

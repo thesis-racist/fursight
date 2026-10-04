@@ -1,6 +1,5 @@
 package com.thesis.fursight.feature.auth.presentation.viewmodel
 
-import com.thesis.fursight.core.security.PasswordPolicy
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.test.MainDispatcherRule
@@ -111,8 +110,11 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun `should reject password outside hosted policy`() = runTest {
+    fun `should update password without client policy gate`() = runTest {
         val repository = repository()
+        coEvery {
+            repository.updatePasswordWithMetadata(any())
+        } returns Result.success(Unit)
         var success: Boolean? = null
         var message: String? = null
         val viewModel = AuthViewModel(repository)
@@ -127,31 +129,35 @@ class AuthViewModelTest {
         )
         advanceUntilIdle()
 
-        assertFalse(success ?: true)
-        assertEquals(PasswordPolicy.REQUIREMENTS_MESSAGE, message)
-        coVerify(exactly = 0) {
-            repository.updatePasswordWithMetadata(any())
+        assertEquals(true, success)
+        assertNull(message)
+        coVerify(exactly = 1) {
+            repository.updatePasswordWithMetadata("weak")
         }
     }
 
     @Test
-    fun `should reject signup password outside hosted policy`() = runTest {
+    fun `should sign up without client password policy gate`() = runTest {
         val repository = repository()
+        coEvery {
+            repository.signUp(any(), any())
+        } returns Result.success(Unit)
+        var otpSent = false
         val viewModel = AuthViewModel(repository)
         advanceUntilIdle()
 
         viewModel.signUp(
             email = "user@example.com",
             password = "weak",
-            onOtpSent = {}
+            onOtpSent = { otpSent = true }
         )
         advanceUntilIdle()
 
-        assertEquals(
-            PasswordPolicy.REQUIREMENTS_MESSAGE,
-            viewModel.authError.value
-        )
-        coVerify(exactly = 0) { repository.signUp(any(), any()) }
+        assertTrue(otpSent)
+        assertNull(viewModel.authError.value)
+        coVerify(exactly = 1) {
+            repository.signUp("user@example.com", "weak")
+        }
     }
 
     @Test
@@ -275,5 +281,72 @@ class AuthViewModelTest {
                     ignoreCase = true
                 )
             )
+        }
+
+    @Test
+    fun `should not call repository when sign in email is invalid`() =
+        runTest {
+            val repository = repository()
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signIn(
+                email = "not-an-email",
+                password = "secret",
+                rememberMe = true,
+                onSuccess = { completed = true }
+            )
+            advanceUntilIdle()
+
+            assertFalse(completed)
+            assertFalse(viewModel.isLoggedIn.value)
+            assertFalse(viewModel.isLoading.value)
+            assertNull(viewModel.authError.value)
+            coVerify(exactly = 0) {
+                repository.signIn(any(), any())
+            }
+        }
+
+    @Test
+    fun `should not call repository when sign up email is invalid`() =
+        runTest {
+            val repository = repository()
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signUp(
+                email = "not-an-email",
+                password = "StrongPass9!",
+                onOtpSent = {}
+            )
+            advanceUntilIdle()
+
+            assertEquals(EmailAuthStep.None, viewModel.emailAuthStep.value)
+            assertNull(viewModel.authError.value)
+            coVerify(exactly = 0) {
+                repository.signUp(any(), any())
+            }
+        }
+
+    @Test
+    fun `password reset email invalid does not call repository`() =
+        runTest {
+            val repository = repository()
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.sendPasswordResetEmail("not-an-email") {
+                completed = true
+            }
+            advanceUntilIdle()
+
+            assertFalse(completed)
+            assertNull(viewModel.pendingPasswordResetEmail.value)
+            assertNull(viewModel.authError.value)
+            coVerify(exactly = 0) {
+                repository.sendPasswordResetEmail(any())
+            }
         }
 }

@@ -25,7 +25,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.core.security.PasswordPolicy
 
 @Composable
 internal fun PasswordEditorDialog(
@@ -56,17 +55,14 @@ internal fun PasswordEditorDialog(
         "Add a password to enable email/password login alongside Google Sign-In."
     }
 
-    val passwordError = PasswordPolicy.validationError(newPassword)
-    val isPasswordValid = passwordError == null
     val doPasswordsMatch =
         newPassword == confirmPassword && newPassword.isNotBlank()
 
     val canSubmit = if (hasPassword) {
         currentPassword.isNotBlank() &&
-            isPasswordValid &&
             doPasswordsMatch
     } else {
-        isPasswordValid && doPasswordsMatch
+        doPasswordsMatch
     }
 
     AlertDialog(
@@ -149,15 +145,6 @@ internal fun PasswordEditorDialog(
                                 } else {
                                     "Show password"
                                 }
-                            )
-                        }
-                    },
-                    isError = newPassword.isNotBlank() && !isPasswordValid,
-                    supportingText = {
-                        if (newPassword.isNotBlank() && !isPasswordValid) {
-                            Text(
-                                text = passwordError.orEmpty(),
-                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }

@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.core.security.PasswordPolicy
+import com.thesis.fursight.core.security.EmailPolicy
 
 @Composable
 fun RegisterForm(
@@ -33,19 +33,34 @@ fun RegisterForm(
     var confirm by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
+    var isEmailFocused by remember { mutableStateOf(false) }
+    var emailWasFocused by remember { mutableStateOf(false) }
 
-    val passwordError = PasswordPolicy.validationError(password)
+    val emailError = EmailPolicy.validationError(email)
+    val showEmailError =
+        !isEmailFocused && emailWasFocused &&
+            email.isNotBlank() && emailError != null
     val canRegister =
         email.isNotBlank() &&
-            passwordError == null &&
+            emailError == null &&
+            password.isNotBlank() &&
             password == confirm
+    val passwordsMismatch = confirm.isNotBlank() && password != confirm
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
             value = email,
             onValueChange = { email = it },
             label = "Email",
-            keyboardType = KeyboardType.Email
+            keyboardType = KeyboardType.Email,
+            isError = showEmailError,
+            supportingText = if (showEmailError) emailError else null,
+            onFocusChanged = { focused ->
+                isEmailFocused = focused
+                if (focused) {
+                    emailWasFocused = true
+                }
+            }
         )
 
         AuthTextField(
@@ -58,6 +73,8 @@ fun RegisterForm(
             onTogglePassword = { showPassword = !showPassword }
         )
 
+        PasswordStrengthMeter(password = password)
+
         AuthTextField(
             value = confirm,
             onValueChange = { confirm = it },
@@ -65,22 +82,10 @@ fun RegisterForm(
             keyboardType = KeyboardType.Password,
             isPassword = true,
             showPassword = showConfirm,
-            onTogglePassword = { showConfirm = !showConfirm }
+            onTogglePassword = { showConfirm = !showConfirm },
+            isError = passwordsMismatch,
+            supportingText = if (passwordsMismatch) "Passwords do not match" else null
         )
-
-        if (password.isNotBlank() && passwordError != null) {
-            Text(
-                text = passwordError,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        } else if (confirm.isNotBlank() && password != confirm) {
-            Text(
-                text = "Passwords do not match",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
 
         Button(
             onClick = { onCreateAccount(email.trim(), password) },

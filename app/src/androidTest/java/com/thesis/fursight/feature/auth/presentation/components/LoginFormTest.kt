@@ -1,10 +1,12 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.thesis.fursight.core.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
@@ -69,5 +71,125 @@ class LoginFormTest {
         composeRule.onNodeWithText("Forgot Password?").performClick()
 
         composeRule.runOnIdle { assertTrue(clicked) }
+    }
+
+    @Test
+    fun test_login_does_not_show_inline_error_while_typing() {
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> },
+                    onGoogleSignIn = {},
+                    onGoRegister = {},
+                    onForgotPassword = {}
+                )
+            }
+        }
+
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performTextInput("not-an-email")
+
+        composeRule
+            .onNodeWithText("Please enter a valid email address")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun test_login_shows_inline_error_after_leaving_email_field() {
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> },
+                    onGoogleSignIn = {},
+                    onGoRegister = {},
+                    onForgotPassword = {}
+                )
+            }
+        }
+
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performTextInput("not-an-email")
+        composeRule
+            .onNodeWithText("Please enter a valid email address")
+            .assertDoesNotExist()
+
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Password"))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+
+        composeRule
+            .onNodeWithText("Please enter a valid email address")
+            .assertExists()
+    }
+
+    @Test
+    fun test_login_clears_inline_error_when_email_becomes_valid() {
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> },
+                    onGoogleSignIn = {},
+                    onGoRegister = {},
+                    onForgotPassword = {}
+                )
+            }
+        }
+
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performTextInput("not-an-email")
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Password"))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule
+            .onNodeWithText("Please enter a valid email address")
+            .assertExists()
+
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performTextInput("@example.com")
+
+        composeRule
+            .onNodeWithText("Please enter a valid email address")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun test_login_does_not_submit_invalid_email() {
+        var submitted = false
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> submitted = true },
+                    onGoogleSignIn = {},
+                    onGoRegister = {},
+                    onForgotPassword = {}
+                )
+            }
+        }
+
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performTextInput("not-an-email")
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Password"))
+            .performTextInput("secret")
+        composeRule.onNodeWithText("Login").performClick()
+
+        composeRule.runOnIdle { assertTrue(!submitted) }
     }
 }
