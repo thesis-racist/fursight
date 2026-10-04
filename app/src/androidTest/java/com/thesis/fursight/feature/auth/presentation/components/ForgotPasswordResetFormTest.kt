@@ -25,15 +25,21 @@ class ForgotPasswordResetFormTest {
     }
 
     @Test
-    fun test_reset_shows_length_hint_below_eight_characters() {
+    fun test_reset_shows_only_length_rule_below_eight_characters() {
         setContent()
         composeRule
             .onNode(hasSetTextAction() and hasText("New password"))
             .performTextInput("short")
 
         composeRule
-            .onNodeWithText("Password should have at least 8 characters.")
+            .onNodeWithText("Password must be at least 8 characters")
             .assertExists()
+        composeRule
+            .onNodeWithText("Letters and a number")
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText("An uppercase letter or a symbol")
+            .assertDoesNotExist()
         composeRule.onNodeWithText("Weak").assertDoesNotExist()
     }
 
@@ -45,8 +51,14 @@ class ForgotPasswordResetFormTest {
             .performTextInput("fursight")
 
         composeRule
-            .onNodeWithText("Password should have at least 8 characters.")
-            .assertDoesNotExist()
+            .onNodeWithText("Password must be at least 8 characters")
+            .assertExists()
+        composeRule
+            .onNodeWithText("Letters and a number")
+            .assertExists()
+        composeRule
+            .onNodeWithText("An uppercase letter or a symbol")
+            .assertExists()
         composeRule.onNodeWithText("Weak").assertExists()
     }
 

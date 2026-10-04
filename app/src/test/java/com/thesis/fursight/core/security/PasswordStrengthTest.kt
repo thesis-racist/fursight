@@ -1,7 +1,9 @@
 package com.thesis.fursight.core.security
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PasswordStrengthTest {
@@ -87,6 +89,51 @@ class PasswordStrengthTest {
         assertEquals(
             PasswordStrength.STRONG,
             PasswordStrengthPolicy.evaluate("Fur9!abc")
+        )
+    }
+
+    @Test
+    fun `checklist starts unsatisfied for blank password`() {
+        val items = PasswordStrengthPolicy.checklist("")
+
+        assertEquals(3, items.size)
+        items.forEach { assertFalse(it.satisfied) }
+    }
+
+    @Test
+    fun `checklist length rule requires eight characters`() {
+        assertFalse(
+            PasswordStrengthPolicy.checklist("furs")[0].satisfied
+        )
+        assertTrue(
+            PasswordStrengthPolicy.checklist("fursight")[0].satisfied
+        )
+    }
+
+    @Test
+    fun `checklist digit rule requires letters and a digit`() {
+        val withDigit = PasswordStrengthPolicy.checklist("fursight9")
+        assertTrue(withDigit[1].satisfied)
+        assertFalse(withDigit[2].satisfied)
+
+        val digitsOnly = PasswordStrengthPolicy.checklist("12345678")
+        assertTrue(digitsOnly[0].satisfied)
+        assertFalse(digitsOnly[1].satisfied)
+    }
+
+    @Test
+    fun `checklist complexity rule accepts uppercase or symbol`() {
+        assertTrue(
+            PasswordStrengthPolicy.checklist("FurSight9")
+                .all { it.satisfied }
+        )
+        assertTrue(
+            PasswordStrengthPolicy.checklist("fursight9!")
+                .all { it.satisfied }
+        )
+        assertFalse(
+            PasswordStrengthPolicy.checklist("fursight9")
+                .all { it.satisfied }
         )
     }
 }

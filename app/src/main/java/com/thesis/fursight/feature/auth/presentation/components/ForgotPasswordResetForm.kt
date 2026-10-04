@@ -35,6 +35,7 @@ fun ForgotPasswordResetForm(
     val canSubmit =
         password.isNotBlank() &&
             password == confirmPassword
+    val passwordsMismatch = confirmPassword.isNotBlank() && password != confirmPassword
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
@@ -56,17 +57,10 @@ fun ForgotPasswordResetForm(
             keyboardType = KeyboardType.Password,
             isPassword = true,
             showPassword = showConfirm,
-            onTogglePassword = { showConfirm = !showConfirm }
+            onTogglePassword = { showConfirm = !showConfirm },
+            isError = passwordsMismatch,
+            supportingText = if (passwordsMismatch) "Passwords do not match" else null
         )
-
-
-        if (confirmPassword.isNotBlank() && password != confirmPassword) {
-            Text(
-                text = "Passwords do not match",
-                color = Color(0xFFFF6B6B),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
 
         Button(
             onClick = { onSubmit(password) },

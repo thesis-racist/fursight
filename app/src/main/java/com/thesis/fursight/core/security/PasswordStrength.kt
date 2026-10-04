@@ -6,11 +6,19 @@ enum class PasswordStrength {
     STRONG
 }
 
+data class ChecklistItem(
+    val label: String,
+    val satisfied: Boolean
+)
+
 object PasswordStrengthPolicy {
     const val MIN_LENGTH = 8
 
-    const val TOO_SHORT_MESSAGE =
-        "Password should have at least $MIN_LENGTH characters."
+    const val CHECKLIST_LENGTH = "Password must be at least 8 characters"
+
+    const val CHECKLIST_DIGIT = "Letters and a number"
+
+    const val CHECKLIST_COMPLEXITY = "An uppercase letter or a symbol"
 
     fun evaluate(password: String): PasswordStrength? {
         if (password.isBlank() || password.length < MIN_LENGTH) return null
@@ -27,4 +35,21 @@ object PasswordStrengthPolicy {
             PasswordStrength.MODERATE
         }
     }
+
+    fun checklist(password: String): List<ChecklistItem> = listOf(
+        ChecklistItem(
+            label = CHECKLIST_LENGTH,
+            satisfied = password.length >= MIN_LENGTH
+        ),
+        ChecklistItem(
+            label = CHECKLIST_DIGIT,
+            satisfied = password.any { it.isLetter() } &&
+                password.any { it.isDigit() }
+        ),
+        ChecklistItem(
+            label = CHECKLIST_COMPLEXITY,
+            satisfied = password.any { it.isUpperCase() } ||
+                password.any { !it.isLetter() && !it.isDigit() }
+        )
+    )
 }

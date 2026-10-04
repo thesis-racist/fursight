@@ -45,6 +45,7 @@ fun RegisterForm(
             emailError == null &&
             password.isNotBlank() &&
             password == confirm
+    val passwordsMismatch = confirm.isNotBlank() && password != confirm
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
@@ -81,16 +82,10 @@ fun RegisterForm(
             keyboardType = KeyboardType.Password,
             isPassword = true,
             showPassword = showConfirm,
-            onTogglePassword = { showConfirm = !showConfirm }
+            onTogglePassword = { showConfirm = !showConfirm },
+            isError = passwordsMismatch,
+            supportingText = if (passwordsMismatch) "Passwords do not match" else null
         )
-
-        if (confirm.isNotBlank() && password != confirm) {
-            Text(
-                text = "Passwords do not match",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
 
         Button(
             onClick = { onCreateAccount(email.trim(), password) },

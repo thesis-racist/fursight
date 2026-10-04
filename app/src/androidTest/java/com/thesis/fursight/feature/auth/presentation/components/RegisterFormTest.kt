@@ -26,25 +26,37 @@ class RegisterFormTest {
     }
 
     @Test
-    fun test_register_shows_no_hint_or_meter_when_password_empty() {
+    fun test_register_hides_checklist_when_password_empty() {
         setContent()
 
         composeRule
-            .onNodeWithText("Password should have at least 8 characters.")
+            .onNodeWithText("Password must be at least 8 characters")
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText("Letters and a number")
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText("An uppercase letter or a symbol")
             .assertDoesNotExist()
         composeRule.onNodeWithText("Weak").assertDoesNotExist()
     }
 
     @Test
-    fun test_register_shows_length_hint_below_eight_characters() {
+    fun test_register_shows_only_length_rule_below_eight_characters() {
         setContent()
         composeRule
             .onNode(hasSetTextAction() and hasText("Password"))
             .performTextInput("abc")
 
         composeRule
-            .onNodeWithText("Password should have at least 8 characters.")
+            .onNodeWithText("Password must be at least 8 characters")
             .assertExists()
+        composeRule
+            .onNodeWithText("Letters and a number")
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText("An uppercase letter or a symbol")
+            .assertDoesNotExist()
         composeRule.onNodeWithText("Weak").assertDoesNotExist()
     }
 
@@ -56,8 +68,14 @@ class RegisterFormTest {
             .performTextInput("fursight")
 
         composeRule
-            .onNodeWithText("Password should have at least 8 characters.")
-            .assertDoesNotExist()
+            .onNodeWithText("Password must be at least 8 characters")
+            .assertExists()
+        composeRule
+            .onNodeWithText("Letters and a number")
+            .assertExists()
+        composeRule
+            .onNodeWithText("An uppercase letter or a symbol")
+            .assertExists()
         composeRule.onNodeWithText("Weak").assertExists()
     }
 
