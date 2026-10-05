@@ -1,13 +1,18 @@
 package com.thesis.fursight.feature.users.di
 
 import com.thesis.fursight.feature.users.data.local.UserProfileStore
+import com.thesis.fursight.feature.users.data.remote.SupabaseAccountDeletionDataSource
 import com.thesis.fursight.feature.users.data.remote.SupabaseUserProfileDataSource
 import com.thesis.fursight.feature.users.data.repository.DefaultUserProfileRepository
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
 import com.thesis.fursight.feature.users.presentation.viewmodel.ProfileViewModel
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
+
+private const val ACCOUNT_DELETION_TIMEOUT_SECONDS = 30L
 
 val userModule = module {
     single {
@@ -18,11 +23,25 @@ val userModule = module {
         )
     }
     single { UserProfileStore(androidContext()) }
+    single {
+        OkHttpClient.Builder()
+            .callTimeout(ACCOUNT_DELETION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .connectTimeout(ACCOUNT_DELETION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(ACCOUNT_DELETION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
+    single {
+        SupabaseAccountDeletionDataSource(
+            auth = get(),
+            client = get()
+        )
+    }
     single<UserProfileRepository> {
         DefaultUserProfileRepository(
             context = androidContext(),
             localStore = get(),
-            remoteDataSource = get()
+            remoteDataSource = get(),
+            accountDeletionDataSource = get()
         )
     }
     viewModel {

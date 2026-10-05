@@ -52,6 +52,7 @@ The architecture migration and production hardening are complete. New and change
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
+- Account deletion: authenticated `delete-account` purges the caller's Storage objects and removes the Supabase Auth user, cascading every durable table
 - Networking: Ktor for Supabase; OkHttp for authenticated Edge Function clients
 - AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Edge Function and the Hugging Face Space
 - FurSight AI conversation is text-only and uses the current Phi-4-mini-instruct deployment. Chat has no file or image upload action.
@@ -104,9 +105,10 @@ Apply migrations and deploy the authenticated Edge Functions to the correct link
 supabase db push
 supabase functions deploy pet-care-chat
 supabase functions deploy vet-clinic-search
+supabase functions deploy delete-account
 ```
 
-Do not deploy `pet-care-chat` or `vet-clinic-search` with `--no-verify-jwt`.
+Do not deploy `pet-care-chat`, `vet-clinic-search`, or `delete-account` with `--no-verify-jwt`.
 
 ## Common Commands
 
@@ -193,6 +195,9 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Reminder generation must remain server-controlled; clients may read notifications and update only `read_at` and `dismissed_at`.
 - FCM registration tokens are confidential server-side routing identifiers; never log them or expose push-delivery tables through client grants.
 - `dispatch-push-notifications` disables platform JWT verification only because Supabase Cron cannot provide a user JWT; the function must reject every request without the matching `PUSH_DISPATCH_SECRET`.
+- Account deletion must remain server-controlled. The Android app has only the anon key, so it can never delete an Auth user directly; it must call the authenticated `delete-account` Edge Function, which resolves the target user solely from the verified JWT and never from a request body.
+- `delete-account` must purge the caller's `avatars`, `pet-images`, and `medical-records` Storage objects before removing the Auth user. Postgres cascades do not clean `storage.objects`, and the row-level context needed to reach those objects is gone once the Auth row is deleted.
+- Account deletion is a hard delete and is unrecoverable. There is no grace period or tombstone.
 - Do not persist notification payloads containing medical notes, provider names, attachment filenames, or Storage paths.
 
 ## Current Product Limitations
@@ -208,6 +213,8 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
+- Account deletion is a hard delete. The confirmation gate is a typed `DELETE` phrase only; there is no password re-authentication, so it prevents accidents rather than a hostile attacker who already holds the session.
+- If account deletion fails offline, the local DataStore profile cache is retained until the user signs out; remote data is untouched.
 
 ## Change Policy
 

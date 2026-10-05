@@ -128,6 +128,30 @@ class ProfileViewModel(
         }
     }
 
+    fun deleteAccount(onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val user = currentUserProvider.getCurrentUser()
+            if (user == null) {
+                errorMessage.value = "No authenticated user."
+                onComplete(false)
+                return@launch
+            }
+            isLoading.value = true
+            profileRepository.deleteAccount()
+                .onSuccess {
+                    profileRepository.clearCachedProfile()
+                    isLoading.value = false
+                    onComplete(true)
+                }
+                .onFailure {
+                    isLoading.value = false
+                    errorMessage.value =
+                        "Your account could not be deleted. Please try again."
+                    onComplete(false)
+                }
+        }
+    }
+
     fun clearUserProfile() {
         viewModelScope.launch { profileRepository.clearCachedProfile() }
     }

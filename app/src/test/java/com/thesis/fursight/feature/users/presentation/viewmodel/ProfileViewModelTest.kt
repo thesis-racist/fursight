@@ -152,6 +152,52 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun `should clear cached profile after successful account deletion`() = runTest {
+        every { currentUserProvider.getCurrentUser() } returns
+            AuthenticatedUser("user-1", "user@example.com")
+        coEvery { repository.deleteAccount() } returns Result.success(Unit)
+        coEvery { repository.clearCachedProfile() } returns Unit
+        var succeeded: Boolean? = null
+        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect()
+        }
+
+        viewModel.deleteAccount { succeeded = it }
+        advanceUntilIdle()
+
+        assertTrue(succeeded ?: false)
+        assertNull(viewModel.state.value.errorMessage)
+        assertFalse(viewModel.state.value.isLoading)
+        coVerify(exactly = 1) { repository.deleteAccount() }
+        coVerify(exactly = 1) { repository.clearCachedProfile() }
+    }
+
+    @Test
+    fun `should keep profile and expose error when account deletion fails`() = runTest {
+        every { currentUserProvider.getCurrentUser() } returns
+            AuthenticatedUser("user-1", "user@example.com")
+        coEvery { repository.deleteAccount() } returns
+            Result.failure(IllegalStateException("offline"))
+        var succeeded: Boolean? = null
+        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect()
+        }
+
+        viewModel.deleteAccount { succeeded = it }
+        advanceUntilIdle()
+
+        assertFalse(succeeded ?: true)
+        assertEquals(
+            "Your account could not be deleted. Please try again.",
+            viewModel.state.value.errorMessage
+        )
+        assertFalse(viewModel.state.value.isLoading)
+        coVerify(exactly = 0) { repository.clearCachedProfile() }
+    }
+
+    @Test
     fun `should clear profile and error`() = runTest {
         every { currentUserProvider.getCurrentUser() } returns null
         coEvery { repository.clearCachedProfile() } returns Unit

@@ -158,6 +158,19 @@ internal fun DashboardScaffold(
                 onNotificationsChange = { notificationsEnabled = it },
                 onRemindersChange = { remindersEnabled = it },
                 onAiSuggestionsChange = { aiSuggestionsEnabled = it },
+                onDeleteAccount = {
+                    profileVm.deleteAccount { success ->
+                        if (success) {
+                            petsVm.clearPets()
+                            logsVm.clearLogs()
+                            profileVm.clearUserProfile()
+                            authVm.logout {
+                                onRequireLogin()
+                            }
+                        }
+                    }
+                },
+                isDeletingAccount = profileState.isLoading,
                 onSignOut = {
                     route = DashboardRoute.Main
                     onRequireLogin()

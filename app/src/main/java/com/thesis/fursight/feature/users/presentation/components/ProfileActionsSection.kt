@@ -18,7 +18,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ProfileActionsSection(
     onSave: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -55,6 +56,23 @@ internal fun ProfileActionsSection(
             )
         ) {
             Text("Sign Out")
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedButton(
+            onClick = onDeleteAccount,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = colors.error
+            ),
+            border = BorderStroke(
+                width = 1.dp,
+                color = colors.error.copy(alpha = 0.5f)
+            )
+        ) {
+            Text("Delete Account")
         }
     }
 }

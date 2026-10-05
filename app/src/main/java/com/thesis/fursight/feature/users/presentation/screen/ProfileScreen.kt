@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.ui.theme.ThemePreference
 import com.thesis.fursight.feature.users.domain.model.UserProfile
+import com.thesis.fursight.feature.users.presentation.components.DeleteAccountDialog
 import com.thesis.fursight.feature.users.presentation.components.PasswordEditorDialog
 import com.thesis.fursight.feature.users.presentation.components.ProfileAccountSection
 import com.thesis.fursight.feature.users.presentation.components.ProfileActionsSection
@@ -48,6 +49,8 @@ internal fun ProfileScreen(
     onRemindersChange: (Boolean) -> Unit,
     onAiSuggestionsChange: (Boolean) -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit = {},
+    isDeletingAccount: Boolean = false,
     onAddPassword: (
         currentPassword: String?,
         newPassword: String,
@@ -67,6 +70,10 @@ internal fun ProfileScreen(
     }
 
     var showPasswordDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var showDeleteDialog by remember {
         mutableStateOf(false)
     }
 
@@ -143,11 +150,27 @@ internal fun ProfileScreen(
                         editedName.trim().ifBlank { displayName }
                     )
                 },
-                onSignOut = onSignOut
+                onSignOut = onSignOut,
+                onDeleteAccount = {
+                    showDeleteDialog = true
+                }
             )
 
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showDeleteDialog) {
+        DeleteAccountDialog(
+            isDeleting = isDeletingAccount,
+            onDismiss = {
+                showDeleteDialog = false
+            },
+            onConfirm = {
+                showDeleteDialog = false
+                onDeleteAccount()
+            }
+        )
     }
 
     if (showPasswordDialog) {
