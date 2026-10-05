@@ -13,12 +13,8 @@ data class UserProfile(
 ) {
 
 
-    fun getDisplayNameOrDefault(): String {
-        return when (authProvider) {
-            AuthProvider.GOOGLE -> displayName ?: email?.substringBefore("@") ?: "User"
-            AuthProvider.EMAIL -> displayName ?: "Pet Owner"
-        }
-    }
+    fun getDisplayNameOrDefault(): String =
+        displayName?.takeIf { it.isNotBlank() }.orEmpty()
 
 
     fun hasAvatar(): Boolean = !avatarUrl.isNullOrBlank()
