@@ -11,12 +11,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun ProfileAccountSection(
     displayName: String,
     onDisplayNameChange: (String) -> Unit,
+    onDisplayNameFocusChange: (Boolean) -> Unit = {},
     email: String,
     hasPassword: Boolean,
     hasGoogleIdentity: Boolean,
@@ -30,10 +32,14 @@ internal fun ProfileAccountSection(
         OutlinedTextField(
             value = displayName,
             onValueChange = onDisplayNameChange,
-            modifier = Modifier.fillMaxWidth(),
             label = { Text("Display Name") },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focus ->
+                    onDisplayNameFocusChange(focus.isFocused)
+                }
         )
 
         Spacer(modifier = Modifier.height(14.dp))

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -17,7 +16,6 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun ProfileActionsSection(
-    onSave: () -> Unit,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit
 ) {
@@ -27,33 +25,13 @@ internal fun ProfileActionsSection(
         title = "Actions"
     ) {
         Button(
-            onClick = onSave,
+            onClick = onSignOut,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.primary,
                 contentColor = colors.onPrimary
             ),
             shape = RoundedCornerShape(14.dp)
-        ) {
-            Text("Save Changes")
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        HorizontalDivider(
-            color = colors.outlineVariant
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedButton(
-            onClick = onSignOut,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(
-                width = 1.dp,
-                color = colors.outlineVariant.copy(alpha = 0.45f)
-            )
         ) {
             Text("Sign Out")
         }

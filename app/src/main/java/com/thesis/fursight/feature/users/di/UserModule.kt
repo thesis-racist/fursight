@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.users.di
 
+import com.thesis.fursight.feature.users.data.local.UserPreferencesStore
 import com.thesis.fursight.feature.users.data.local.UserProfileStore
 import com.thesis.fursight.feature.users.data.remote.SupabaseAccountDeletionDataSource
 import com.thesis.fursight.feature.users.data.remote.SupabaseUserProfileDataSource
@@ -23,6 +24,7 @@ val userModule = module {
         )
     }
     single { UserProfileStore(androidContext()) }
+    single { UserPreferencesStore(androidContext()) }
     single {
         OkHttpClient.Builder()
             .callTimeout(ACCOUNT_DELETION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -47,7 +49,8 @@ val userModule = module {
     viewModel {
         ProfileViewModel(
             currentUserProvider = get(),
-            profileRepository = get()
+            profileRepository = get(),
+            preferencesStore = get()
         )
     }
 }

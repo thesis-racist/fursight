@@ -3,7 +3,9 @@ package com.thesis.fursight.feature.users.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.core.domain.CurrentUserProvider
+import com.thesis.fursight.feature.users.data.local.UserPreferencesStore
 import com.thesis.fursight.feature.users.domain.model.AuthProvider
+import com.thesis.fursight.feature.users.domain.model.UserPreferences
 import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
 import com.thesis.fursight.feature.users.presentation.state.ProfileUiState
@@ -16,10 +18,18 @@ import kotlinx.coroutines.launch
 
 class ProfileViewModel(
     private val currentUserProvider: CurrentUserProvider,
-    private val profileRepository: UserProfileRepository
+    private val profileRepository: UserProfileRepository,
+    private val preferencesStore: UserPreferencesStore
 ) : ViewModel() {
     private val isLoading = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
+
+    val preferences: StateFlow<UserPreferences> = preferencesStore.preferences
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = UserPreferences()
+        )
 
     val state: StateFlow<ProfileUiState> = combine(
         profileRepository.profile,
@@ -93,6 +103,12 @@ class ProfileViewModel(
                     errorMessage.value = "Failed to update display name."
                     onComplete(false)
                 }
+        }
+    }
+
+    fun updatePreferences(preferences: UserPreferences) {
+        viewModelScope.launch {
+            preferencesStore.save(preferences)
         }
     }
 
