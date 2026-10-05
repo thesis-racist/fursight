@@ -108,7 +108,7 @@ internal fun DashboardScaffold(
 
     var notificationsEnabled by rememberSaveable { mutableStateOf(true) }
     var remindersEnabled by rememberSaveable { mutableStateOf(true) }
-    var aiSuggestionsEnabled by rememberSaveable { mutableStateOf(true) }
+    val aiSuggestionsEnabled by profileVm.aiSuggestionsEnabled.collectAsState()
 
     val today by produceState(initialValue = LocalDate.now()) {
         while (true) {
@@ -157,7 +157,7 @@ internal fun DashboardScaffold(
                 onThemeChange = { themeVm.setThemePreference(it) },
                 onNotificationsChange = { notificationsEnabled = it },
                 onRemindersChange = { remindersEnabled = it },
-                onAiSuggestionsChange = { aiSuggestionsEnabled = it },
+                onAiSuggestionsChange = profileVm::setAiSuggestionsEnabled,
                 onSignOut = {
                     route = DashboardRoute.Main
                     onRequireLogin()

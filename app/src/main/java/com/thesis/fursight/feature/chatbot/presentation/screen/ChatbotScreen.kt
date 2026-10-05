@@ -47,7 +47,9 @@ import com.thesis.fursight.feature.chatbot.presentation.components.ChatHistorySc
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatMessageList
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatbotTopBar
 import com.thesis.fursight.feature.chatbot.presentation.components.PetPickerBottomSheet
+import com.thesis.fursight.feature.chatbot.presentation.components.SuggestionChipRow
 import com.thesis.fursight.feature.chatbot.presentation.state.QuickScope
+import com.thesis.fursight.feature.chatbot.presentation.state.suggestedPromptsFor
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
 import coil.compose.AsyncImage
 import org.koin.androidx.compose.koinViewModel
@@ -69,6 +71,7 @@ fun ChatbotScreen(
     val isAiLoading by vm.isLoading.collectAsState()
     val isHistoryLoading by vm.isHistoryLoading.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
+    val suggestionsEnabled by vm.suggestionsEnabled.collectAsState()
     val listState = rememberLazyListState()
     val pickerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -264,8 +267,18 @@ fun ChatbotScreen(
                     selectedPetIds = selectedPetIds,
                     messages = messages,
                     isAiLoading = isAiLoading,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.weight(1f)
                 )
+
+                if (suggestionsEnabled && messages.isEmpty() && !isAiLoading) {
+                    SuggestionChipRow(
+                        prompts = suggestedPromptsFor(pets, selectedPetIds),
+                        onPromptSelected = { prompt ->
+                            pendingDraft = prompt
+                            vm.sendMessage(selectedPetIds, prompt)
+                        }
+                    )
+                }
             }
         }
 

@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.users.di
 
+import com.thesis.fursight.core.domain.AiSuggestionsProvider
 import com.thesis.fursight.feature.users.data.local.UserProfileStore
 import com.thesis.fursight.feature.users.data.remote.SupabaseUserProfileDataSource
 import com.thesis.fursight.feature.users.data.repository.DefaultUserProfileRepository
@@ -28,7 +29,8 @@ val userModule = module {
     viewModel {
         ProfileViewModel(
             currentUserProvider = get(),
-            profileRepository = get()
+            profileRepository = get(),
+            aiSuggestionsProvider = get<AiSuggestionsProvider>()
         )
     }
 }

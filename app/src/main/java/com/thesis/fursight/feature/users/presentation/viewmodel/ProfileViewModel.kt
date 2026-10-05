@@ -2,6 +2,8 @@ package com.thesis.fursight.feature.users.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thesis.fursight.core.domain.AI_SUGGESTIONS_DEFAULT_ENABLED
+import com.thesis.fursight.core.domain.AiSuggestionsProvider
 import com.thesis.fursight.core.domain.CurrentUserProvider
 import com.thesis.fursight.feature.users.domain.model.AuthProvider
 import com.thesis.fursight.feature.users.domain.model.UserProfile
@@ -16,7 +18,8 @@ import kotlinx.coroutines.launch
 
 class ProfileViewModel(
     private val currentUserProvider: CurrentUserProvider,
-    private val profileRepository: UserProfileRepository
+    private val profileRepository: UserProfileRepository,
+    private val aiSuggestionsProvider: AiSuggestionsProvider
 ) : ViewModel() {
     private val isLoading = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
@@ -32,6 +35,17 @@ class ProfileViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ProfileUiState()
     )
+
+    val aiSuggestionsEnabled: StateFlow<Boolean> =
+        aiSuggestionsProvider.enabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AI_SUGGESTIONS_DEFAULT_ENABLED
+        )
+
+    fun setAiSuggestionsEnabled(enabled: Boolean) {
+        viewModelScope.launch { aiSuggestionsProvider.setEnabled(enabled) }
+    }
 
     fun refreshUserProfile(onComplete: () -> Unit = {}) {
         viewModelScope.launch {

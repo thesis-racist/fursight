@@ -1,5 +1,7 @@
 package com.thesis.fursight.feature.users.presentation.viewmodel
 
+import com.thesis.fursight.core.domain.AI_SUGGESTIONS_DEFAULT_ENABLED
+import com.thesis.fursight.core.domain.AiSuggestionsProvider
 import com.thesis.fursight.core.domain.CurrentUserProvider
 import com.thesis.fursight.feature.users.domain.model.AuthProvider
 import com.thesis.fursight.core.model.AuthenticatedUser
@@ -12,6 +14,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -32,6 +35,13 @@ class ProfileViewModelTest {
 
     private val profileFlow = MutableStateFlow<UserProfile?>(null)
     private val currentUserProvider = mockk<CurrentUserProvider>()
+    private val suggestionsFlow = MutableStateFlow(AI_SUGGESTIONS_DEFAULT_ENABLED)
+    private val suggestionsProvider = object : AiSuggestionsProvider {
+        override val enabled: Flow<Boolean> = suggestionsFlow
+        override suspend fun setEnabled(enabled: Boolean) {
+            suggestionsFlow.value = enabled
+        }
+    }
     private val repository = mockk<UserProfileRepository>().also { repository ->
         every { repository.profile } returns profileFlow
     }
@@ -41,7 +51,7 @@ class ProfileViewModelTest {
         val profile = testProfile()
         profileFlow.value = profile
         every { currentUserProvider.getCurrentUser() } returns null
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = ProfileViewModel(currentUserProvider, repository, suggestionsProvider)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect()
         }
@@ -54,7 +64,7 @@ class ProfileViewModelTest {
     fun `should complete refresh without repository call when no user exists`() = runTest {
         every { currentUserProvider.getCurrentUser() } returns null
         var completed = false
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = ProfileViewModel(currentUserProvider, repository, suggestionsProvider)
 
         viewModel.refreshUserProfile { completed = true }
         advanceUntilIdle()
@@ -70,7 +80,7 @@ class ProfileViewModelTest {
         coEvery { repository.cacheUserProfile(any()) } returns Unit
         coEvery { repository.upsertUserProfile(any()) } returns Result.success(Unit)
         var completed = false
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = ProfileViewModel(currentUserProvider, repository, suggestionsProvider)
 
         viewModel.saveGoogleUserProfile(
             displayName = "Google User",
@@ -97,7 +107,7 @@ class ProfileViewModelTest {
         coEvery { repository.updateDisplayName("user-1", "New Name") } returns
             Result.failure(IllegalStateException("offline"))
         var succeeded: Boolean? = null
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = ProfileViewModel(currentUserProvider, repository, suggestionsProvider)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect()
         }
@@ -121,7 +131,7 @@ class ProfileViewModelTest {
         } returns Result.success(Unit)
         coEvery { repository.getUserProfile("user-1") } returns Result.success(testProfile())
         var result: String? = null
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = ProfileViewModel(currentUserProvider, repository, suggestionsProvider)
 
         viewModel.uploadAvatar("content://image") { result = it }
         advanceUntilIdle()
@@ -131,10 +141,27 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun `should persist ai suggestions preference change`() = runTest {
+        every { currentUserProvider.getCurrentUser() } returns null
+        val viewModel = ProfileViewModel(currentUserProvider, repository, suggestionsProvider)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.aiSuggestionsEnabled.collect()
+        }
+        advanceUntilIdle()
+        assertTrue(viewModel.aiSuggestionsEnabled.value)
+
+        viewModel.setAiSuggestionsEnabled(false)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.aiSuggestionsEnabled.value)
+        assertFalse(suggestionsFlow.value)
+    }
+
+    @Test
     fun `should clear profile and error`() = runTest {
         every { currentUserProvider.getCurrentUser() } returns null
         coEvery { repository.clearCachedProfile() } returns Unit
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = ProfileViewModel(currentUserProvider, repository, suggestionsProvider)
 
         viewModel.clearUserProfile()
         viewModel.clearError()

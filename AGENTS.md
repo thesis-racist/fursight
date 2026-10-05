@@ -205,6 +205,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
 - The vets feature is wired end-to-end to `vet-clinic-search` (Geoapify-backed); `VetClinic.businessStatus` is always `null` because Geoapify does not expose an open/closed status field.
 - Durable in-app reminders are generated from `medical_records.next_due_on`, but the Android notification popup and profile toggles still use process-local presentation state.
+- The AI Quick Suggestions preference is device-local DataStore, not server-synced. `users` and `chatbot` both read and write it through the `core/domain` `AiSuggestionsProvider` contract, which keeps the features decoupled while sharing one persisted value.
 - The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
