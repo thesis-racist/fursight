@@ -852,4 +852,83 @@ class AuthViewModelTest {
             assertEquals(60, freshRemaining)
             assertEquals(60, duplicateRemaining)
         }
+
+    @Test
+    fun `otp verification does not persist a session by default`() = runTest {
+        val repository = repository()
+        coEvery { repository.signUp(any(), any()) } returns Result.success(Unit)
+        coEvery { repository.verifyOtp(any(), any()) } returns Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.signUp(
+            email = "user@example.com",
+            password = "StrongPass9!",
+            rememberMe = false,
+            onOtpSent = {}
+        )
+        advanceUntilIdle()
+
+        viewModel.verifyRegistrationOtp("123456") {}
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.setSessionPersistence(false) }
+    }
+
+    @Test
+    fun `otp verification persists a session when the user opted in`() = runTest {
+        val repository = repository()
+        coEvery { repository.signUp(any(), any()) } returns Result.success(Unit)
+        coEvery { repository.verifyOtp(any(), any()) } returns Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.signUp(
+            email = "user@example.com",
+            password = "StrongPass9!",
+            rememberMe = true,
+            onOtpSent = {}
+        )
+        advanceUntilIdle()
+
+        viewModel.verifyRegistrationOtp("123456") {}
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.setSessionPersistence(true) }
+    }
+
+    @Test
+    fun `google account linking never persists a session`() = runTest {
+        val repository = repository()
+        coEvery { repository.signIn(any(), any()) } returns Result.success(Unit)
+        coEvery { repository.linkGoogleIdentity() } returns Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.verifyPasswordAndLinkGoogle("user@example.com", "secret") { _, _ -> }
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.setSessionPersistence(false) }
+    }
+
+    @Test
+    fun `resetting email auth clears the pending remember choice`() = runTest {
+        val repository = repository()
+        coEvery { repository.signUp(any(), any()) } returns Result.success(Unit)
+        coEvery { repository.verifyOtp(any(), any()) } returns Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.signUp(
+            email = "user@example.com",
+            password = "StrongPass9!",
+            rememberMe = true,
+            onOtpSent = {}
+        )
+        advanceUntilIdle()
+
+        viewModel.resetEmailAuth()
+        advanceUntilIdle()
+        viewModel.verifyRegistrationOtp("123456") {}
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { repository.setSessionPersistence(true) }
+    }
 }

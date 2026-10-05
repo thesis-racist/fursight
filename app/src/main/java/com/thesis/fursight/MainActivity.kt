@@ -194,9 +194,13 @@ fun AppRoot(
                             )
                         }
                     },
-                    onRegister = { email, password ->
+                    onRegister = { email, password, rememberMe ->
                         if (!isLoading) {
-                            authVm.signUp(email, password) {}
+                            authVm.signUp(
+                                email = email,
+                                password = password,
+                                rememberMe = rememberMe
+                            ) {}
                         }
                     },
                     onVerifyOtp = { _, otp ->

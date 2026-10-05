@@ -1,9 +1,14 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +17,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.thesis.fursight.core.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -20,20 +26,41 @@ class LoginFormTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun test_login_submits_trimmed_email_password_and_remember_me() {
-        var submittedEmail = ""
-        var submittedPassword = ""
-        var submittedRememberMe = false
-
+    private fun setContentWithRememberMe(
+        initialRememberMe: Boolean,
+        onLogin: (String, String, Boolean) -> Unit,
+        onGoogleSignIn: (Boolean) -> Unit = {}
+    ) {
+        var rememberMe by mutableStateOf(initialRememberMe)
         composeRule.setContent {
             AppTheme {
                 LoginForm(
-                    onLogin = { email, password, rememberMe ->
-                        submittedEmail = email
-                        submittedPassword = password
-                        submittedRememberMe = rememberMe
-                    },
+                    onLogin = onLogin,
+                    onGoogleSignIn = onGoogleSignIn,
+                    onGoRegister = {},
+                    onForgotPassword = {},
+                    rememberMe = rememberMe,
+                    onRememberMeChange = { rememberMe = it }
+                )
+            }
+        }
+    }
+
+    private fun fillCredentials() {
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performTextInput("  user@example.com  ")
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Password"))
+            .performTextInput("secret")
+    }
+
+    @Test
+    fun test_login_remember_me_is_unchecked_by_default() {
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> },
                     onGoogleSignIn = {},
                     onGoRegister = {},
                     onForgotPassword = {}
@@ -41,12 +68,40 @@ class LoginFormTest {
             }
         }
 
-        composeRule
-            .onNode(hasSetTextAction() and hasText("Email"))
-            .performTextInput("  user@example.com  ")
-        composeRule
-            .onNode(hasSetTextAction() and hasText("Password"))
-            .performTextInput("secret")
+        composeRule.onNode(isToggleable()).assertIsOff()
+    }
+
+    @Test
+    fun test_login_submits_false_when_remember_me_left_untouched() {
+        var submittedRememberMe = true
+        setContentWithRememberMe(
+            initialRememberMe = false,
+            onLogin = { _, _, rememberMe -> submittedRememberMe = rememberMe }
+        )
+
+        fillCredentials()
+        composeRule.onNodeWithText("Login").performClick()
+
+        composeRule.runOnIdle { assertFalse(submittedRememberMe) }
+    }
+
+    @Test
+    fun test_login_submits_trimmed_email_password_and_remember_me() {
+        var submittedEmail = ""
+        var submittedPassword = ""
+        var submittedRememberMe = false
+
+        setContentWithRememberMe(
+            initialRememberMe = false,
+            onLogin = { email, password, rememberMe ->
+                submittedEmail = email
+                submittedPassword = password
+                submittedRememberMe = rememberMe
+            }
+        )
+
+        fillCredentials()
+        composeRule.onNode(isToggleable()).performClick()
         composeRule.onNodeWithText("Login").performClick()
 
         composeRule.runOnIdle {
@@ -54,6 +109,34 @@ class LoginFormTest {
             assertEquals("secret", submittedPassword)
             assertTrue(submittedRememberMe)
         }
+    }
+
+    @Test
+    fun test_login_google_button_mirrors_remember_me() {
+        var googleRememberMe = true
+        setContentWithRememberMe(
+            initialRememberMe = false,
+            onLogin = { _, _, _ -> },
+            onGoogleSignIn = { rememberMe -> googleRememberMe = rememberMe }
+        )
+
+        composeRule.onNodeWithText("Continue with Google").performClick()
+
+        composeRule.runOnIdle { assertFalse(googleRememberMe) }
+    }
+
+    @Test
+    fun test_login_google_button_respects_remember_me_when_enabled() {
+        var googleRememberMe = false
+        setContentWithRememberMe(
+            initialRememberMe = true,
+            onLogin = { _, _, _ -> },
+            onGoogleSignIn = { rememberMe -> googleRememberMe = rememberMe }
+        )
+
+        composeRule.onNodeWithText("Continue with Google").performClick()
+
+        composeRule.runOnIdle { assertTrue(googleRememberMe) }
     }
 
     @Test

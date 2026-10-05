@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,11 +32,12 @@ fun LoginForm(
     onForgotPassword: () -> Unit,
     authError: String? = null,
     authNotice: String? = null,
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    rememberMe: Boolean = false,
+    onRememberMeChange: (Boolean) -> Unit = {}
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var rememberMe by remember { mutableStateOf(true) }
     var showPassword by remember { mutableStateOf(false) }
     var isEmailFocused by remember { mutableStateOf(false) }
     var emailWasFocused by remember { mutableStateOf(false) }
@@ -82,16 +81,10 @@ fun LoginForm(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(
+            RememberMeCheckbox(
                 checked = rememberMe,
-                onCheckedChange = { rememberMe = it },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = Color(0xFF14B8A6),
-                    uncheckedColor = Color.White.copy(alpha = 0.70f),
-                    checkmarkColor = Color.Black
-                )
+                onCheckedChange = onRememberMeChange
             )
-            Text("Remember me", color = Color.White.copy(alpha = 0.90f))
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onForgotPassword) {
                 Text("Forgot Password?", color = Color.White)

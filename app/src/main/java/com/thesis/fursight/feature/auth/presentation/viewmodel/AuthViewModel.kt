@@ -106,6 +106,14 @@ class AuthViewModel(
     private val _pendingEmailForOtp = MutableStateFlow<String?>(null)
     val pendingEmailForOtp: StateFlow<String?> = _pendingEmailForOtp.asStateFlow()
 
+    /**
+     * Session-persistence choice for an in-flight signup. Held here rather than in
+     * the UI because verification happens on a different screen after the
+     * registration form is gone, mirroring how [_pendingEmailForOtp] carries the
+     * signup email across the same step.
+     */
+    private val _pendingRememberMe = MutableStateFlow(false)
+
     private val _pendingLinkingEmail = MutableStateFlow<String?>(null)
     val pendingLinkingEmail: StateFlow<String?> = _pendingLinkingEmail.asStateFlow()
 
@@ -199,6 +207,7 @@ class AuthViewModel(
     fun signUp(
         email: String,
         password: String,
+        rememberMe: Boolean = false,
         onOtpSent: () -> Unit
     ) {
         viewModelScope.launch {
@@ -216,6 +225,7 @@ class AuthViewModel(
                     // OtpVerifyForm's unconditional sign-in hint points those
                     // users at the login screen.
                     _pendingEmailForOtp.value = email
+                    _pendingRememberMe.value = rememberMe
                     _emailAuthStep.value = EmailAuthStep.RegistrationOtp
                     startResendCooldown()
                     onOtpSent()
@@ -248,9 +258,10 @@ class AuthViewModel(
 
             authRepository.verifyOtp(email, otp)
                 .onSuccess {
-                    if (activateCurrentSession(rememberMe = true)) {
+                    if (activateCurrentSession(_pendingRememberMe.value)) {
                         _emailAuthStep.value = EmailAuthStep.Complete
                         _pendingEmailForOtp.value = null
+                        _pendingRememberMe.value = false
                         onSuccess()
                     }
                 }
@@ -291,6 +302,7 @@ class AuthViewModel(
     fun resetEmailAuth() {
         _emailAuthStep.value = EmailAuthStep.None
         _pendingEmailForOtp.value = null
+        _pendingRememberMe.value = false
         _authError.value = null
         _authNotice.value = null
         clearResendCooldown()
@@ -299,6 +311,7 @@ class AuthViewModel(
     fun resetAuthState() {
         _emailAuthStep.value = EmailAuthStep.None
         _pendingEmailForOtp.value = null
+        _pendingRememberMe.value = false
         _pendingLinkingEmail.value = null
         _pendingPasswordResetEmail.value = null
         _authError.value = null
@@ -365,7 +378,7 @@ class AuthViewModel(
                 .onSuccess {
                     authRepository.linkGoogleIdentity()
                         .onSuccess {
-                            if (activateCurrentSession(rememberMe = true)) {
+                            if (activateCurrentSession(rememberMe = false)) {
                                 _pendingLinkingEmail.value = null
                                 _authNotice.value = MSG_LINK_SUCCESS
                                 onComplete(true, null)

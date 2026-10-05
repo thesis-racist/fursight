@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +51,8 @@ private enum class AuthMode {
 @Composable
 fun LoginScreen(
     onLogin: (email: String, password: String, rememberMe: Boolean) -> Unit = { _, _, _ -> },
-    onRegister: (email: String, password: String) -> Unit = { _, _ -> },
+    onRegister: (email: String, password: String, rememberMe: Boolean) -> Unit =
+        { _, _, _ -> },
     onVerifyOtp: (email: String, otp: String) -> Unit = { _, _ -> },
     onResendOtp: (email: String) -> Unit = { _ -> },
     onGoogleSignIn: (rememberMe: Boolean) -> Unit = {},
@@ -74,6 +76,11 @@ fun LoginScreen(
     var mode by remember { mutableStateOf(AuthMode.Login) }
     var sharedEmail by remember { mutableStateOf("") }
     var isLoginVerification by remember { mutableStateOf(false) }
+
+    // Session persistence is opt-in, so this starts unchecked and is shared by the
+    // login and register forms. `rememberSaveable` keeps the choice across activity
+    // recreation rather than silently resetting it.
+    var rememberMe by rememberSaveable { mutableStateOf(false) }
 
 
     LaunchedEffect(emailAuthStep) {
@@ -185,19 +192,23 @@ fun LoginScreen(
                             },
                             authError = authError,
                             authNotice = authNotice,
-                            isLoading = isLoading
+                            isLoading = isLoading,
+                            rememberMe = rememberMe,
+                            onRememberMeChange = { rememberMe = it }
                         )
 
                         AuthMode.Register -> RegisterForm(
-                            onCreateAccount = { email, pass ->
+                            onCreateAccount = { email, pass, remember ->
                                 sharedEmail = email
-                                onRegister(email, pass)
+                                onRegister(email, pass, remember)
 
                             },
                             onGoogleSignIn = onGoogleSignIn,
                             onBackToLogin = { mode = AuthMode.Login },
                             authError = authError,
-                            authNotice = authNotice
+                            authNotice = authNotice,
+                            rememberMe = rememberMe,
+                            onRememberMeChange = { rememberMe = it }
                         )
 
                         AuthMode.OtpVerify -> OtpVerifyForm(
