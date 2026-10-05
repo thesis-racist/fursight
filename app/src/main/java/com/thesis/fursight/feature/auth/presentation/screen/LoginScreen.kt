@@ -68,6 +68,7 @@ fun LoginScreen(
     authError: String? = null,
     isLoading: Boolean = false,
     onClearAuthError: () -> Unit = {},
+    authNotice: String? = null,
 ) {
     var mode by remember { mutableStateOf(AuthMode.Login) }
     var sharedEmail by remember { mutableStateOf("") }
@@ -182,6 +183,7 @@ fun LoginScreen(
                                 mode = AuthMode.ForgotPasswordEmail
                             },
                             authError = authError,
+                            authNotice = authNotice,
                             isLoading = isLoading
                         )
 
@@ -192,7 +194,9 @@ fun LoginScreen(
 
                             },
                             onGoogleSignIn = onGoogleSignIn,
-                            onBackToLogin = { mode = AuthMode.Login }
+                            onBackToLogin = { mode = AuthMode.Login },
+                            authError = authError,
+                            authNotice = authNotice
                         )
 
                         AuthMode.OtpVerify -> OtpVerifyForm(
@@ -212,7 +216,9 @@ fun LoginScreen(
                             onBackToLogin = {
                                 mode = AuthMode.Login
                                 onBackToLoginFromOtp()
-                            }
+                            },
+                            authError = authError,
+                            authNotice = authNotice
                         )
 
                         AuthMode.ForgotPasswordEmail -> ForgotPasswordEmailForm(
@@ -223,7 +229,9 @@ fun LoginScreen(
                             onBackToLogin = {
                                 mode = AuthMode.Login
                                 onCancelPasswordReset()
-                            }
+                            },
+                            authError = authError,
+                            authNotice = authNotice
                         )
 
                         AuthMode.ForgotPasswordOtp -> OtpVerifyForm(
@@ -232,18 +240,23 @@ fun LoginScreen(
                             title = "Verify Reset Code",
                             subtitle = "Enter the 6-digit code sent to your email",
                             onVerify = { otp ->
-                                onVerifyResetOtp(otp, { mode = AuthMode.ForgotPasswordReset })
+                                onVerifyResetOtp(otp, {
+                                    mode = AuthMode.ForgotPasswordReset
+                                })
                             },
                             onResend = {
                                 onForgotPassword(sharedEmail, {})
                             },
                             onChangeEmail = {
+                                onClearAuthError()
                                 mode = AuthMode.ForgotPasswordEmail
                             },
                             onBackToLogin = {
                                 mode = AuthMode.Login
                                 onCancelPasswordReset()
-                            }
+                            },
+                            authError = authError,
+                            authNotice = authNotice
                         )
 
                         AuthMode.ForgotPasswordReset -> ForgotPasswordResetForm(
@@ -255,7 +268,9 @@ fun LoginScreen(
                             onBackToLogin = {
                                 mode = AuthMode.Login
                                 onCancelPasswordReset()
-                            }
+                            },
+                            authError = authError,
+                            authNotice = authNotice
                         )
                     }
                 }

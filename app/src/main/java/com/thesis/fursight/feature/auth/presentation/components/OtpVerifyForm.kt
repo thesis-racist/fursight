@@ -38,7 +38,9 @@ fun OtpVerifyForm(
     onResend: () -> Unit,
     onChangeEmail: () -> Unit,
     onBackToLogin: () -> Unit,
-    showSignInHint: Boolean = false
+    showSignInHint: Boolean = false,
+    authError: String? = null,
+    authNotice: String? = null
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -109,6 +111,14 @@ fun OtpVerifyForm(
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Verify", fontWeight = FontWeight.ExtraBold)
+        }
+
+        if (authNotice != null) {
+            AuthNoticeBanner(message = authNotice)
+        }
+
+        if (authError != null) {
+            AuthErrorBanner(message = authError)
         }
 
         Row(

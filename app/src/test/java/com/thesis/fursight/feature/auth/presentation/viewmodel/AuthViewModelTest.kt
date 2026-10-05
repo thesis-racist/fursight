@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -203,8 +204,9 @@ class AuthViewModelTest {
         assertEquals(
             "If an account exists for this email, " +
                 "password reset instructions have been sent.",
-            viewModel.authError.value
+            viewModel.authNotice.value
         )
+        assertNull(viewModel.authError.value)
     }
 
     @Test
@@ -227,8 +229,9 @@ class AuthViewModelTest {
             assertEquals(
                 "If an account exists for this email, " +
                     "password reset instructions have been sent.",
-                viewModel.authError.value
+                viewModel.authNotice.value
             )
+            assertNull(viewModel.authError.value)
             assertFalse(
                 viewModel.authError.value.orEmpty().contains(
                     "user not found",
@@ -415,8 +418,9 @@ class AuthViewModelTest {
             assertTrue(completed)
             assertEquals(
                 "If an account exists for this email, password reset instructions have been sent.",
-                viewModel.authError.value
+                viewModel.authNotice.value
             )
+            assertNull(viewModel.authError.value)
         }
 
     @Test
@@ -553,4 +557,118 @@ class AuthViewModelTest {
             assertEquals(false, success)
             assertEquals("Password must be at least 8 characters.", message)
         }
+
+    @Test
+    fun `password reset confirmation uses the notice channel not the error`() =
+        runTest {
+            val repository = repository()
+            coEvery { repository.sendPasswordResetEmail(any()) } returns
+                Result.success(Unit)
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.sendPasswordResetEmail("user@example.com") {}
+            advanceUntilIdle()
+
+            assertEquals(
+                "If an account exists for this email, " +
+                    "password reset instructions have been sent.",
+                viewModel.authNotice.value
+            )
+            assertNull(viewModel.authError.value)
+        }
+
+    @Test
+    fun `password reset network failure stays in the error channel`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.failure(AuthFailure.NetworkUnavailable())
+        var completed = false
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.sendPasswordResetEmail("user@example.com") {
+            completed = true
+        }
+        advanceUntilIdle()
+
+        assertFalse(completed)
+        assertEquals(
+            "No internet connection. Check your connection and try again.",
+            viewModel.authError.value
+        )
+        assertNull(viewModel.authNotice.value)
+    }
+
+    @Test
+    fun `starting a new auth operation clears both channels`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.sendPasswordResetEmail("user@example.com") {}
+        advanceUntilIdle()
+        assertNotNull(viewModel.authNotice.value)
+
+        coEvery { repository.signIn(any(), any()) } returns
+            Result.failure(AuthFailure.InvalidCredentials())
+        viewModel.signIn(
+            email = "user@example.com",
+            password = "secret",
+            onSuccess = {}
+        )
+        advanceUntilIdle()
+
+        assertNull(viewModel.authNotice.value)
+        assertNotNull(viewModel.authError.value)
+    }
+
+    @Test
+    fun `clearError clears both the error and notice channels`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.sendPasswordResetEmail("user@example.com") {}
+        advanceUntilIdle()
+
+        viewModel.clearError()
+
+        assertNull(viewModel.authNotice.value)
+        assertNull(viewModel.authError.value)
+    }
+
+    @Test
+    fun `reset otp without a pending reset reports a controlled error`() = runTest {
+        val repository = repository()
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.verifyPasswordResetOtp("123456") {}
+        advanceUntilIdle()
+
+        assertEquals(
+            "No pending password reset found. Please start over.",
+            viewModel.authError.value
+        )
+    }
+
+    @Test
+    fun `cancelling a password reset clears both channels`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.sendPasswordResetEmail("user@example.com") {}
+        advanceUntilIdle()
+
+        viewModel.cancelPasswordReset()
+
+        assertNull(viewModel.authNotice.value)
+        assertNull(viewModel.authError.value)
+        assertNull(viewModel.pendingPasswordResetEmail.value)
+    }
 }

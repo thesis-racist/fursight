@@ -21,12 +21,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.security.EmailPolicy
+import com.thesis.fursight.core.security.PasswordStrengthPolicy
 
 @Composable
 fun RegisterForm(
     onCreateAccount: (String, String) -> Unit,
     onGoogleSignIn: (Boolean) -> Unit,
-    onBackToLogin: () -> Unit
+    onBackToLogin: () -> Unit,
+    authError: String? = null,
+    authNotice: String? = null
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -44,7 +47,8 @@ fun RegisterForm(
         email.isNotBlank() &&
             emailError == null &&
             password.isNotBlank() &&
-            password == confirm
+            password == confirm &&
+            PasswordStrengthPolicy.meetsPolicy(password)
     val passwordsMismatch = confirm.isNotBlank() && password != confirm
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -86,6 +90,14 @@ fun RegisterForm(
             isError = passwordsMismatch,
             supportingText = if (passwordsMismatch) "Passwords do not match" else null
         )
+
+        if (authNotice != null) {
+            AuthNoticeBanner(message = authNotice)
+        }
+
+        if (authError != null) {
+            AuthErrorBanner(message = authError)
+        }
 
         Button(
             onClick = { onCreateAccount(email.trim(), password) },

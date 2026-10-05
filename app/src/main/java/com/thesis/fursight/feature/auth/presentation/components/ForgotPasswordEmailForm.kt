@@ -25,7 +25,9 @@ import com.thesis.fursight.core.security.EmailPolicy
 @Composable
 internal fun ForgotPasswordEmailForm(
     onSubmit: (String) -> Unit,
-    onBackToLogin: () -> Unit
+    onBackToLogin: () -> Unit,
+    authError: String? = null,
+    authNotice: String? = null
 ) {
     var email by remember { mutableStateOf("") }
     var isEmailFocused by remember { mutableStateOf(false) }
@@ -51,6 +53,14 @@ internal fun ForgotPasswordEmailForm(
                 }
             }
         )
+
+        if (authNotice != null) {
+            AuthNoticeBanner(message = authNotice)
+        }
+
+        if (authError != null) {
+            AuthErrorBanner(message = authError)
+        }
 
         Button(
             onClick = { onSubmit(email.trim()) },

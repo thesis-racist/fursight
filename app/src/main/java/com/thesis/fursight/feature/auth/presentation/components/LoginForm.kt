@@ -34,6 +34,7 @@ fun LoginForm(
     onGoRegister: () -> Unit,
     onForgotPassword: () -> Unit,
     authError: String? = null,
+    authNotice: String? = null,
     isLoading: Boolean = false
 ) {
     var email by remember { mutableStateOf("") }
@@ -96,6 +97,10 @@ fun LoginForm(
             TextButton(onClick = onForgotPassword) {
                 Text("Forgot Password?", color = Color.White)
             }
+        }
+
+        if (authNotice != null) {
+            AuthNoticeBanner(message = authNotice)
         }
 
         if (authError != null) {

@@ -95,6 +95,7 @@ fun AppRoot(
     val themePreference =
         themeVm.themePreference.collectAsState().value
     val authError = authVm.authError.collectAsState().value
+    val authNotice = authVm.authNotice.collectAsState().value
     val profileError =
         profileVm.state.collectAsState().value.errorMessage
     val isLoading = authVm.isLoading.collectAsState().value
@@ -260,6 +261,7 @@ fun AppRoot(
                     onCancelLinking = { authVm.cancelAccountLinking() },
                     onBackToLoginFromOtp = { authVm.resetEmailAuth() },
                     authError = authError,
+                    authNotice = authNotice,
                     isLoading = isLoading,
                     onClearAuthError = { authVm.clearError() }
                 )

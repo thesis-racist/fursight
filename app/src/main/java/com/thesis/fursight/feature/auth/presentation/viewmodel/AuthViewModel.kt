@@ -43,6 +43,9 @@ private const val MSG_GOOGLE_FALLBACK =
 private const val MSG_SESSION_PERSISTENCE =
     "Unable to complete sign in securely. Please try again."
 
+private const val MSG_NO_PENDING_RESET =
+    "No pending password reset found. Please start over."
+
 private const val MSG_PASSWORD_RESET_SENT =
     "If an account exists for this email, password reset instructions have been sent."
 private const val MSG_RESET_OTP_FALLBACK =
@@ -83,6 +86,14 @@ class AuthViewModel(
 
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    /**
+     * Neutral auth confirmations, kept separate from [authError] so a success
+     * is never rendered with the error banner's failure treatment. Every
+     * operation that clears the error channel clears this one too.
+     */
+    private val _authNotice = MutableStateFlow<String?>(null)
+    val authNotice: StateFlow<String?> = _authNotice.asStateFlow()
 
     private val _emailAuthStep = MutableStateFlow(EmailAuthStep.None)
     val emailAuthStep: StateFlow<EmailAuthStep> = _emailAuthStep.asStateFlow()
@@ -126,6 +137,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.signIn(email, password)
                 .onSuccess {
@@ -156,6 +168,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.signUp(email, password)
                 .onSuccess {
@@ -194,6 +207,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.verifyOtp(email, otp)
                 .onSuccess {
@@ -220,6 +234,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.resendConfirmationEmail(email)
                 .onFailure { error ->
@@ -238,6 +253,8 @@ class AuthViewModel(
         _emailAuthStep.value = EmailAuthStep.None
         _pendingEmailForOtp.value = null
         _authError.value = null
+        _authNotice.value = null
+
     }
 
     fun resetAuthState() {
@@ -246,6 +263,8 @@ class AuthViewModel(
         _pendingLinkingEmail.value = null
         _pendingPasswordResetEmail.value = null
         _authError.value = null
+        _authNotice.value = null
+
         _isLoading.value = false
     }
 
@@ -261,6 +280,8 @@ class AuthViewModel(
 
     fun clearError() {
         _authError.value = null
+        _authNotice.value = null
+
     }
 
     fun signInWithGoogle(
@@ -270,6 +291,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.signInWithGoogle()
                 .onSuccess { profile ->
@@ -298,6 +320,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.signIn(email, password)
                 .onSuccess {
@@ -305,7 +328,7 @@ class AuthViewModel(
                         .onSuccess {
                             if (activateCurrentSession(rememberMe = true)) {
                                 _pendingLinkingEmail.value = null
-                                _authError.value = MSG_LINK_SUCCESS
+                                _authNotice.value = MSG_LINK_SUCCESS
                                 onComplete(true, null)
                             } else {
                                 onComplete(false, MSG_SESSION_PERSISTENCE)
@@ -337,6 +360,8 @@ class AuthViewModel(
     fun cancelAccountLinking() {
         _pendingLinkingEmail.value = null
         _authError.value = null
+        _authNotice.value = null
+
     }
 
     fun addPasswordToGoogleAccount(
@@ -347,6 +372,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             if (currentPassword != null) {
                 val userEmail = authRepository.getCurrentUser()?.email
@@ -372,7 +398,7 @@ class AuthViewModel(
             authRepository.updatePasswordWithMetadata(newPassword)
                 .onSuccess {
                     _hasPassword.value = true
-                    _authError.value =
+                    _authNotice.value =
                         if (currentPassword != null) MSG_PASSWORD_CHANGED
                         else MSG_PASSWORD_ADDED
                     onComplete(true, null)
@@ -398,6 +424,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             val normalizedEmail = email.trim()
 
@@ -415,7 +442,7 @@ class AuthViewModel(
                 }
 
             _pendingPasswordResetEmail.value = normalizedEmail
-            _authError.value = MSG_PASSWORD_RESET_SENT
+            _authNotice.value = MSG_PASSWORD_RESET_SENT
             _isLoading.value = false
             onSuccess()
         }
@@ -427,13 +454,14 @@ class AuthViewModel(
     ) {
         val email = _pendingPasswordResetEmail.value
         if (email == null) {
-            _authError.value = "No pending password reset found. Please start over."
+            _authError.value = MSG_NO_PENDING_RESET
             return
         }
 
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.verifyPasswordResetOtp(email, otp)
                 .onSuccess { onSuccess() }
@@ -456,6 +484,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.updatePasswordAfterReset(newPassword)
                 .onSuccess {
@@ -479,6 +508,8 @@ class AuthViewModel(
     fun cancelPasswordReset() {
         _pendingPasswordResetEmail.value = null
         _authError.value = null
+        _authNotice.value = null
+
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

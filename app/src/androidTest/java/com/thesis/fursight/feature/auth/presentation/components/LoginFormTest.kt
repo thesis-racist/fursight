@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -247,5 +248,25 @@ class LoginFormTest {
         val submitButton = composeRule.onNodeWithText("Logging in…")
         submitButton.assertExists()
         submitButton.assertIsNotEnabled()
+    }
+
+    @Test
+    fun test_login_shows_notice_separately_from_error() {
+        val notice = "Password updated. Please sign in with your new password."
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> },
+                    onGoogleSignIn = {},
+                    onGoRegister = {},
+                    onForgotPassword = {},
+                    authNotice = notice
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(notice).assertExists()
+        composeRule.onNodeWithContentDescription("Notice").assertExists()
+        composeRule.onNodeWithContentDescription("Error").assertDoesNotExist()
     }
 }

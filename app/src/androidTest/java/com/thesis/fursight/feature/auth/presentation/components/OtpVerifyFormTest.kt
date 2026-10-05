@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.auth.presentation.components
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import com.thesis.fursight.core.ui.theme.AppTheme
 import org.junit.Rule
@@ -41,5 +42,78 @@ class OtpVerifyFormTest {
         setContent(showSignInHint = false)
 
         composeRule.onNodeWithText(hintText).assertDoesNotExist()
+    }
+
+    @Test
+    fun test_otp_shows_rejected_code_error_inline() {
+        val message = "That code is incorrect or has expired. Request a new one."
+        composeRule.setContent {
+            AppTheme {
+                OtpVerifyForm(
+                    email = "owner@example.com",
+                    isSixDigit = true,
+                    onVerify = {},
+                    onResend = {},
+                    onChangeEmail = {},
+                    onBackToLogin = {},
+                    authError = message
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(message).assertExists()
+    }
+
+    @Test
+    fun test_otp_shows_no_banner_when_there_is_no_message() {
+        setContent(showSignInHint = false)
+
+        composeRule
+            .onNodeWithText("That code is incorrect or has expired. Request a new one.")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun test_otp_renders_resend_notice_separately_from_errors() {
+        val notice = "If an account exists for this email, " +
+            "password reset instructions have been sent."
+        composeRule.setContent {
+            AppTheme {
+                OtpVerifyForm(
+                    email = "owner@example.com",
+                    isSixDigit = true,
+                    onVerify = {},
+                    onResend = {},
+                    onChangeEmail = {},
+                    onBackToLogin = {},
+                    authNotice = notice
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(notice).assertExists()
+        composeRule
+            .onNodeWithContentDescription("Notice")
+            .assertExists()
+    }
+
+    @Test
+    fun test_otp_error_banner_is_not_labelled_as_a_notice() {
+        composeRule.setContent {
+            AppTheme {
+                OtpVerifyForm(
+                    email = "owner@example.com",
+                    isSixDigit = true,
+                    onVerify = {},
+                    onResend = {},
+                    onChangeEmail = {},
+                    onBackToLogin = {},
+                    authError = "That code is incorrect or has expired. Request a new one."
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Error").assertExists()
+        composeRule.onNodeWithContentDescription("Notice").assertDoesNotExist()
     }
 }

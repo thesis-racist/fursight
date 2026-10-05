@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.Color
 
 internal val AUTH_ERROR_COLOR = Color(0xFFFF6B6B)
 
+internal val AUTH_NOTICE_COLOR = Color(0xFF14B8A6)
+
 @Composable
 internal fun authFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Color(0xFF14B8A6),
