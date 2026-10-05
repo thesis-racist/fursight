@@ -137,6 +137,10 @@ class SupabaseUserProfileDataSource(
         userId: String,
         displayName: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (displayName.isBlank()) {
+            return@withContext Result.success(Unit)
+        }
+
         try {
             postgrest.from("user_profiles")
                 .update({

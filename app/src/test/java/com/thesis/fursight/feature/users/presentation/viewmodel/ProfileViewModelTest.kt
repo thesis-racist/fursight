@@ -111,6 +111,27 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun `should complete blank display name update without failure`() = runTest {
+        every { currentUserProvider.getCurrentUser() } returns
+            AuthenticatedUser("user-1", "user@example.com")
+        coEvery { repository.updateDisplayName("user-1", "   ") } returns
+            Result.success(Unit)
+        coEvery { repository.getUserProfile("user-1") } returns Result.success(testProfile())
+        var succeeded: Boolean? = null
+        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect()
+        }
+
+        viewModel.updateDisplayName("   ") { succeeded = it }
+        advanceUntilIdle()
+
+        assertTrue(succeeded ?: false)
+        assertNull(viewModel.state.value.errorMessage)
+        assertFalse(viewModel.state.value.isLoading)
+    }
+
+    @Test
     fun `should upload avatar update URL and refresh profile`() = runTest {
         every { currentUserProvider.getCurrentUser() } returns
             AuthenticatedUser("user-1", "user@example.com")

@@ -8,7 +8,7 @@ import org.junit.Test
 
 class UserProfileTest {
     @Test
-    fun `should use email prefix for Google user without display name`() {
+    fun `should return empty display name for Google user without one`() {
         val profile = UserProfile(
             id = "user-1",
             displayName = null,
@@ -17,15 +17,54 @@ class UserProfileTest {
             authProvider = AuthProvider.GOOGLE
         )
 
-        assertEquals("tristan", profile.getDisplayNameOrDefault())
+        assertEquals("", profile.getDisplayNameOrDefault())
     }
 
     @Test
-    fun `should use pet owner fallback for email user`() {
+    fun `should return empty display name for email user without one`() {
         val profile = UserProfile.defaultEmailUser("user-1", "user@example.com")
 
-        assertEquals("Pet Owner", profile.getDisplayNameOrDefault())
+        assertEquals("", profile.getDisplayNameOrDefault())
         assertFalse(profile.hasAvatar())
+    }
+
+    @Test
+    fun `should use stored display name for email user`() {
+        val profile = UserProfile(
+            id = "user-1",
+            displayName = "Tristan Cruz",
+            avatarUrl = null,
+            email = "tristan@example.com",
+            authProvider = AuthProvider.EMAIL
+        )
+
+        assertEquals("Tristan Cruz", profile.getDisplayNameOrDefault())
+    }
+
+    @Test
+    fun `should treat whitespace only display name as unset`() {
+        val profile = UserProfile(
+            id = "user-1",
+            displayName = "   ",
+            avatarUrl = null,
+            email = "user@example.com",
+            authProvider = AuthProvider.EMAIL
+        )
+
+        assertEquals("", profile.getDisplayNameOrDefault())
+    }
+
+    @Test
+    fun `should return empty display name when name and email are both absent`() {
+        val profile = UserProfile(
+            id = "user-1",
+            displayName = null,
+            avatarUrl = null,
+            email = null,
+            authProvider = AuthProvider.EMAIL
+        )
+
+        assertEquals("", profile.getDisplayNameOrDefault())
     }
 
     @Test

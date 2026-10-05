@@ -58,7 +58,7 @@ internal fun ProfileScreen(
     val scrollState = rememberScrollState()
 
     val displayName =
-        userProfile?.getDisplayNameOrDefault() ?: "Pet Owner"
+        userProfile?.getDisplayNameOrDefault().orEmpty()
     val email = userProfile?.email ?: ""
     val avatarUrl = userProfile?.avatarUrl
 
