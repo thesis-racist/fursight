@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,10 +77,7 @@ fun ForgotPasswordResetForm(
             onClick = { onSubmit(password) },
             modifier = Modifier.fillMaxWidth(),
             enabled = canSubmit,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black
-            ),
+            colors = authButtonColors(),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Reset Password", fontWeight = FontWeight.ExtraBold)

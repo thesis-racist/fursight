@@ -1,6 +1,8 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +27,22 @@ class OtpVerifyFormTest {
                     onChangeEmail = {},
                     onBackToLogin = {},
                     showSignInHint = showSignInHint
+                )
+            }
+        }
+    }
+
+    private fun setContentWithCooldown(seconds: Int) {
+        composeRule.setContent {
+            AppTheme {
+                OtpVerifyForm(
+                    email = "owner@example.com",
+                    isSixDigit = true,
+                    onVerify = {},
+                    onResend = {},
+                    onChangeEmail = {},
+                    onBackToLogin = {},
+                    resendSecondsRemaining = seconds
                 )
             }
         }
@@ -115,5 +133,28 @@ class OtpVerifyFormTest {
 
         composeRule.onNodeWithContentDescription("Error").assertExists()
         composeRule.onNodeWithContentDescription("Notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun test_otp_resend_is_disabled_with_countdown() {
+        setContentWithCooldown(42)
+
+        composeRule.onNodeWithText("Resend in 42s").assertIsNotEnabled()
+        composeRule.onNodeWithText("Resend code").assertDoesNotExist()
+    }
+
+    @Test
+    fun test_otp_resend_is_enabled_without_cooldown() {
+        setContentWithCooldown(0)
+
+        composeRule.onNodeWithText("Resend code").assertIsEnabled()
+        composeRule.onNodeWithText("Resend in 0s").assertDoesNotExist()
+    }
+
+    @Test
+    fun test_otp_cooldown_does_not_block_changing_email() {
+        setContentWithCooldown(30)
+
+        composeRule.onNodeWithText("Change email").assertIsEnabled()
     }
 }

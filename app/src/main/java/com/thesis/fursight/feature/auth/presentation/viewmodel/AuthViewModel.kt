@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.feature.auth.domain.model.AuthFailure
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,6 +73,9 @@ private const val MSG_LINK_FALLBACK =
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Matches the hosted Auth email send interval (`max_frequency = "1m"`). */
+private const val RESEND_COOLDOWN_SECONDS = 60
+
 class AuthViewModel(
     private val authRepository: AuthRepository
 ) : ViewModel() {
@@ -110,6 +115,37 @@ class AuthViewModel(
 
     private val _hasPassword = MutableStateFlow(false)
     val hasPassword: StateFlow<Boolean> = _hasPassword.asStateFlow()
+
+    private val _resendSecondsRemaining = MutableStateFlow(0)
+    val resendSecondsRemaining: StateFlow<Int> = _resendSecondsRemaining.asStateFlow()
+
+    private var resendJob: Job? = null
+
+    /**
+     * Starts the client-side resend cooldown after any code is sent. GoTrue rejects
+     * a second send inside the same window, so the countdown avoids a pointless
+     * request and the resulting rate-limit message. The window is derived purely from
+     * local send time and never from the server response, so it cannot disclose
+     * whether an address is registered.
+     */
+    private fun startResendCooldown() {
+        resendJob?.cancel()
+        // Set synchronously so a second tap in the same frame is already blocked,
+        // before the ticker coroutine gets a chance to run.
+        _resendSecondsRemaining.value = RESEND_COOLDOWN_SECONDS
+        resendJob = viewModelScope.launch {
+            while (_resendSecondsRemaining.value > 0) {
+                delay(1_000L)
+                _resendSecondsRemaining.value -= 1
+            }
+        }
+    }
+
+    private fun clearResendCooldown() {
+        resendJob?.cancel()
+        resendJob = null
+        _resendSecondsRemaining.value = 0
+    }
 
     init {
         viewModelScope.launch {
@@ -181,6 +217,7 @@ class AuthViewModel(
                     // users at the login screen.
                     _pendingEmailForOtp.value = email
                     _emailAuthStep.value = EmailAuthStep.RegistrationOtp
+                    startResendCooldown()
                     onOtpSent()
                 }
                 .onFailure { error ->
@@ -230,6 +267,7 @@ class AuthViewModel(
 
     fun resendRegistrationOtp() {
         val email = _pendingEmailForOtp.value ?: return
+        if (_resendSecondsRemaining.value > 0) return
 
         viewModelScope.launch {
             _isLoading.value = true
@@ -237,6 +275,7 @@ class AuthViewModel(
             _authNotice.value = null
 
             authRepository.resendConfirmationEmail(email)
+                .onSuccess { startResendCooldown() }
                 .onFailure { error ->
                     _authError.value = when (error) {
                         is AuthFailure.RateLimited        -> MSG_OTP_RESEND_RATE_LIMITED
@@ -254,7 +293,7 @@ class AuthViewModel(
         _pendingEmailForOtp.value = null
         _authError.value = null
         _authNotice.value = null
-
+        clearResendCooldown()
     }
 
     fun resetAuthState() {
@@ -264,7 +303,7 @@ class AuthViewModel(
         _pendingPasswordResetEmail.value = null
         _authError.value = null
         _authNotice.value = null
-
+        clearResendCooldown()
         _isLoading.value = false
     }
 
@@ -421,6 +460,8 @@ class AuthViewModel(
         email: String,
         onSuccess: () -> Unit
     ) {
+        if (_resendSecondsRemaining.value > 0) return
+
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
@@ -443,6 +484,7 @@ class AuthViewModel(
 
             _pendingPasswordResetEmail.value = normalizedEmail
             _authNotice.value = MSG_PASSWORD_RESET_SENT
+            startResendCooldown()
             _isLoading.value = false
             onSuccess()
         }
@@ -509,7 +551,7 @@ class AuthViewModel(
         _pendingPasswordResetEmail.value = null
         _authError.value = null
         _authNotice.value = null
-
+        clearResendCooldown()
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

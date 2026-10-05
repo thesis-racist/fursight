@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,7 +26,8 @@ internal fun ForgotPasswordEmailForm(
     onSubmit: (String) -> Unit,
     onBackToLogin: () -> Unit,
     authError: String? = null,
-    authNotice: String? = null
+    authNotice: String? = null,
+    resendSecondsRemaining: Int = 0
 ) {
     var email by remember { mutableStateOf("") }
     var isEmailFocused by remember { mutableStateOf(false) }
@@ -66,13 +66,17 @@ internal fun ForgotPasswordEmailForm(
             onClick = { onSubmit(email.trim()) },
             modifier = Modifier.fillMaxWidth(),
             enabled = email.isNotBlank() && emailError == null,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black
-            ),
+            colors = authButtonColors(),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text("Send Reset Code", fontWeight = FontWeight.ExtraBold)
+            Text(
+                text = if (resendSecondsRemaining > 0) {
+                    "Send Reset Code (${resendSecondsRemaining}s)"
+                } else {
+                    "Send Reset Code"
+                },
+                fontWeight = FontWeight.ExtraBold
+            )
         }
 
         TextButton(

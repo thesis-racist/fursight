@@ -9,7 +9,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -248,7 +250,7 @@ class AuthViewModelTest {
         val viewModel = AuthViewModel(repository)
         advanceUntilIdle()
         viewModel.sendPasswordResetEmail("user@example.com") {}
-        advanceUntilIdle()
+        runCurrent()
         var completed = false
 
         viewModel.updatePasswordAfterReset("StrongPass9!") {
@@ -568,7 +570,7 @@ class AuthViewModelTest {
             advanceUntilIdle()
 
             viewModel.sendPasswordResetEmail("user@example.com") {}
-            advanceUntilIdle()
+            runCurrent()
 
             assertEquals(
                 "If an account exists for this email, " +
@@ -608,7 +610,7 @@ class AuthViewModelTest {
         val viewModel = AuthViewModel(repository)
         advanceUntilIdle()
         viewModel.sendPasswordResetEmail("user@example.com") {}
-        advanceUntilIdle()
+        runCurrent()
         assertNotNull(viewModel.authNotice.value)
 
         coEvery { repository.signIn(any(), any()) } returns
@@ -632,7 +634,7 @@ class AuthViewModelTest {
         val viewModel = AuthViewModel(repository)
         advanceUntilIdle()
         viewModel.sendPasswordResetEmail("user@example.com") {}
-        advanceUntilIdle()
+        runCurrent()
 
         viewModel.clearError()
 
@@ -663,7 +665,7 @@ class AuthViewModelTest {
         val viewModel = AuthViewModel(repository)
         advanceUntilIdle()
         viewModel.sendPasswordResetEmail("user@example.com") {}
-        advanceUntilIdle()
+        runCurrent()
 
         viewModel.cancelPasswordReset()
 
@@ -671,4 +673,183 @@ class AuthViewModelTest {
         assertNull(viewModel.authError.value)
         assertNull(viewModel.pendingPasswordResetEmail.value)
     }
+
+    @Test
+    fun `password reset send starts the resend cooldown`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.sendPasswordResetEmail("user@example.com") {}
+        runCurrent()
+
+        assertEquals(60, viewModel.resendSecondsRemaining.value)
+    }
+
+    @Test
+    fun `password reset send is blocked while the cooldown is running`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.sendPasswordResetEmail("user@example.com") {}
+        runCurrent()
+        var secondCallCompleted = false
+        viewModel.sendPasswordResetEmail("user@example.com") {
+            secondCallCompleted = true
+        }
+        advanceUntilIdle()
+
+        assertFalse(secondCallCompleted)
+        coVerify(exactly = 1) { repository.sendPasswordResetEmail(any()) }
+    }
+
+    @Test
+    fun `resend cooldown counts down to zero`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.sendPasswordResetEmail("user@example.com") {}
+        runCurrent()
+
+        advanceTimeBy(59_000L)
+        runCurrent()
+        assertEquals(1, viewModel.resendSecondsRemaining.value)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(0, viewModel.resendSecondsRemaining.value)
+    }
+
+    @Test
+    fun `password reset send proceeds again once the cooldown expires`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.sendPasswordResetEmail("user@example.com") {}
+        runCurrent()
+
+        advanceTimeBy(60_000L)
+        runCurrent()
+        var secondCallCompleted = false
+        viewModel.sendPasswordResetEmail("user@example.com") {
+            secondCallCompleted = true
+        }
+        advanceUntilIdle()
+
+        assertTrue(secondCallCompleted)
+        coVerify(exactly = 2) { repository.sendPasswordResetEmail(any()) }
+    }
+
+    @Test
+    fun `cancelling a password reset clears the resend cooldown`() = runTest {
+        val repository = repository()
+        coEvery { repository.sendPasswordResetEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.sendPasswordResetEmail("user@example.com") {}
+        runCurrent()
+
+        viewModel.cancelPasswordReset()
+        advanceUntilIdle()
+
+        assertEquals(0, viewModel.resendSecondsRemaining.value)
+    }
+
+    @Test
+    fun `sign up starts the resend cooldown`() = runTest {
+        val repository = repository()
+        coEvery { repository.signUp(any(), any()) } returns Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.signUp("user@example.com", "StrongPass9!") {}
+        runCurrent()
+
+        assertEquals(60, viewModel.resendSecondsRemaining.value)
+    }
+
+    @Test
+    fun `registration resend is blocked while the cooldown is running`() = runTest {
+        val repository = repository()
+        coEvery { repository.signUp(any(), any()) } returns Result.success(Unit)
+        coEvery { repository.resendConfirmationEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.signUp("user@example.com", "StrongPass9!") {}
+        runCurrent()
+
+        viewModel.resendRegistrationOtp()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { repository.resendConfirmationEmail(any()) }
+    }
+
+    @Test
+    fun `registration resend proceeds once the cooldown expires`() = runTest {
+        val repository = repository()
+        coEvery { repository.signUp(any(), any()) } returns Result.success(Unit)
+        coEvery { repository.resendConfirmationEmail(any()) } returns
+            Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.signUp("user@example.com", "StrongPass9!") {}
+        runCurrent()
+
+        advanceTimeBy(60_000L)
+        runCurrent()
+        viewModel.resendRegistrationOtp()
+        runCurrent()
+
+        coVerify(exactly = 1) { repository.resendConfirmationEmail(any()) }
+        assertTrue(viewModel.resendSecondsRemaining.value > 0)
+    }
+
+    @Test
+    fun `back to login from otp clears the resend cooldown`() = runTest {
+        val repository = repository()
+        coEvery { repository.signUp(any(), any()) } returns Result.success(Unit)
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+        viewModel.signUp("user@example.com", "StrongPass9!") {}
+        runCurrent()
+
+        viewModel.resetEmailAuth()
+        advanceUntilIdle()
+
+        assertEquals(0, viewModel.resendSecondsRemaining.value)
+    }
+
+    @Test
+    fun `cooldown starts at the same value for a first and a duplicate signup`() =
+        runTest {
+            val fresh = repository()
+            coEvery { fresh.signUp(any(), any()) } returns Result.success(Unit)
+            val freshViewModel = AuthViewModel(fresh)
+            advanceUntilIdle()
+            freshViewModel.signUp("user@example.com", "StrongPass9!") {}
+            runCurrent()
+            val freshRemaining = freshViewModel.resendSecondsRemaining.value
+
+            val duplicate = repository()
+            coEvery { duplicate.signUp(any(), any()) } returns Result.success(Unit)
+            val duplicateViewModel = AuthViewModel(duplicate)
+            advanceUntilIdle()
+            duplicateViewModel.signUp("user@example.com", "StrongPass9!") {}
+            runCurrent()
+            val duplicateRemaining = duplicateViewModel.resendSecondsRemaining.value
+
+            assertEquals(60, freshRemaining)
+            assertEquals(60, duplicateRemaining)
+        }
 }

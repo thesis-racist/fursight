@@ -40,7 +40,8 @@ fun OtpVerifyForm(
     onBackToLogin: () -> Unit,
     showSignInHint: Boolean = false,
     authError: String? = null,
-    authNotice: String? = null
+    authNotice: String? = null,
+    resendSecondsRemaining: Int = 0
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -125,7 +126,23 @@ fun OtpVerifyForm(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            TextButton(onClick = onResend) { Text("Resend code", color = Color.White) }
+            TextButton(
+                onClick = onResend,
+                enabled = resendSecondsRemaining == 0
+            ) {
+                Text(
+                    text = if (resendSecondsRemaining > 0) {
+                        "Resend in ${resendSecondsRemaining}s"
+                    } else {
+                        "Resend code"
+                    },
+                    color = if (resendSecondsRemaining > 0) {
+                        Color.White.copy(alpha = 0.70f)
+                    } else {
+                        Color.White
+                    }
+                )
+            }
             TextButton(onClick = onChangeEmail) { Text("Change email", color = Color.White) }
         }
 

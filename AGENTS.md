@@ -180,6 +180,8 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - With email confirmation enabled, signUp issues no session, so never treat the signup response's returned user as proof of authentication.
 - Generic invalid-credential and password-reset messaging must stay non-enumerating; never reveal whether an address is registered.
 - Require email confirmation, dual email-change confirmation, a 60-second email resend interval, and 15-minute email OTP expiry.
+- The 60-second resend interval is enforced client-side by `AuthViewModel.resendSecondsRemaining`, which starts on every successful send (sign-up, registration resend, and password-reset send) and blocks the resend paths while it runs. Hosted Auth remains the authority; the countdown only avoids a guaranteed rate-limit rejection. It is derived from local send time and never from the server response, so it must stay identical for a genuinely new signup and for an ambiguous duplicate signup.
+- Every primary auth button (Login, Create account, Send Reset Code, Reset Password) must use the shared `authButtonColors()`. A button that omits the disabled container colour falls back to the Material default and looks washed out next to the others.
 - Do not enable hosted secure-password-change enforcement until the Android client can submit `currentPassword` or a reauthentication nonce; supabase-kt 3.0.2 does not expose the required current-password field.
 - Do not enable Auth CAPTCHA until Android supplies CAPTCHA tokens for signup, verification, and recovery requests.
 - Do not add wildcard production Auth redirects; preserve only explicitly approved URLs and mobile schemes.

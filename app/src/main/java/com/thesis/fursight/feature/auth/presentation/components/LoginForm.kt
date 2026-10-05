@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -111,12 +110,7 @@ fun LoginForm(
             onClick = { onLogin(email.trim(), password, rememberMe) },
             modifier = Modifier.fillMaxWidth(),
             enabled = canLogin && !isLoading,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black,
-                disabledContainerColor = Color(0xFF14B8A6).copy(alpha = 0.22f),
-                disabledContentColor = Color.White.copy(alpha = 0.70f)
-            ),
+            colors = authButtonColors(),
             shape = RoundedCornerShape(14.dp)
         ) {
             if (isLoading) {

@@ -96,6 +96,8 @@ fun AppRoot(
         themeVm.themePreference.collectAsState().value
     val authError = authVm.authError.collectAsState().value
     val authNotice = authVm.authNotice.collectAsState().value
+    val resendSecondsRemaining =
+        authVm.resendSecondsRemaining.collectAsState().value
     val profileError =
         profileVm.state.collectAsState().value.errorMessage
     val isLoading = authVm.isLoading.collectAsState().value
@@ -262,6 +264,7 @@ fun AppRoot(
                     onBackToLoginFromOtp = { authVm.resetEmailAuth() },
                     authError = authError,
                     authNotice = authNotice,
+                    resendSecondsRemaining = resendSecondsRemaining,
                     isLoading = isLoading,
                     onClearAuthError = { authVm.clearError() }
                 )

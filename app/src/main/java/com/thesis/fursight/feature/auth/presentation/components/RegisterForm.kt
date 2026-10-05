@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,12 +102,7 @@ fun RegisterForm(
             onClick = { onCreateAccount(email.trim(), password) },
             modifier = Modifier.fillMaxWidth(),
             enabled = canRegister,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black,
-                disabledContainerColor = Color(0xFF14B8A6).copy(alpha = 0.22f),
-                disabledContentColor = Color.White.copy(alpha = 0.70f)
-            ),
+            colors = authButtonColors(),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Create account", fontWeight = FontWeight.ExtraBold)

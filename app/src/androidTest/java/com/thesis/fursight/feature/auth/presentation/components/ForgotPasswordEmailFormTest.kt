@@ -1,6 +1,10 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import com.thesis.fursight.core.ui.theme.AppTheme
@@ -72,5 +76,28 @@ class ForgotPasswordEmailFormTest {
             .assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Error").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun test_forgot_email_shows_countdown_and_blocks_resend() {
+        composeRule.setContent {
+            AppTheme {
+                ForgotPasswordEmailForm(
+                    onSubmit = {},
+                    onBackToLogin = {},
+                    resendSecondsRemaining = 42
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Send Reset Code (42s)").assertIsNotEnabled()
+        composeRule.onNodeWithText("Send Reset Code").assertDoesNotExist()
+    }
+
+    @Test
+    fun test_forgot_email_enables_send_when_no_cooldown() {
+        setContent()
+
+        composeRule.onNodeWithText("Send Reset Code").assertExists()
     }
 }
