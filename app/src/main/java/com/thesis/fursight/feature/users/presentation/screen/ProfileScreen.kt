@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.ui.theme.ThemePreference
 import com.thesis.fursight.feature.users.domain.model.UserProfile
@@ -64,6 +65,7 @@ internal fun ProfileScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
+    val focusManager = LocalFocusManager.current
 
     val displayName =
         userProfile?.getDisplayNameOrDefault().orEmpty()
@@ -74,14 +76,20 @@ internal fun ProfileScreen(
         mutableStateOf(displayName)
     }
 
-    var isDisplayNameFocused by remember { mutableStateOf(false) }
+    var committedName by remember(displayName) {
+        mutableStateOf(displayName)
+    }
 
     fun commitDisplayName() {
-        onDisplayNameCommit(editedName.trim())
+        val trimmed = editedName.trim()
+        if (trimmed == committedName) {
+            return
+        }
+        committedName = trimmed
+        onDisplayNameCommit(trimmed)
     }
 
     fun handleDisplayNameFocusChange(focused: Boolean) {
-        isDisplayNameFocused = focused
         if (!focused) {
             commitDisplayName()
         }
@@ -101,7 +109,7 @@ internal fun ProfileScreen(
         uri?.let(onUploadAvatar)
     }
 
-    BackHandler(enabled = isDisplayNameFocused) {
+    BackHandler(enabled = editedName.trim() != committedName) {
         commitDisplayName()
         onBack()
     }
@@ -150,6 +158,10 @@ internal fun ProfileScreen(
                     editedName = it
                 },
                 onDisplayNameFocusChange = ::handleDisplayNameFocusChange,
+                onDisplayNameDone = {
+                    commitDisplayName()
+                    focusManager.clearFocus()
+                },
                 email = email,
                 hasPassword = hasPassword,
                 hasGoogleIdentity = hasGoogleIdentity,

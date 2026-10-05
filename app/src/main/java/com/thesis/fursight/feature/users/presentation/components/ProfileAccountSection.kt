@@ -4,6 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,6 +22,7 @@ internal fun ProfileAccountSection(
     displayName: String,
     onDisplayNameChange: (String) -> Unit,
     onDisplayNameFocusChange: (Boolean) -> Unit = {},
+    onDisplayNameDone: () -> Unit = {},
     email: String,
     hasPassword: Boolean,
     hasGoogleIdentity: Boolean,
@@ -34,6 +38,8 @@ internal fun ProfileAccountSection(
             onValueChange = onDisplayNameChange,
             label = { Text("Display Name") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDisplayNameDone() }),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()

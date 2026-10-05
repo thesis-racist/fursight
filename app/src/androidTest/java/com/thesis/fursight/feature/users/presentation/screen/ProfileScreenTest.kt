@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import com.thesis.fursight.core.ui.theme.AppTheme
 import com.thesis.fursight.core.ui.theme.ThemePreference
@@ -54,10 +55,11 @@ class ProfileScreenTest {
 
         composeRule
             .onNode(hasSetTextAction() and hasText("Display Name"))
+            .performClick()
             .performTextInput(" Cruz")
         composeRule
-            .onNodeWithText("Sign Out")
-            .performClick()
+            .onNode(hasSetTextAction() and hasText("Display Name"))
+            .performImeAction()
         composeRule.waitForIdle()
 
         assert(committedNames.contains("Tristan Cruz")) {
@@ -71,10 +73,11 @@ class ProfileScreenTest {
 
         composeRule
             .onNode(hasSetTextAction() and hasText("Display Name"))
+            .performClick()
             .performTextInput("  Bella  ")
         composeRule
-            .onNodeWithText("Sign Out")
-            .performClick()
+            .onNode(hasSetTextAction() and hasText("Display Name"))
+            .performImeAction()
         composeRule.waitForIdle()
 
         assert(committedNames.contains("Bella")) {
@@ -88,6 +91,7 @@ class ProfileScreenTest {
 
         composeRule
             .onNode(hasSetTextAction() and hasText("Display Name"))
+            .performClick()
             .performTextInput(" Junior")
         composeRule.waitForIdle()
 
