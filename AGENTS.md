@@ -34,8 +34,7 @@ The architecture migration and production hardening are complete. New and change
   - `calendarModule` (scheduled care dates)
   - `vetModule` (nearby clinic search)
   - `userModule`
-  - `vetModule`
-- Calendar and dashboard are presentation-only and intentionally have no empty Koin modules.
+- Every declared `*Module.kt` must be listed in the `di/AppModule.kt` `allModules` collection. An unregistered module compiles cleanly but throws `NoBeanDefFoundException` at runtime; `AppModuleRegistrationTest` guards this.
 - The project intentionally has no generic global `UiState`. Use feature-specific state models or focused read-only flows.
 
 ## Tech Stack
@@ -144,8 +143,9 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 
 ## Current Testing Baseline
 
-- 97 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, and the vets clinic-search integration.
-- 3 instrumentation tests covering login form interactions and encrypted remembered-session storage.
+- 172 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, and the vets clinic-search integration.
+- 39 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, and encrypted remembered-session storage.
+- `GoogleNetworkCheckInstrumentedTest` asserts the emulator is offline, so it only passes when the device under test has no network. Run `connectedDebugAndroidTest` with the emulator in airplane mode (`adb shell svc wifi disable; adb shell svc data disable`) or that single test will fail with "Expected the emulator to be offline for this test" for environmental reasons.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
 - The `vet-clinic-search` Edge Function has Geoapify response-mapping tests.
@@ -166,7 +166,15 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Never persist access, refresh, or provider tokens in DataStore, ordinary SharedPreferences, databases, logs, or backup-eligible files.
 - Remembered Supabase sessions must use the custom Android Keystore AES-GCM `SessionStore` under `noBackupFilesDir`; non-remembered sessions remain memory-only.
 - Logout and password-recovery completion must clear the Supabase local session, encrypted session file, Google Credential Manager state, and every user-scoped in-memory cache even when remote revocation fails.
-- Keep hosted Auth password policy and Android validation aligned: at least 10 characters with lowercase, uppercase, digits, and symbols.
+- Keep hosted Auth password policy and Android validation aligned: at least 8 characters (`PasswordStrengthPolicy.MIN_LENGTH`); the checklist/meter UI is the client authority and the server is the backstop for weak passwords.
+- Auth transport failures must be classified by inspecting `io.github.jan.supabase.exceptions.HttpRequestException`, which supabase-kt 3.0.2 throws for every failed HTTP call. It extends `java.lang.Exception` and carries no nested cause, so an `IOException`-only check silently misses offline requests.
+- Credential Manager reports offline Google sign-in failures as a `GetCredentialException` subtype, which also extends plain `java.lang.Exception` and never carries an `IOException` cause; Play Services logs the real `net::ERR_INTERNET_DISCONNECTED` internally. `GoogleSignInManager.toCredentialFailure` must therefore convert such failures to `IOException` using a `ConnectivityManager` check so the shared `AuthFailure.NetworkUnavailable` mapping applies. Consult connectivity only after Credential Manager has failed, and never reclassify `CancellationException` or `GetCredentialCancellationException`, so dismissing the account picker is not misreported as a connectivity problem.
+- Registration must never surface `AuthFailure.EmailAlreadyRegistered` on this project. Measured against hosted GoTrue (logcat tag `FurSightSignupDiag`, 2026-10-05): registering an existing **confirmed** address returns HTTP **200** with a *sanitized fake user* (`identities` empty, `confirmed_at` null), not `email_exists`/`user_already_exists`. In `signup.go`, `ErrorCodeUserAlreadyExists` is returned **only** when `config.Mailer.Autoconfirm || config.Sms.Autoconfirm` is true; with email confirmation required, confirmed duplicates instead fall through to `sanitizeUser(...)` + `sendJSON(200, sanitizedUser)`. This is hardcoded, has no config flag, and is tracked upstream as supabase/auth#1517 (open, `Type: bug`).
+- Therefore the Android client **cannot** distinguish a confirmed duplicate from a new signup, and must not try. Two approaches are forbidden: (a) probing with a password sign-in — GoTrue returns `email_not_confirmed` for *every* unconfirmed account, including one the signup just created, so it proves nothing; (b) branching on the sanitized response's empty `identities` — that field is exactly the anti-enumeration signal GoTrue emits pre-authentication, so reading it turns registration into an account-existence oracle for anyone who types an address.
+- A successful signup is therefore always ambiguous, and the client must always show the OTP screen. `MSG_EMAIL_ALREADY_REGISTERED` and `AuthFailure.EmailAlreadyRegistered` are unreachable on this project; keep the mapping in `toAuthFailure()` only as defensive handling for a future tenant whose Auth config enables autoconfirm.
+- The OTP screen for a successful *registration* must carry the exact sign-in hint `Didn't get a code? Try logging in.`, shown unconditionally so its presence cannot be used to infer whether an account already exists. The sign-in-verification OTP screen must not show it. Keep the hint short and generic, and do not mention password reset, sign-in verification, or any other screen in the registration flow; `OtpVerifyFormTest` guards both the copy and its registration-only wiring.
+- With email confirmation enabled, signUp issues no session, so never treat the signup response's returned user as proof of authentication.
+- Generic invalid-credential and password-reset messaging must stay non-enumerating; never reveal whether an address is registered.
 - Require email confirmation, dual email-change confirmation, a 60-second email resend interval, and 15-minute email OTP expiry.
 - Do not enable hosted secure-password-change enforcement until the Android client can submit `currentPassword` or a reauthentication nonce; supabase-kt 3.0.2 does not expose the required current-password field.
 - Do not enable Auth CAPTCHA until Android supplies CAPTCHA tokens for signup, verification, and recovery requests.

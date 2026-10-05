@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,8 +22,7 @@ import com.thesis.fursight.feature.vets.presentation.state.VetClinicUi
 @Composable
 internal fun VetClinicDetailSheet(
     clinic: VetClinicUi,
-    onClose: () -> Unit,
-    onOpenInMaps: (String) -> Unit
+    onClose: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -71,22 +69,12 @@ internal fun VetClinicDetailSheet(
         Spacer(modifier = Modifier.height(18.dp))
 
         Button(
-            onClick = { onOpenInMaps(clinic.mapsUri) },
+            onClick = onClose,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.primary,
                 contentColor = colors.onPrimary
             ),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Text("Open in Maps")
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        OutlinedButton(
-            onClick = onClose,
-            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Close")

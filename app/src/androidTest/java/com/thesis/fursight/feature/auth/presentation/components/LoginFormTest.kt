@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -191,5 +192,60 @@ class LoginFormTest {
         composeRule.onNodeWithText("Login").performClick()
 
         composeRule.runOnIdle { assertTrue(!submitted) }
+    }
+
+    @Test
+    fun test_login_shows_rejected_credentials_error_inline() {
+        val message = "Incorrect email or password. New here? Create an account."
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> },
+                    onGoogleSignIn = {},
+                    onGoRegister = {},
+                    onForgotPassword = {},
+                    authError = message
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(message).assertExists()
+    }
+
+    @Test
+    fun test_login_shows_no_error_banner_when_there_is_no_error() {
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> },
+                    onGoogleSignIn = {},
+                    onGoRegister = {},
+                    onForgotPassword = {}
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Incorrect email or password. New here? Create an account.")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun test_login_disables_submit_and_shows_progress_while_loading() {
+        composeRule.setContent {
+            AppTheme {
+                LoginForm(
+                    onLogin = { _, _, _ -> },
+                    onGoogleSignIn = {},
+                    onGoRegister = {},
+                    onForgotPassword = {},
+                    isLoading = true
+                )
+            }
+        }
+
+        val submitButton = composeRule.onNodeWithText("Logging in…")
+        submitButton.assertExists()
+        submitButton.assertIsNotEnabled()
     }
 }
