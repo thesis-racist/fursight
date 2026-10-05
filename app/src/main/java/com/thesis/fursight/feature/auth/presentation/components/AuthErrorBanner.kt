@@ -2,7 +2,6 @@ package com.thesis.fursight.feature.auth.presentation.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,13 +54,11 @@ internal fun AuthErrorBanner(
                 contentDescription = "Error",
                 tint = AUTH_ERROR_COLOR
             )
-            Column {
-                Text(
-                    text = message,
-                    color = Color.White.copy(alpha = 0.96f),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+            Text(
+                text = message,
+                color = Color.White.copy(alpha = 0.96f),
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }

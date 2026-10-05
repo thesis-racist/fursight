@@ -244,9 +244,8 @@ class LoginFormTest {
             }
         }
 
-        composeRule.onNodeWithText("Logging in…").assertExists()
-        composeRule
-            .onNodeWithText("Logging in…")
-            .assertIsNotEnabled()
+        val submitButton = composeRule.onNodeWithText("Logging in…")
+        submitButton.assertExists()
+        submitButton.assertIsNotEnabled()
     }
 }

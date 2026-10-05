@@ -114,7 +114,7 @@ fun AppRoot(
     // and are announced by TalkBack. Only surface them as a toast once the app
     // has moved past the login screen (for example the dashboard password
     // change, which has no inline form of its own).
-    androidx.compose.runtime.LaunchedEffect(authError) {
+    LaunchedEffect(authError) {
         authError?.let {
             if (launchState != LaunchState.LOGIN) {
                 Toast.makeText(context, it, Toast.LENGTH_LONG).show()
