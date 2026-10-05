@@ -931,4 +931,23 @@ class AuthViewModelTest {
 
         coVerify(exactly = 0) { repository.setSessionPersistence(true) }
     }
+
+    @Test
+    fun `registration otp without a pending signup reports a controlled error`() =
+        runTest {
+            val repository = repository()
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.verifyRegistrationOtp("123456") { completed = true }
+            advanceUntilIdle()
+
+            assertFalse(completed)
+            assertEquals(
+                "This verification has expired. Please register again or sign in.",
+                viewModel.authError.value
+            )
+            coVerify(exactly = 0) { repository.verifyOtp(any(), any()) }
+        }
 }

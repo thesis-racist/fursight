@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,11 @@ private enum class AuthMode {
     ForgotPasswordReset
 }
 
+private val AuthModeSaver = Saver<AuthMode, String>(
+    save = { it.name },
+    restore = { AuthMode.valueOf(it) }
+)
+
 @Composable
 fun LoginScreen(
     onLogin: (email: String, password: String, rememberMe: Boolean) -> Unit = { _, _, _ -> },
@@ -73,9 +79,15 @@ fun LoginScreen(
     authNotice: String? = null,
     resendSecondsRemaining: Int = 0,
 ) {
-    var mode by remember { mutableStateOf(AuthMode.Login) }
-    var sharedEmail by remember { mutableStateOf("") }
-    var isLoginVerification by remember { mutableStateOf(false) }
+    // Saved so a rotation does not throw the user back to the start of the flow.
+    // Deliberately excludes anything sensitive: OTP digits and every password field
+    // stay on plain `remember` and are never written to the saved-instance-state
+    // bundle. `AuthMode` needs an explicit saver because it is not auto-savable.
+    var mode by rememberSaveable(stateSaver = AuthModeSaver) {
+        mutableStateOf(AuthMode.Login)
+    }
+    var sharedEmail by rememberSaveable { mutableStateOf("") }
+    var isLoginVerification by rememberSaveable { mutableStateOf(false) }
 
     // Session persistence is opt-in, so this starts unchecked and is shared by the
     // login and register forms. `rememberSaveable` keeps the choice across activity

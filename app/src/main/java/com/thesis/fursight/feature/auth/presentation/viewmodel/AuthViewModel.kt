@@ -45,6 +45,9 @@ private const val MSG_GOOGLE_FALLBACK =
 private const val MSG_SESSION_PERSISTENCE =
     "Unable to complete sign in securely. Please try again."
 
+private const val MSG_NO_PENDING_REGISTRATION =
+    "This verification has expired. Please register again or sign in."
+
 private const val MSG_NO_PENDING_RESET =
     "No pending password reset found. Please start over."
 
@@ -249,7 +252,13 @@ class AuthViewModel(
         otp: String,
         onSuccess: () -> Unit
     ) {
-        val email = _pendingEmailForOtp.value ?: return
+        val email = _pendingEmailForOtp.value
+        if (email == null) {
+            // Reachable after process death: LoginScreen restores the OTP screen from
+            // saved state, but this ViewModel's pending signup does not survive.
+            _authError.value = MSG_NO_PENDING_REGISTRATION
+            return
+        }
 
         viewModelScope.launch {
             _isLoading.value = true
