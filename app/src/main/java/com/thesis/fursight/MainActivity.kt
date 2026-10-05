@@ -106,10 +106,20 @@ fun AppRoot(
         authVm.pendingLinkingEmail.collectAsState().value
 
 
+    var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
+    val splashStartTime = remember { System.currentTimeMillis() }
+    val minSplashDuration = 500L
+
+    // Auth errors are rendered inline by the login screen so they stay visible
+    // and are announced by TalkBack. Only surface them as a toast once the app
+    // has moved past the login screen (for example the dashboard password
+    // change, which has no inline form of its own).
     androidx.compose.runtime.LaunchedEffect(authError) {
         authError?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            authVm.clearError()
+            if (launchState != LaunchState.LOGIN) {
+                Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                authVm.clearError()
+            }
         }
     }
 
@@ -123,11 +133,6 @@ fun AppRoot(
             profileVm.clearError()
         }
     }
-
-
-    var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
-    val splashStartTime = remember { System.currentTimeMillis() }
-    val minSplashDuration = 500L
 
 
     LaunchedEffect(isSessionChecked, isLoggedIn) {
@@ -253,7 +258,10 @@ fun AppRoot(
                     },
                     pendingLinkingEmail = pendingLinkingEmail,
                     onCancelLinking = { authVm.cancelAccountLinking() },
-                    onBackToLoginFromOtp = { authVm.resetEmailAuth() }
+                    onBackToLoginFromOtp = { authVm.resetEmailAuth() },
+                    authError = authError,
+                    isLoading = isLoading,
+                    onClearAuthError = { authVm.clearError() }
                 )
             }
 

@@ -65,6 +65,9 @@ fun LoginScreen(
     pendingLinkingEmail: String? = null,
     onCancelLinking: () -> Unit = {},
     onBackToLoginFromOtp: () -> Unit = {},
+    authError: String? = null,
+    isLoading: Boolean = false,
+    onClearAuthError: () -> Unit = {},
 ) {
     var mode by remember { mutableStateOf(AuthMode.Login) }
     var sharedEmail by remember { mutableStateOf("") }
@@ -170,8 +173,16 @@ fun LoginScreen(
                                 onLogin(email, pass, rememberMe)
                             },
                             onGoogleSignIn = onGoogleSignIn,
-                            onGoRegister = { mode = AuthMode.Register },
-                            onForgotPassword = { mode = AuthMode.ForgotPasswordEmail }
+                            onGoRegister = {
+                                onClearAuthError()
+                                mode = AuthMode.Register
+                            },
+                            onForgotPassword = {
+                                onClearAuthError()
+                                mode = AuthMode.ForgotPasswordEmail
+                            },
+                            authError = authError,
+                            isLoading = isLoading
                         )
 
                         AuthMode.Register -> RegisterForm(
@@ -189,6 +200,7 @@ fun LoginScreen(
                             isSixDigit = true,
                             title = "",
                             subtitle = "",
+                            showSignInHint = !isLoginVerification,
                             onVerify = { otp ->
                                 onVerifyOtp(sharedEmail, otp)
                             },

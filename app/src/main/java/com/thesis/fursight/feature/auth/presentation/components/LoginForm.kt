@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,7 +32,9 @@ fun LoginForm(
     onLogin: (String, String, Boolean) -> Unit,
     onGoogleSignIn: (Boolean) -> Unit,
     onGoRegister: () -> Unit,
-    onForgotPassword: () -> Unit
+    onForgotPassword: () -> Unit,
+    authError: String? = null,
+    isLoading: Boolean = false
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -94,10 +98,14 @@ fun LoginForm(
             }
         }
 
+        if (authError != null) {
+            AuthErrorBanner(message = authError)
+        }
+
         Button(
             onClick = { onLogin(email.trim(), password, rememberMe) },
             modifier = Modifier.fillMaxWidth(),
-            enabled = canLogin,
+            enabled = canLogin && !isLoading,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF14B8A6),
                 contentColor = Color.Black,
@@ -106,7 +114,17 @@ fun LoginForm(
             ),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text("Login", fontWeight = FontWeight.ExtraBold)
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.Black
+                )
+                Spacer(Modifier.size(10.dp))
+                Text("Logging in…", fontWeight = FontWeight.ExtraBold)
+            } else {
+                Text("Login", fontWeight = FontWeight.ExtraBold)
+            }
         }
 
         GoogleButton(onClick = { onGoogleSignIn(rememberMe) })

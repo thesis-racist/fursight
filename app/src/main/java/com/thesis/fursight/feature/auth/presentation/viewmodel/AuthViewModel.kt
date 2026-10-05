@@ -159,6 +159,13 @@ class AuthViewModel(
 
             authRepository.signUp(email, password)
                 .onSuccess {
+                    // Note: a successful sign-up is ambiguous. Supabase answers an
+                    // unconfirmed duplicate with fake success and re-sends the
+                    // confirmation email, so this screen is also shown when the
+                    // address already has an account awaiting verification. That
+                    // is unavoidable without disclosing account existence, and
+                    // OtpVerifyForm's unconditional sign-in hint points those
+                    // users at the login screen.
                     _pendingEmailForOtp.value = email
                     _emailAuthStep.value = EmailAuthStep.RegistrationOtp
                     onOtpSent()
