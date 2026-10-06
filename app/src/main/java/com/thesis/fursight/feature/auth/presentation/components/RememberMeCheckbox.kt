@@ -9,11 +9,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 
 /**
- * The opt-in "Remember me" control shared by the login and register forms.
+ * The opt-in "Remember me" control on the login form.
  *
- * State is hoisted so a single choice carries across both screens and decides
+ * State is hoisted in `LoginScreen` so the choice survives navigation and decides
  * session persistence for every sign-in path. It starts unchecked: writing an
- * encrypted session file must be something the user asks for.
+ * encrypted session file must be something the user asks for. The register form
+ * deliberately shows no checkbox of its own.
  */
 @Composable
 internal fun RememberMeCheckbox(

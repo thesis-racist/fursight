@@ -24,13 +24,11 @@ import com.thesis.fursight.core.security.PasswordStrengthPolicy
 
 @Composable
 fun RegisterForm(
-    onCreateAccount: (String, String, Boolean) -> Unit,
-    onGoogleSignIn: (Boolean) -> Unit,
+    onCreateAccount: (String, String) -> Unit,
+    onGoogleSignIn: () -> Unit,
     onBackToLogin: () -> Unit,
     authError: String? = null,
-    authNotice: String? = null,
-    rememberMe: Boolean = false,
-    onRememberMeChange: (Boolean) -> Unit = {}
+    authNotice: String? = null
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -101,7 +99,7 @@ fun RegisterForm(
         }
 
         Button(
-            onClick = { onCreateAccount(email.trim(), password, rememberMe) },
+            onClick = { onCreateAccount(email.trim(), password) },
             modifier = Modifier.fillMaxWidth(),
             enabled = canRegister,
             colors = authButtonColors(),
@@ -110,12 +108,7 @@ fun RegisterForm(
             Text("Create account", fontWeight = FontWeight.ExtraBold)
         }
 
-        RememberMeCheckbox(
-            checked = rememberMe,
-            onCheckedChange = onRememberMeChange
-        )
-
-        GoogleButton(onClick = { onGoogleSignIn(rememberMe) })
+        GoogleButton(onClick = onGoogleSignIn)
 
         TextButton(
             onClick = onBackToLogin,

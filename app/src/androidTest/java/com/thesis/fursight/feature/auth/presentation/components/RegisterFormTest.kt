@@ -1,21 +1,15 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.thesis.fursight.core.ui.theme.AppTheme
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +22,7 @@ class RegisterFormTest {
         composeRule.setContent {
             AppTheme {
                 RegisterForm(
-                    onCreateAccount = { _, _, _ -> },
+                    onCreateAccount = { _, _ -> },
                     onGoogleSignIn = {},
                     onBackToLogin = {}
                 )
@@ -127,7 +121,7 @@ class RegisterFormTest {
         composeRule.setContent {
             AppTheme {
                 RegisterForm(
-                    onCreateAccount = { _, _, _ -> },
+                    onCreateAccount = { _, _ -> },
                     onGoogleSignIn = {},
                     onBackToLogin = {},
                     authError = message
@@ -190,50 +184,20 @@ class RegisterFormTest {
     }
 
     @Test
-    fun test_register_remember_me_is_unchecked_by_default() {
-        setContent()
-
-        composeRule.onNode(isToggleable()).assertIsOff()
-    }
-
-    @Test
-    fun test_register_google_button_submits_false_by_default() {
-        var googleRememberMe = true
-        var rememberMe by mutableStateOf(false)
+    fun test_register_google_button_invokes_callback() {
+        var clicked = false
         composeRule.setContent {
             AppTheme {
                 RegisterForm(
-                    onCreateAccount = { _, _, _ -> },
-                    onGoogleSignIn = { value -> googleRememberMe = value },
-                    onBackToLogin = {},
-                    rememberMe = rememberMe,
-                    onRememberMeChange = { rememberMe = it }
+                    onCreateAccount = { _, _ -> },
+                    onGoogleSignIn = { clicked = true },
+                    onBackToLogin = {}
                 )
             }
         }
 
         composeRule.onNodeWithText("Continue with Google").performClick()
 
-        composeRule.runOnIdle { assertFalse(googleRememberMe) }
-    }
-
-    @Test
-    fun test_register_google_button_respects_remember_me_when_enabled() {
-        var googleRememberMe = false
-        composeRule.setContent {
-            AppTheme {
-                RegisterForm(
-                    onCreateAccount = { _, _, _ -> },
-                    onGoogleSignIn = { value -> googleRememberMe = value },
-                    onBackToLogin = {},
-                    rememberMe = true,
-                    onRememberMeChange = {}
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Continue with Google").performClick()
-
-        composeRule.runOnIdle { assertTrue(googleRememberMe) }
+        composeRule.runOnIdle { assertTrue(clicked) }
     }
 }

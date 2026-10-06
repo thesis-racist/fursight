@@ -210,17 +210,14 @@ fun LoginScreen(
                         )
 
                         AuthMode.Register -> RegisterForm(
-                            onCreateAccount = { email, pass, remember ->
+                            onCreateAccount = { email, pass ->
                                 sharedEmail = email
-                                onRegister(email, pass, remember)
-
+                                onRegister(email, pass, rememberMe)
                             },
-                            onGoogleSignIn = onGoogleSignIn,
+                            onGoogleSignIn = { onGoogleSignIn(rememberMe) },
                             onBackToLogin = { mode = AuthMode.Login },
                             authError = authError,
-                            authNotice = authNotice,
-                            rememberMe = rememberMe,
-                            onRememberMeChange = { rememberMe = it }
+                            authNotice = authNotice
                         )
 
                         AuthMode.OtpVerify -> OtpVerifyForm(
