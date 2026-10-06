@@ -25,6 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.security.PasswordStrengthPolicy
+import com.thesis.fursight.feature.auth.presentation.components.PasswordStrengthMeter
 
 @Composable
 internal fun PasswordEditorDialog(
@@ -58,11 +60,15 @@ internal fun PasswordEditorDialog(
     val doPasswordsMatch =
         newPassword == confirmPassword && newPassword.isNotBlank()
 
+    val meetsPolicy = PasswordStrengthPolicy.meetsPolicy(newPassword)
+
     val canSubmit = if (hasPassword) {
         currentPassword.isNotBlank() &&
-            doPasswordsMatch
+            doPasswordsMatch &&
+            meetsPolicy
     } else {
-        doPasswordsMatch
+        doPasswordsMatch &&
+            meetsPolicy
     }
 
     AlertDialog(
@@ -149,6 +155,8 @@ internal fun PasswordEditorDialog(
                         }
                     }
                 )
+
+                PasswordStrengthMeter(password = newPassword)
 
                 OutlinedTextField(
                     value = confirmPassword,

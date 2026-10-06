@@ -106,10 +106,6 @@ internal fun DashboardScaffold(
     var passportLogType by rememberSaveable { mutableStateOf(LogType.VACCINE) }
     var showNotifications by remember { mutableStateOf(false) }
 
-    var notificationsEnabled by rememberSaveable { mutableStateOf(true) }
-    var remindersEnabled by rememberSaveable { mutableStateOf(true) }
-    val aiSuggestionsEnabled by profileVm.aiSuggestionsEnabled.collectAsState()
-
     val today by produceState(initialValue = LocalDate.now()) {
         while (true) {
             delay(60_000L)
@@ -138,26 +134,55 @@ internal fun DashboardScaffold(
         DashboardRoute.Profile -> {
             val hasPassword by authVm.hasPassword.collectAsState()
             val hasGoogleIdentity = authVm.isGoogleUser()
+            val savedPreferences by profileVm.preferences.collectAsState()
 
             ProfileScreen(
                 userProfile = userProfile,
                 currentTheme = currentTheme,
-                notificationsEnabled = notificationsEnabled,
-                remindersEnabled = remindersEnabled,
-                aiSuggestionsEnabled = aiSuggestionsEnabled,
+                notificationsEnabled = savedPreferences.notificationsEnabled,
+                remindersEnabled = savedPreferences.remindersEnabled,
+                aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
+                errorMessage = profileState.errorMessage,
                 hasPassword = hasPassword,
                 hasGoogleIdentity = hasGoogleIdentity,
                 onBack = { route = DashboardRoute.Main },
-                onSaveProfile = { name ->
+                onDisplayNameCommit = { name ->
                     profileVm.updateDisplayName(name) { }
                 },
                 onUploadAvatar = { uri ->
                     profileVm.uploadAvatar(uri.toString()) { }
                 },
                 onThemeChange = { themeVm.setThemePreference(it) },
-                onNotificationsChange = { notificationsEnabled = it },
-                onRemindersChange = { remindersEnabled = it },
-                onAiSuggestionsChange = profileVm::setAiSuggestionsEnabled,
+                onNotificationsChange = { enabled ->
+                    profileVm.updatePreferences(
+                        savedPreferences.copy(
+                            notificationsEnabled = enabled
+                        )
+                    )
+                },
+                onRemindersChange = { enabled ->
+                    profileVm.updatePreferences(
+                        savedPreferences.copy(remindersEnabled = enabled)
+                    )
+                },
+                onAiSuggestionsChange = { enabled ->
+                    profileVm.updatePreferences(
+                        savedPreferences.copy(aiSuggestionsEnabled = enabled)
+                    )
+                },
+                onDeleteAccount = {
+                    profileVm.deleteAccount { success ->
+                        if (success) {
+                            petsVm.clearPets()
+                            logsVm.clearLogs()
+                            profileVm.clearUserProfile()
+                            authVm.logout {
+                                onRequireLogin()
+                            }
+                        }
+                    }
+                },
+                isDeletingAccount = profileState.isLoading,
                 onSignOut = {
                     route = DashboardRoute.Main
                     onRequireLogin()

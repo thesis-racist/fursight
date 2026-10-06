@@ -52,6 +52,7 @@ The architecture migration and production hardening are complete. New and change
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
+- Account deletion: authenticated `delete-account` purges the caller's Storage objects and removes the Supabase Auth user, cascading every durable table
 - Networking: Ktor for Supabase; OkHttp for authenticated Edge Function clients
 - AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Edge Function and the Hugging Face Space
 - FurSight AI conversation is text-only and uses the current Phi-4-mini-instruct deployment. Chat has no file or image upload action.
@@ -104,9 +105,10 @@ Apply migrations and deploy the authenticated Edge Functions to the correct link
 supabase db push
 supabase functions deploy pet-care-chat
 supabase functions deploy vet-clinic-search
+supabase functions deploy delete-account
 ```
 
-Do not deploy `pet-care-chat` or `vet-clinic-search` with `--no-verify-jwt`.
+Do not deploy `pet-care-chat`, `vet-clinic-search`, or `delete-account` with `--no-verify-jwt`.
 
 ## Common Commands
 
@@ -165,8 +167,12 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Keep Android app backup disabled and preserve complete cloud-backup and device-transfer exclusions for every app-data domain.
 - Never persist access, refresh, or provider tokens in DataStore, ordinary SharedPreferences, databases, logs, or backup-eligible files.
 - Remembered Supabase sessions must use the custom Android Keystore AES-GCM `SessionStore` under `noBackupFilesDir`; non-remembered sessions remain memory-only.
+- Session persistence is opt-in. `rememberMe` is hoisted in `LoginScreen` (via `rememberSaveable`), starts `false`, and drives `LoginForm` through `RememberMeCheckbox`. `RegisterForm` has no checkbox and takes no `rememberMe` parameter: `LoginScreen` forwards the same hoisted value to `onRegister` and to the register screen's Google callback, so registration still honours a choice made on the login screen without asking twice. Every sign-in path must honour it: `AuthViewModel.signUp` records it in `_pendingRememberMe` so `verifyRegistrationOtp` persists only when the user opted in, and `verifyPasswordAndLinkGoogle` always persists `false` because that dialog offers no checkbox. Never hardcode `rememberMe = true` or seed the checkbox checked — writing an encrypted session file must be an explicit user choice on every path.
+- `LoginScreen` keeps its navigation state (`mode`, `sharedEmail`, `isLoginVerification`) in `rememberSaveable` so a rotation does not return the user to the login screen mid-flow. Never move OTP digits or password fields to `rememberSaveable`: the saved-instance-state bundle may be written to disk by the platform, and those are authentication secrets. Restoring the OTP screen after process death is safe only because `verifyRegistrationOtp` and `verifyPasswordResetOtp` report `MSG_NO_PENDING_REGISTRATION` / `MSG_NO_PENDING_RESET` instead of silently doing nothing.
 - Logout and password-recovery completion must clear the Supabase local session, encrypted session file, Google Credential Manager state, and every user-scoped in-memory cache even when remote revocation fails.
-- Keep hosted Auth password policy and Android validation aligned: at least 8 characters (`PasswordStrengthPolicy.MIN_LENGTH`); the checklist/meter UI is the client authority and the server is the backstop for weak passwords.
+- Keep hosted Auth password policy and Android validation aligned. Hosted Auth sets a minimum length of 8 and no character requirements, so `PasswordStrengthPolicy.meetsPolicy` — length >= `PasswordStrengthPolicy.MIN_LENGTH` — is the only rule permitted to block submission on `RegisterForm`, `ForgotPasswordResetForm`, and `PasswordEditorDialog`. The digit and complexity checklist entries stay advisory: they guide the user toward a stronger password without rejecting one the hosted backend accepts. Never gate submission on the checklist, or letter-only and digit-only 8-character passwords become unsubmittable even though the server permits them.
+- `supabase/config.toml` configures only the local `supabase start` stack and does not describe the hosted project. Its password settings are stale and must never be treated as hosted policy; do not run `supabase config push` (see the Auth redirect rule above).
+- Hosted secure-password-change enforcement must stay disabled. When enabled, GoTrue requires a reauthentication nonce for password reset too, because reset reuses the same `updateUser` call (supabase/supabase#15653); supabase-kt3.0.2 exposes neither `reauthenticate()` nor a `nonce` field, so `updatePasswordAfterReset` fails with "Password update requires reauthentication." and the reset flow dead-ends at the final step.
 - Auth transport failures must be classified by inspecting `io.github.jan.supabase.exceptions.HttpRequestException`, which supabase-kt 3.0.2 throws for every failed HTTP call. It extends `java.lang.Exception` and carries no nested cause, so an `IOException`-only check silently misses offline requests.
 - Credential Manager reports offline Google sign-in failures as a `GetCredentialException` subtype, which also extends plain `java.lang.Exception` and never carries an `IOException` cause; Play Services logs the real `net::ERR_INTERNET_DISCONNECTED` internally. `GoogleSignInManager.toCredentialFailure` must therefore convert such failures to `IOException` using a `ConnectivityManager` check so the shared `AuthFailure.NetworkUnavailable` mapping applies. Consult connectivity only after Credential Manager has failed, and never reclassify `CancellationException` or `GetCredentialCancellationException`, so dismissing the account picker is not misreported as a connectivity problem.
 - Registration must never surface `AuthFailure.EmailAlreadyRegistered` on this project. Measured against hosted GoTrue (logcat tag `FurSightSignupDiag`, 2026-10-05): registering an existing **confirmed** address returns HTTP **200** with a *sanitized fake user* (`identities` empty, `confirmed_at` null), not `email_exists`/`user_already_exists`. In `signup.go`, `ErrorCodeUserAlreadyExists` is returned **only** when `config.Mailer.Autoconfirm || config.Sms.Autoconfirm` is true; with email confirmation required, confirmed duplicates instead fall through to `sanitizeUser(...)` + `sendJSON(200, sanitizedUser)`. This is hardcoded, has no config flag, and is tracked upstream as supabase/auth#1517 (open, `Type: bug`).
@@ -176,6 +182,8 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - With email confirmation enabled, signUp issues no session, so never treat the signup response's returned user as proof of authentication.
 - Generic invalid-credential and password-reset messaging must stay non-enumerating; never reveal whether an address is registered.
 - Require email confirmation, dual email-change confirmation, a 60-second email resend interval, and 15-minute email OTP expiry.
+- The 60-second resend interval is enforced client-side by `AuthViewModel.resendSecondsRemaining`, which starts on every successful send (sign-up, registration resend, and password-reset send) and blocks the resend paths while it runs. Hosted Auth remains the authority; the countdown only avoids a guaranteed rate-limit rejection. It is derived from local send time and never from the server response, so it must stay identical for a genuinely new signup and for an ambiguous duplicate signup.
+- Every primary auth button (Login, Create account, Send Reset Code, Reset Password) must use the shared `authButtonColors()`. A button that omits the disabled container colour falls back to the Material default and looks washed out next to the others.
 - Do not enable hosted secure-password-change enforcement until the Android client can submit `currentPassword` or a reauthentication nonce; supabase-kt 3.0.2 does not expose the required current-password field.
 - Do not enable Auth CAPTCHA until Android supplies CAPTCHA tokens for signup, verification, and recovery requests.
 - Do not add wildcard production Auth redirects; preserve only explicitly approved URLs and mobile schemes.
@@ -193,6 +201,9 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Reminder generation must remain server-controlled; clients may read notifications and update only `read_at` and `dismissed_at`.
 - FCM registration tokens are confidential server-side routing identifiers; never log them or expose push-delivery tables through client grants.
 - `dispatch-push-notifications` disables platform JWT verification only because Supabase Cron cannot provide a user JWT; the function must reject every request without the matching `PUSH_DISPATCH_SECRET`.
+- Account deletion must remain server-controlled. The Android app has only the anon key, so it can never delete an Auth user directly; it must call the authenticated `delete-account` Edge Function, which resolves the target user solely from the verified JWT and never from a request body.
+- `delete-account` must purge the caller's `avatars`, `pet-images`, and `medical-records` Storage objects before removing the Auth user. Postgres cascades do not clean `storage.objects`, and the row-level context needed to reach those objects is gone once the Auth row is deleted.
+- Account deletion is a hard delete and is unrecoverable. There is no grace period or tombstone.
 - Do not persist notification payloads containing medical notes, provider names, attachment filenames, or Storage paths.
 
 ## Current Product Limitations
@@ -201,14 +212,19 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - The medical-record backend and private attachment bucket are deployed. Android reads and adds vaccination and deworming records through the Care Passport; other medical record types and attachment editing do not yet have Android UI.
 - Durable chat tables and the server-owned Edge Function contract support saved conversations once the updated function and token secret are deployed.
 - Pet and profile data are durable in Supabase.
+- Profile settings auto-save and have no Save Changes button. Appearance and avatar persist immediately; the notification, reminder, and AI-suggestion toggles persist to DataStore on toggle; the display name commits to `public.user_profiles.display_name` on focus loss or back press. The display name is app-managed and is never mirrored into `auth.users.raw_user_meta_data`, so Authentication → Users does not reflect in-app name edits.
+- Profile preference toggles are device-local. `notification_preferences` server persistence is future work and would require an `ai_suggestions_enabled` column.
+- Clearing the display name to blank does not erase the stored name: `user_profiles_display_name_nonblank_check` rejects blank values, so `updateDisplayName` treats blank as a no-op success.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
 - The vets feature is wired end-to-end to `vet-clinic-search` (Geoapify-backed); `VetClinic.businessStatus` is always `null` because Geoapify does not expose an open/closed status field.
-- Durable in-app reminders are generated from `medical_records.next_due_on`, but the Android notification popup and profile toggles still use process-local presentation state.
-- The AI Quick Suggestions preference is device-local DataStore, not server-synced. `users` and `chatbot` both read and write it through the `core/domain` `AiSuggestionsProvider` contract, which keeps the features decoupled while sharing one persisted value.
+- Profile preference toggles are device-local. `notification_preferences` server persistence is future work and would require an `ai_suggestions_enabled` column.
+- The AI Quick Suggestions preference is device-local DataStore, not server-synced. `users` owns the store (`UserPreferencesStore`, the `user_preferences` DataStore) and `chatbot` consumes the same value through the `core/domain` `AiSuggestionsProvider` contract, which keeps the features decoupled while sharing one persisted value. Never add a second store for this flag: profile would write one DataStore key and chat would read another, so the toggle would silently stop working.
 - The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
+- Account deletion is a hard delete. The confirmation gate is a typed `DELETE` phrase only; there is no password re-authentication, so it prevents accidents rather than a hostile attacker who already holds the session.
+- If account deletion fails offline, the local DataStore profile cache is retained until the user signs out; remote data is untouched.
 
 ## Change Policy
 

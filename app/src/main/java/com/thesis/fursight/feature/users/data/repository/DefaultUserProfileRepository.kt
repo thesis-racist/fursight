@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.users.data.repository
 import android.content.Context
 import android.net.Uri
 import com.thesis.fursight.feature.users.data.local.UserProfileStore
+import com.thesis.fursight.feature.users.data.remote.SupabaseAccountDeletionDataSource
 import com.thesis.fursight.feature.users.data.remote.SupabaseUserProfileDataSource
 import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
@@ -11,7 +12,8 @@ import kotlinx.coroutines.flow.Flow
 class DefaultUserProfileRepository(
     private val context: Context,
     private val localStore: UserProfileStore,
-    private val remoteDataSource: SupabaseUserProfileDataSource
+    private val remoteDataSource: SupabaseUserProfileDataSource,
+    private val accountDeletionDataSource: SupabaseAccountDeletionDataSource
 ) : UserProfileRepository {
     override val profile: Flow<UserProfile?> = localStore.userProfileFlow
 
@@ -37,4 +39,7 @@ class DefaultUserProfileRepository(
 
     override suspend fun uploadAvatar(userId: String, imageUri: String): Result<String> =
         remoteDataSource.uploadAvatar(userId, Uri.parse(imageUri), context)
+
+    override suspend fun deleteAccount(): Result<Unit> =
+        accountDeletionDataSource.deleteAccount()
 }

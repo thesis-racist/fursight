@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.feature.auth.domain.model.AuthFailure
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +45,12 @@ private const val MSG_GOOGLE_FALLBACK =
 private const val MSG_SESSION_PERSISTENCE =
     "Unable to complete sign in securely. Please try again."
 
+private const val MSG_NO_PENDING_REGISTRATION =
+    "This verification has expired. Please register again or sign in."
+
+private const val MSG_NO_PENDING_RESET =
+    "No pending password reset found. Please start over."
+
 private const val MSG_PASSWORD_RESET_SENT =
     "If an account exists for this email, password reset instructions have been sent."
 private const val MSG_RESET_OTP_FALLBACK =
@@ -68,6 +76,9 @@ private const val MSG_LINK_FALLBACK =
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Matches the hosted Auth email send interval (`max_frequency = "1m"`). */
+private const val RESEND_COOLDOWN_SECONDS = 60
+
 class AuthViewModel(
     private val authRepository: AuthRepository
 ) : ViewModel() {
@@ -84,11 +95,27 @@ class AuthViewModel(
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
 
+    /**
+     * Neutral auth confirmations, kept separate from [authError] so a success
+     * is never rendered with the error banner's failure treatment. Every
+     * operation that clears the error channel clears this one too.
+     */
+    private val _authNotice = MutableStateFlow<String?>(null)
+    val authNotice: StateFlow<String?> = _authNotice.asStateFlow()
+
     private val _emailAuthStep = MutableStateFlow(EmailAuthStep.None)
     val emailAuthStep: StateFlow<EmailAuthStep> = _emailAuthStep.asStateFlow()
 
     private val _pendingEmailForOtp = MutableStateFlow<String?>(null)
     val pendingEmailForOtp: StateFlow<String?> = _pendingEmailForOtp.asStateFlow()
+
+    /**
+     * Session-persistence choice for an in-flight signup. Held here rather than in
+     * the UI because verification happens on a different screen after the
+     * registration form is gone, mirroring how [_pendingEmailForOtp] carries the
+     * signup email across the same step.
+     */
+    private val _pendingRememberMe = MutableStateFlow(false)
 
     private val _pendingLinkingEmail = MutableStateFlow<String?>(null)
     val pendingLinkingEmail: StateFlow<String?> = _pendingLinkingEmail.asStateFlow()
@@ -99,6 +126,37 @@ class AuthViewModel(
 
     private val _hasPassword = MutableStateFlow(false)
     val hasPassword: StateFlow<Boolean> = _hasPassword.asStateFlow()
+
+    private val _resendSecondsRemaining = MutableStateFlow(0)
+    val resendSecondsRemaining: StateFlow<Int> = _resendSecondsRemaining.asStateFlow()
+
+    private var resendJob: Job? = null
+
+    /**
+     * Starts the client-side resend cooldown after any code is sent. GoTrue rejects
+     * a second send inside the same window, so the countdown avoids a pointless
+     * request and the resulting rate-limit message. The window is derived purely from
+     * local send time and never from the server response, so it cannot disclose
+     * whether an address is registered.
+     */
+    private fun startResendCooldown() {
+        resendJob?.cancel()
+        // Set synchronously so a second tap in the same frame is already blocked,
+        // before the ticker coroutine gets a chance to run.
+        _resendSecondsRemaining.value = RESEND_COOLDOWN_SECONDS
+        resendJob = viewModelScope.launch {
+            while (_resendSecondsRemaining.value > 0) {
+                delay(1_000L)
+                _resendSecondsRemaining.value -= 1
+            }
+        }
+    }
+
+    private fun clearResendCooldown() {
+        resendJob?.cancel()
+        resendJob = null
+        _resendSecondsRemaining.value = 0
+    }
 
     init {
         viewModelScope.launch {
@@ -126,6 +184,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.signIn(email, password)
                 .onSuccess {
@@ -151,11 +210,13 @@ class AuthViewModel(
     fun signUp(
         email: String,
         password: String,
+        rememberMe: Boolean = false,
         onOtpSent: () -> Unit
     ) {
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.signUp(email, password)
                 .onSuccess {
@@ -167,7 +228,9 @@ class AuthViewModel(
                     // OtpVerifyForm's unconditional sign-in hint points those
                     // users at the login screen.
                     _pendingEmailForOtp.value = email
+                    _pendingRememberMe.value = rememberMe
                     _emailAuthStep.value = EmailAuthStep.RegistrationOtp
+                    startResendCooldown()
                     onOtpSent()
                 }
                 .onFailure { error ->
@@ -189,17 +252,25 @@ class AuthViewModel(
         otp: String,
         onSuccess: () -> Unit
     ) {
-        val email = _pendingEmailForOtp.value ?: return
+        val email = _pendingEmailForOtp.value
+        if (email == null) {
+            // Reachable after process death: LoginScreen restores the OTP screen from
+            // saved state, but this ViewModel's pending signup does not survive.
+            _authError.value = MSG_NO_PENDING_REGISTRATION
+            return
+        }
 
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.verifyOtp(email, otp)
                 .onSuccess {
-                    if (activateCurrentSession(rememberMe = true)) {
+                    if (activateCurrentSession(_pendingRememberMe.value)) {
                         _emailAuthStep.value = EmailAuthStep.Complete
                         _pendingEmailForOtp.value = null
+                        _pendingRememberMe.value = false
                         onSuccess()
                     }
                 }
@@ -216,12 +287,15 @@ class AuthViewModel(
 
     fun resendRegistrationOtp() {
         val email = _pendingEmailForOtp.value ?: return
+        if (_resendSecondsRemaining.value > 0) return
 
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.resendConfirmationEmail(email)
+                .onSuccess { startResendCooldown() }
                 .onFailure { error ->
                     _authError.value = when (error) {
                         is AuthFailure.RateLimited        -> MSG_OTP_RESEND_RATE_LIMITED
@@ -237,15 +311,21 @@ class AuthViewModel(
     fun resetEmailAuth() {
         _emailAuthStep.value = EmailAuthStep.None
         _pendingEmailForOtp.value = null
+        _pendingRememberMe.value = false
         _authError.value = null
+        _authNotice.value = null
+        clearResendCooldown()
     }
 
     fun resetAuthState() {
         _emailAuthStep.value = EmailAuthStep.None
         _pendingEmailForOtp.value = null
+        _pendingRememberMe.value = false
         _pendingLinkingEmail.value = null
         _pendingPasswordResetEmail.value = null
         _authError.value = null
+        _authNotice.value = null
+        clearResendCooldown()
         _isLoading.value = false
     }
 
@@ -261,6 +341,8 @@ class AuthViewModel(
 
     fun clearError() {
         _authError.value = null
+        _authNotice.value = null
+
     }
 
     fun signInWithGoogle(
@@ -270,6 +352,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.signInWithGoogle()
                 .onSuccess { profile ->
@@ -298,14 +381,15 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.signIn(email, password)
                 .onSuccess {
                     authRepository.linkGoogleIdentity()
                         .onSuccess {
-                            if (activateCurrentSession(rememberMe = true)) {
+                            if (activateCurrentSession(rememberMe = false)) {
                                 _pendingLinkingEmail.value = null
-                                _authError.value = MSG_LINK_SUCCESS
+                                _authNotice.value = MSG_LINK_SUCCESS
                                 onComplete(true, null)
                             } else {
                                 onComplete(false, MSG_SESSION_PERSISTENCE)
@@ -337,6 +421,8 @@ class AuthViewModel(
     fun cancelAccountLinking() {
         _pendingLinkingEmail.value = null
         _authError.value = null
+        _authNotice.value = null
+
     }
 
     fun addPasswordToGoogleAccount(
@@ -347,6 +433,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             if (currentPassword != null) {
                 val userEmail = authRepository.getCurrentUser()?.email
@@ -372,7 +459,7 @@ class AuthViewModel(
             authRepository.updatePasswordWithMetadata(newPassword)
                 .onSuccess {
                     _hasPassword.value = true
-                    _authError.value =
+                    _authNotice.value =
                         if (currentPassword != null) MSG_PASSWORD_CHANGED
                         else MSG_PASSWORD_ADDED
                     onComplete(true, null)
@@ -395,9 +482,12 @@ class AuthViewModel(
         email: String,
         onSuccess: () -> Unit
     ) {
+        if (_resendSecondsRemaining.value > 0) return
+
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             val normalizedEmail = email.trim()
 
@@ -415,7 +505,8 @@ class AuthViewModel(
                 }
 
             _pendingPasswordResetEmail.value = normalizedEmail
-            _authError.value = MSG_PASSWORD_RESET_SENT
+            _authNotice.value = MSG_PASSWORD_RESET_SENT
+            startResendCooldown()
             _isLoading.value = false
             onSuccess()
         }
@@ -427,13 +518,14 @@ class AuthViewModel(
     ) {
         val email = _pendingPasswordResetEmail.value
         if (email == null) {
-            _authError.value = "No pending password reset found. Please start over."
+            _authError.value = MSG_NO_PENDING_RESET
             return
         }
 
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.verifyPasswordResetOtp(email, otp)
                 .onSuccess { onSuccess() }
@@ -456,6 +548,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
+            _authNotice.value = null
 
             authRepository.updatePasswordAfterReset(newPassword)
                 .onSuccess {
@@ -479,6 +572,8 @@ class AuthViewModel(
     fun cancelPasswordReset() {
         _pendingPasswordResetEmail.value = null
         _authError.value = null
+        _authNotice.value = null
+        clearResendCooldown()
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

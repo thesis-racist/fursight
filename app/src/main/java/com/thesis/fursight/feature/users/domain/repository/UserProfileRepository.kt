@@ -13,4 +13,5 @@ interface UserProfileRepository {
     suspend fun updateDisplayName(userId: String, displayName: String): Result<Unit>
     suspend fun updateAvatarUrl(userId: String, avatarUrl: String): Result<Unit>
     suspend fun uploadAvatar(userId: String, imageUri: String): Result<String>
+    suspend fun deleteAccount(): Result<Unit>
 }

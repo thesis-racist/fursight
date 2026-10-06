@@ -95,6 +95,9 @@ fun AppRoot(
     val themePreference =
         themeVm.themePreference.collectAsState().value
     val authError = authVm.authError.collectAsState().value
+    val authNotice = authVm.authNotice.collectAsState().value
+    val resendSecondsRemaining =
+        authVm.resendSecondsRemaining.collectAsState().value
     val profileError =
         profileVm.state.collectAsState().value.errorMessage
     val isLoading = authVm.isLoading.collectAsState().value
@@ -191,9 +194,13 @@ fun AppRoot(
                             )
                         }
                     },
-                    onRegister = { email, password ->
+                    onRegister = { email, password, rememberMe ->
                         if (!isLoading) {
-                            authVm.signUp(email, password) {}
+                            authVm.signUp(
+                                email = email,
+                                password = password,
+                                rememberMe = rememberMe
+                            ) {}
                         }
                     },
                     onVerifyOtp = { _, otp ->
@@ -260,6 +267,8 @@ fun AppRoot(
                     onCancelLinking = { authVm.cancelAccountLinking() },
                     onBackToLoginFromOtp = { authVm.resetEmailAuth() },
                     authError = authError,
+                    authNotice = authNotice,
+                    resendSecondsRemaining = resendSecondsRemaining,
                     isLoading = isLoading,
                     onClearAuthError = { authVm.clearError() }
                 )

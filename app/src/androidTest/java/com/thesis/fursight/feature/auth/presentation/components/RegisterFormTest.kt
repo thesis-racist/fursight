@@ -1,11 +1,16 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.thesis.fursight.core.ui.theme.AppTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -108,5 +113,91 @@ class RegisterFormTest {
             .performTextInput("fursight99")
 
         composeRule.onNodeWithText("Passwords do not match").assertExists()
+    }
+
+    @Test
+    fun test_register_shows_rejected_sign_up_error_inline() {
+        val message = "Couldn't create the account. Please try again or sign in."
+        composeRule.setContent {
+            AppTheme {
+                RegisterForm(
+                    onCreateAccount = { _, _ -> },
+                    onGoogleSignIn = {},
+                    onBackToLogin = {},
+                    authError = message
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(message).assertExists()
+    }
+
+    @Test
+    fun test_register_shows_no_banner_when_there_is_no_message() {
+        setContent()
+
+        composeRule
+            .onNodeWithText("Couldn't create the account. Please try again or sign in.")
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Error").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Notice").assertDoesNotExist()
+    }
+
+    private fun fillEmail() {
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Email"))
+            .performTextInput("user@example.com")
+    }
+
+    private fun fillPasswordFields(password: String, confirm: String) {
+        fillEmail()
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Password"))
+            .performTextInput(password)
+        composeRule
+            .onNode(hasSetTextAction() and hasText("Confirm password"))
+            .performTextInput(confirm)
+    }
+
+    @Test
+    fun test_register_disables_submit_below_eight_characters() {
+        setContent()
+        fillPasswordFields("fursig", "fursig")
+
+        composeRule.onNodeWithText("Create account").assertIsNotEnabled()
+    }
+
+    @Test
+    fun test_register_enables_submit_for_letter_only_eight_characters() {
+        setContent()
+        fillPasswordFields("abcdefgh", "abcdefgh")
+
+        composeRule.onNodeWithText("Create account").assertIsEnabled()
+    }
+
+    @Test
+    fun test_register_stays_disabled_when_confirm_password_differs() {
+        setContent()
+        fillPasswordFields("abcdefgh", "abcdefgi")
+
+        composeRule.onNodeWithText("Create account").assertIsNotEnabled()
+    }
+
+    @Test
+    fun test_register_google_button_invokes_callback() {
+        var clicked = false
+        composeRule.setContent {
+            AppTheme {
+                RegisterForm(
+                    onCreateAccount = { _, _ -> },
+                    onGoogleSignIn = { clicked = true },
+                    onBackToLogin = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Continue with Google").performClick()
+
+        composeRule.runOnIdle { assertTrue(clicked) }
     }
 }
