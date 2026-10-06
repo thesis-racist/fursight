@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.google.services)
     kotlin("plugin.serialization") version "2.0.21"
 }
 
@@ -109,6 +110,10 @@ dependencies {
     implementation("com.google.maps.android:maps-compose:4.3.0")
     implementation("com.google.android.gms:play-services-maps:18.2.0")
     implementation("com.google.android.gms:play-services-location:21.0.1")
+
+    // Firebase Cloud Messaging (FCM token only in S1; channel/permission/RPC land in S2-S4)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     // Supabase client libraries
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.2"))
