@@ -3,6 +3,7 @@ package com.thesis.fursight
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.thesis.fursight.core.ui.components.AppBottomBar
 import com.thesis.fursight.core.ui.components.AppTopBar
+import com.thesis.fursight.core.ui.components.NotificationPermissionBanner
+import com.thesis.fursight.core.common.notifications.openNotificationSettings
+import com.thesis.fursight.core.common.notifications.rememberNotificationPermissionUiState
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
 import com.thesis.fursight.core.model.LogDraft
 import com.thesis.fursight.core.model.LogType
@@ -75,6 +79,11 @@ internal fun DashboardScaffold(
     val colors = MaterialTheme.colorScheme
     val profileState by profileVm.state.collectAsState()
     val userProfile = profileState.profile
+    val savedDashboardPreferences by profileVm.preferences.collectAsState()
+    val notificationPermissionUi = rememberNotificationPermissionUiState(
+        notificationsEnabled = savedDashboardPreferences.notificationsEnabled,
+        remindersEnabled = savedDashboardPreferences.remindersEnabled
+    )
 
     LaunchedEffect(petsState.errorMessage) {
         petsState.errorMessage?.let { message ->
@@ -326,7 +335,15 @@ internal fun DashboardScaffold(
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    when (tab) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        NotificationPermissionBanner(
+                            state = notificationPermissionUi.prompt,
+                            onRequestPermission = notificationPermissionUi.requestPermission,
+                            onOpenSettings = { openNotificationSettings(context) },
+                            onDismiss = notificationPermissionUi.dismiss
+                        )
+                        Box(modifier = Modifier.weight(1f, fill = true)) {
+                            when (tab) {
                         BottomTab.Home -> HomeScreen(
                             pets = petsState.pets,
                             logs = logs,
@@ -399,6 +416,8 @@ internal fun DashboardScaffold(
                         )
 
                         BottomTab.Vets -> VetMapScreen()
+                            }
+                        }
                     }
                 }
             }
