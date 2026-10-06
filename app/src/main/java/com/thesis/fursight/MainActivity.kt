@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.thesis.fursight.core.ui.theme.AppTheme
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
+import com.thesis.fursight.feature.auth.presentation.viewmodel.PushDevicesViewModel
 import com.thesis.fursight.feature.auth.presentation.screen.LoginScreen
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
@@ -86,7 +87,8 @@ fun AppRoot(
     logsVm: LogsViewModel = koinViewModel(),
     authVm: AuthViewModel = koinViewModel(),
     profileVm: ProfileViewModel = koinViewModel(),
-    themeVm: ThemeViewModel = koinViewModel()
+    themeVm: ThemeViewModel = koinViewModel(),
+    pushDevicesVm: PushDevicesViewModel = koinViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isLoggedIn = authVm.isLoggedIn.collectAsState().value
@@ -288,6 +290,7 @@ fun AppRoot(
                 LaunchedEffect(Unit) {
                     petsVm.loadPets()
                     logsVm.loadLogs()
+                    pushDevicesVm.syncOnDashboardEntry()
                 }
 
                 DashboardScaffold(
@@ -297,6 +300,7 @@ fun AppRoot(
                     profileVm = profileVm,
                     themeVm = themeVm,
                     onRequireLogin = {
+                        pushDevicesVm.unregisterOnSignOut()
                         petsVm.clearPets()
                         logsVm.clearLogs()
                         profileVm.clearUserProfile()
