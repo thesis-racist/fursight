@@ -1,5 +1,6 @@
 package com.thesis.fursight
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -20,6 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.thesis.fursight.core.common.notifications.EXTRA_PUSH_DUE_ON
+import com.thesis.fursight.core.common.notifications.EXTRA_PUSH_NOTIFICATION_ID
+import com.thesis.fursight.core.common.notifications.PushDeepLink
+import com.thesis.fursight.core.common.notifications.parsePushDeepLink
 import com.thesis.fursight.core.ui.theme.AppTheme
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
 import com.thesis.fursight.feature.auth.presentation.viewmodel.PushDevicesViewModel
@@ -73,12 +78,37 @@ private enum class LaunchState {
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingPushLink = mutableStateOf<PushDeepLink?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingPushLink.value = parsePushDeepLink(intent)
         setContent {
-            AppRoot()
+            AppRoot(
+                pendingPushLink = pendingPushLink.value,
+                onPushLinkConsumed = { consumed ->
+                    if (pendingPushLink.value?.notificationId == consumed.notificationId) {
+                        pendingPushLink.value = null
+                    }
+                }
+            )
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parsePushDeepLink(intent)?.let { pendingPushLink.value = it }
+    }
+}
+
+private fun parsePushDeepLink(intent: Intent?): PushDeepLink? {
+    if (intent == null) return null
+    return parsePushDeepLink(
+        action = intent.action,
+        notificationId = intent.getStringExtra(EXTRA_PUSH_NOTIFICATION_ID),
+        dueOn = intent.getStringExtra(EXTRA_PUSH_DUE_ON)
+    )
 }
 
 @Composable
@@ -88,7 +118,9 @@ fun AppRoot(
     authVm: AuthViewModel = koinViewModel(),
     profileVm: ProfileViewModel = koinViewModel(),
     themeVm: ThemeViewModel = koinViewModel(),
-    pushDevicesVm: PushDevicesViewModel = koinViewModel()
+    pushDevicesVm: PushDevicesViewModel = koinViewModel(),
+    pendingPushLink: PushDeepLink? = null,
+    onPushLinkConsumed: (PushDeepLink) -> Unit = {}
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isLoggedIn = authVm.isLoggedIn.collectAsState().value
@@ -113,6 +145,13 @@ fun AppRoot(
 
     var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
     val splashStartTime = remember { System.currentTimeMillis() }
+    var stashedPushLink by remember { mutableStateOf<PushDeepLink?>(null) }
+
+    LaunchedEffect(pendingPushLink) {
+        if (pendingPushLink != null && launchState != LaunchState.DASHBOARD) {
+            stashedPushLink = pendingPushLink
+        }
+    }
     val minSplashDuration = 500L
 
     // Auth errors are rendered inline by the login screen so they stay visible
@@ -299,6 +338,11 @@ fun AppRoot(
                     authVm = authVm,
                     profileVm = profileVm,
                     themeVm = themeVm,
+                    pendingPushLink = pendingPushLink ?: stashedPushLink,
+                    onPushLinkConsumed = { consumed ->
+                        stashedPushLink = null
+                        onPushLinkConsumed(consumed)
+                    },
                     onRequireLogin = {
                         pushDevicesVm.unregisterOnSignOut()
                         petsVm.clearPets()

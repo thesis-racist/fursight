@@ -25,6 +25,7 @@ import com.thesis.fursight.core.ui.components.AppTopBar
 import com.thesis.fursight.core.ui.components.NotificationPermissionBanner
 import com.thesis.fursight.core.common.notifications.openNotificationSettings
 import com.thesis.fursight.core.common.notifications.rememberNotificationPermissionUiState
+import com.thesis.fursight.core.common.notifications.PushDeepLink
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
 import com.thesis.fursight.core.model.LogDraft
 import com.thesis.fursight.core.model.LogType
@@ -66,6 +67,8 @@ internal fun DashboardScaffold(
     authVm: AuthViewModel,
     profileVm: ProfileViewModel,
     themeVm: ThemeViewModel,
+    pendingPushLink: PushDeepLink? = null,
+    onPushLinkConsumed: (PushDeepLink) -> Unit = {},
     onRequireLogin: () -> Unit
 ) {
     val context = LocalContext.current
@@ -136,6 +139,17 @@ internal fun DashboardScaffold(
         if (route == DashboardRoute.Profile) {
             profileVm.refreshUserProfile()
             authVm.refreshPasswordStatus()
+        }
+    }
+
+    // Push tap landing: land on Home (the actionable care surface) with fresh
+    // upcoming-care data, then consume the link so rotation cannot re-trigger it.
+    LaunchedEffect(pendingPushLink) {
+        pendingPushLink?.let { link ->
+            route = DashboardRoute.Main
+            tab = BottomTab.Home
+            careVm.refresh()
+            onPushLinkConsumed(link)
         }
     }
 
