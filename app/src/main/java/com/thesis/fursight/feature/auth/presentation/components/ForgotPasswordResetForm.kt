@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,12 +19,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.security.PasswordStrengthPolicy
 
 
 @Composable
 fun ForgotPasswordResetForm(
     onSubmit: (String) -> Unit,
-    onBackToLogin: () -> Unit
+    onBackToLogin: () -> Unit,
+    authError: String? = null,
+    authNotice: String? = null
 ) {
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -34,7 +36,8 @@ fun ForgotPasswordResetForm(
 
     val canSubmit =
         password.isNotBlank() &&
-            password == confirmPassword
+            password == confirmPassword &&
+            PasswordStrengthPolicy.meetsPolicy(password)
     val passwordsMismatch = confirmPassword.isNotBlank() && password != confirmPassword
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -62,14 +65,19 @@ fun ForgotPasswordResetForm(
             supportingText = if (passwordsMismatch) "Passwords do not match" else null
         )
 
+        if (authNotice != null) {
+            AuthNoticeBanner(message = authNotice)
+        }
+
+        if (authError != null) {
+            AuthErrorBanner(message = authError)
+        }
+
         Button(
             onClick = { onSubmit(password) },
             modifier = Modifier.fillMaxWidth(),
             enabled = canSubmit,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black
-            ),
+            colors = authButtonColors(),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Reset Password", fontWeight = FontWeight.ExtraBold)

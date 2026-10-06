@@ -136,4 +136,33 @@ class PasswordStrengthTest {
                 .all { it.satisfied }
         )
     }
+
+    @Test
+    fun `meets policy accepts exactly eight characters`() {
+        assertTrue(PasswordStrengthPolicy.meetsPolicy("fursight"))
+        assertTrue(PasswordStrengthPolicy.meetsPolicy("12345678"))
+    }
+
+    @Test
+    fun `meets policy rejects fewer than eight characters`() {
+        assertFalse(PasswordStrengthPolicy.meetsPolicy(""))
+        assertFalse(PasswordStrengthPolicy.meetsPolicy("fursig"))
+        assertFalse(PasswordStrengthPolicy.meetsPolicy("1234567"))
+    }
+
+    @Test
+    fun `meets policy accepts letter only and digit only passwords`() {
+        assertTrue(PasswordStrengthPolicy.meetsPolicy("abcdefgh"))
+        assertTrue(PasswordStrengthPolicy.meetsPolicy("87654321"))
+    }
+
+    @Test
+    fun `meets policy ignores the advisory checklist rules`() {
+        val letterOnly = "abcdefgh"
+        assertFalse(
+            PasswordStrengthPolicy.checklist(letterOnly)
+                .all { it.satisfied }
+        )
+        assertTrue(PasswordStrengthPolicy.meetsPolicy(letterOnly))
+    }
 }

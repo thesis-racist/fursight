@@ -52,4 +52,13 @@ object PasswordStrengthPolicy {
                 password.any { !it.isLetter() && !it.isDigit() }
         )
     )
+
+    /**
+     * The hosted project rejects passwords shorter than [MIN_LENGTH] and imposes no
+     * character requirements, so length is the only rule that may block submission.
+     * The remaining [checklist] entries stay advisory: they guide the user toward a
+     * stronger password without rejecting one the backend would accept.
+     */
+    fun meetsPolicy(password: String): Boolean =
+        password.length >= MIN_LENGTH
 }

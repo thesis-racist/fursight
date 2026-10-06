@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,12 +20,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.security.EmailPolicy
+import com.thesis.fursight.core.security.PasswordStrengthPolicy
 
 @Composable
 fun RegisterForm(
-    onCreateAccount: (String, String) -> Unit,
+    onCreateAccount: (String, String, Boolean) -> Unit,
     onGoogleSignIn: (Boolean) -> Unit,
-    onBackToLogin: () -> Unit
+    onBackToLogin: () -> Unit,
+    authError: String? = null,
+    authNotice: String? = null,
+    rememberMe: Boolean = false,
+    onRememberMeChange: (Boolean) -> Unit = {}
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -44,7 +48,8 @@ fun RegisterForm(
         email.isNotBlank() &&
             emailError == null &&
             password.isNotBlank() &&
-            password == confirm
+            password == confirm &&
+            PasswordStrengthPolicy.meetsPolicy(password)
     val passwordsMismatch = confirm.isNotBlank() && password != confirm
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -87,22 +92,30 @@ fun RegisterForm(
             supportingText = if (passwordsMismatch) "Passwords do not match" else null
         )
 
+        if (authNotice != null) {
+            AuthNoticeBanner(message = authNotice)
+        }
+
+        if (authError != null) {
+            AuthErrorBanner(message = authError)
+        }
+
         Button(
-            onClick = { onCreateAccount(email.trim(), password) },
+            onClick = { onCreateAccount(email.trim(), password, rememberMe) },
             modifier = Modifier.fillMaxWidth(),
             enabled = canRegister,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black,
-                disabledContainerColor = Color(0xFF14B8A6).copy(alpha = 0.22f),
-                disabledContentColor = Color.White.copy(alpha = 0.70f)
-            ),
+            colors = authButtonColors(),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Create account", fontWeight = FontWeight.ExtraBold)
         }
 
-        GoogleButton(onClick = { onGoogleSignIn(true) })
+        RememberMeCheckbox(
+            checked = rememberMe,
+            onCheckedChange = onRememberMeChange
+        )
+
+        GoogleButton(onClick = { onGoogleSignIn(rememberMe) })
 
         TextButton(
             onClick = onBackToLogin,
