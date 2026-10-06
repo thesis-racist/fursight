@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.users.di
 
+import com.thesis.fursight.core.domain.AiSuggestionsProvider
 import com.thesis.fursight.feature.users.data.local.UserPreferencesStore
 import com.thesis.fursight.feature.users.data.local.UserProfileStore
 import com.thesis.fursight.feature.users.data.remote.SupabaseAccountDeletionDataSource
@@ -11,9 +12,18 @@ import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 private const val ACCOUNT_DELETION_TIMEOUT_SECONDS = 30L
+
+/**
+ * Qualifier for the account-deletion HTTP client. It is deliberately short so a
+ * hung delete-account call fails fast, and it must not be shared with the Phi
+ * client: Koin resolves an unqualified `OkHttpClient` to the later-registered
+ * module, which would silently drop Phi's 135s read timeout to 30s.
+ */
+val ACCOUNT_DELETION_CLIENT = named("accountDeletionHttpClient")
 
 val userModule = module {
     single {
@@ -25,7 +35,8 @@ val userModule = module {
     }
     single { UserProfileStore(androidContext()) }
     single { UserPreferencesStore(androidContext()) }
-    single {
+    single<AiSuggestionsProvider> { get<UserPreferencesStore>() }
+    single(ACCOUNT_DELETION_CLIENT) {
         OkHttpClient.Builder()
             .callTimeout(ACCOUNT_DELETION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .connectTimeout(ACCOUNT_DELETION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -35,7 +46,7 @@ val userModule = module {
     single {
         SupabaseAccountDeletionDataSource(
             auth = get(),
-            client = get()
+            client = get(ACCOUNT_DELETION_CLIENT)
         )
     }
     single<UserProfileRepository> {

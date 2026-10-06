@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import com.thesis.fursight.core.domain.AiSuggestionsProvider
 import com.thesis.fursight.feature.users.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -21,7 +22,7 @@ private object UserPreferencesKeys {
 
 class UserPreferencesStore(
     private val context: Context
-) {
+) : AiSuggestionsProvider {
     val preferences: Flow<UserPreferences> =
         context.userPreferencesDataStore.data.map { prefs ->
             UserPreferences(
@@ -34,6 +35,9 @@ class UserPreferencesStore(
             )
         }
 
+    override val enabled: Flow<Boolean> =
+        preferences.map { it.aiSuggestionsEnabled }
+
     suspend fun save(preferences: UserPreferences) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[UserPreferencesKeys.NOTIFICATIONS_ENABLED] =
@@ -42,6 +46,12 @@ class UserPreferencesStore(
                 preferences.remindersEnabled
             prefs[UserPreferencesKeys.AI_SUGGESTIONS_ENABLED] =
                 preferences.aiSuggestionsEnabled
+        }
+    }
+
+    override suspend fun setEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[UserPreferencesKeys.AI_SUGGESTIONS_ENABLED] = enabled
         }
     }
 }

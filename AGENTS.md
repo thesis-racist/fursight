@@ -218,7 +218,8 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
 - The vets feature is wired end-to-end to `vet-clinic-search` (Geoapify-backed); `VetClinic.businessStatus` is always `null` because Geoapify does not expose an open/closed status field.
-- Durable in-app reminders are generated from `medical_records.next_due_on`, but the Android notification popup still uses process-local presentation state.
+- Profile preference toggles are device-local. `notification_preferences` server persistence is future work and would require an `ai_suggestions_enabled` column.
+- The AI Quick Suggestions preference is device-local DataStore, not server-synced. `users` owns the store (`UserPreferencesStore`, the `user_preferences` DataStore) and `chatbot` consumes the same value through the `core/domain` `AiSuggestionsProvider` contract, which keeps the features decoupled while sharing one persisted value. Never add a second store for this flag: profile would write one DataStore key and chat would read another, so the toggle would silently stop working.
 - The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.

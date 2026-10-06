@@ -2,6 +2,8 @@ package com.thesis.fursight.feature.chatbot.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thesis.fursight.core.domain.AI_SUGGESTIONS_DEFAULT_ENABLED
+import com.thesis.fursight.core.domain.AiSuggestionsProvider
 import com.thesis.fursight.core.domain.PetCareContextProvider
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
@@ -9,14 +11,17 @@ import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
 
 class ChatbotViewModel(
     private val contextProvider: PetCareContextProvider,
-    private val phiRepository: PhiRepository
+    private val phiRepository: PhiRepository,
+    private val aiSuggestionsProvider: AiSuggestionsProvider
 ) : ViewModel() {
     val pets: StateFlow<List<Pet>> = contextProvider.pets
     val selectedPetId: StateFlow<String?> = contextProvider.selectedPetId
@@ -42,6 +47,17 @@ class ChatbotViewModel(
 
     fun clearError() {
         _errorMessage.value = null
+    }
+
+    val suggestionsEnabled: StateFlow<Boolean> =
+        aiSuggestionsProvider.enabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AI_SUGGESTIONS_DEFAULT_ENABLED
+        )
+
+    fun setSuggestionsEnabled(enabled: Boolean) {
+        viewModelScope.launch { aiSuggestionsProvider.setEnabled(enabled) }
     }
 
     fun sendMessage(selectedPetIds: Set<String>, userMessage: String) {
