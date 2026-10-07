@@ -98,7 +98,7 @@ internal fun DashboardScaffold(
     var openAddPetOnPetsTab by rememberSaveable { mutableStateOf(false) }
     var route by rememberSaveable { mutableStateOf(DashboardRoute.Main) }
     var aiPetId by rememberSaveable { mutableStateOf<String?>(null) }
-    var petToOpenFromGallery by rememberSaveable { mutableStateOf<String?>(null) }
+    var openPetLogsId by rememberSaveable { mutableStateOf<String?>(null) }
     var vaccinationPetId by rememberSaveable { mutableStateOf<String?>(null) }
     var vaccinationPendingPet by remember { mutableStateOf<Pet?>(null) }
     var vaccinationInitialNote by rememberSaveable { mutableStateOf("") }
@@ -231,7 +231,7 @@ internal fun DashboardScaffold(
                 onBack = { route = DashboardRoute.Main },
                 onPetSelected = { card ->
                     petsVm.selectPet(card.pet.id)
-                    petToOpenFromGallery = card.pet.id
+                    openPetLogsId = card.pet.id
                     route = DashboardRoute.Main
                 },
                 onAddPet = {
@@ -257,7 +257,6 @@ internal fun DashboardScaffold(
                     initialNote = vaccinationInitialNote,
                     startOnDeworming = passportLogType == LogType.DEWORM,
                     onBack = {
-                        if (tab == BottomTab.Home) petToOpenFromGallery = pet.id
                         vaccinationPetId = null
                         vaccinationPendingPet = null
                         vaccinationInitialNote = ""
@@ -335,6 +334,7 @@ internal fun DashboardScaffold(
                             onAddLog = logsVm::addLog,
                             onUpdateLog = logsVm::updateLog,
                             onDeleteLog = logsVm::deleteLog,
+                            onLogsRefresh = logsVm::loadLogs,
                             onGoManage = {
                                 openAddPetOnPetsTab = true
                                 tab = BottomTab.Pets
@@ -353,8 +353,9 @@ internal fun DashboardScaffold(
                                 route = DashboardRoute.Vaccinations
                             },
                             onViewAll = { route = DashboardRoute.AllPets },
-                            initialPetId = petToOpenFromGallery,
-                            onInitialPetOpened = { petToOpenFromGallery = null },
+                            openPetLogsId = openPetLogsId,
+                            onOpenPetLogs = { openPetLogsId = it },
+                            onClosePetLogs = { openPetLogsId = null },
                             today = today,
                             careVm = careVm
                         )

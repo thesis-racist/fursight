@@ -112,8 +112,9 @@ internal fun PremiumFocusCard(
 
                 QuickScopeRow(
                     selectedScope = quickScope,
+                    isGeneralSelected = selectedPetIds.isEmpty(),
                     onScopeSelected = onScopeSelected,
-                    onClear = onClear
+                    onGeneralSelected = onClear
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))

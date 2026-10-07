@@ -1,8 +1,11 @@
 package com.thesis.fursight.feature.auth.presentation.screen
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.auth.presentation.components.AnimatedLoginBackground
-import com.thesis.fursight.feature.auth.presentation.components.FloatingOrbs
 import com.thesis.fursight.feature.auth.presentation.components.ForgotPasswordEmailForm
 import com.thesis.fursight.feature.auth.presentation.components.ForgotPasswordResetForm
 import com.thesis.fursight.feature.auth.presentation.components.LinkAccountPasswordDialog
@@ -117,7 +119,6 @@ fun LoginScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedLoginBackground()
-        FloatingOrbs()
 
         Box(
             modifier = Modifier
@@ -125,9 +126,9 @@ fun LoginScreen(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFF08111F).copy(alpha = 0.52f),
                             Color(0xFF08111F).copy(alpha = 0.28f),
-                            Color(0xFF08111F).copy(alpha = 0.58f)
+                            Color(0xFF08111F).copy(alpha = 0.16f),
+                            Color(0xFF08111F).copy(alpha = 0.38f)
                         )
                     )
                 )
@@ -185,7 +186,10 @@ fun LoginScreen(
 
                 AnimatedContent(
                     targetState = mode,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.985f))
+                            .togetherWith(fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.99f))
+                    },
                     label = "auth_mode"
                 ) { m ->
                     when (m) {

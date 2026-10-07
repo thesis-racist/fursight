@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -34,7 +35,7 @@ internal fun PetPickerBottomSheet(
     onDismiss: () -> Unit,
     onScopeSelected: (QuickScope) -> Unit,
     onTogglePet: (String) -> Unit,
-    onClear: () -> Unit,
+    onGeneralSelected: () -> Unit,
     onApply: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -70,8 +71,9 @@ internal fun PetPickerBottomSheet(
 
             QuickScopeRow(
                 selectedScope = quickScope,
+                isGeneralSelected = selectedPetIds.isEmpty(),
                 onScopeSelected = onScopeSelected,
-                onClear = onClear
+                onGeneralSelected = onGeneralSelected
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -82,7 +84,7 @@ internal fun PetPickerBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(380.dp)
+                        .heightIn(max = 380.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {

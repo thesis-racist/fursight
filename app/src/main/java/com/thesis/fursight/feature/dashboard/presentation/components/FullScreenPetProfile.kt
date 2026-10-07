@@ -46,6 +46,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
+import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogDateWindow
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogSection
@@ -65,9 +67,12 @@ internal fun FullScreenPetProfile(
     pet: Pet,
     pets: List<Pet>,
     logs: List<LogEntry>,
+    upcomingCare: List<UpcomingCare>,
     careCard: PetCareCardState?,
     today: LocalDate,
     savedMessage: String?,
+    isSavingFollowUp: Boolean,
+    followUpError: String?,
     onSavedMessageShown: () -> Unit,
     onClose: () -> Unit,
     onAskAi: () -> Unit,
@@ -75,6 +80,8 @@ internal fun FullScreenPetProfile(
     onEditLog: (LogEntry) -> Unit,
     onReviewLog: (LogEntry) -> Unit,
     onLogClick: (ProfileQuickLogType) -> Unit,
+    onOpenFollowUp: () -> Unit,
+    onSaveFollowUp: (CareFollowUpUpdate, () -> Unit) -> Unit,
     onDeleteLog: (LogEntry) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -83,6 +90,10 @@ internal fun FullScreenPetProfile(
     }
     val petLogs = remember(logs, currentPet.id) {
         logs.filter { it.petId == currentPet.id }
+    }
+    val scheduledCare = remember(upcomingCare, currentPet.id) {
+        upcomingCare.filter { it.petId == currentPet.id &&
+            (it.recordType == "OTHER" || it.recordType == "VET_VISIT") }
     }
     val followUpsBySourceId = remember(petLogs) {
         buildMap<String, LogEntry> {
@@ -110,6 +121,7 @@ internal fun FullScreenPetProfile(
     var linkedUpdate by remember { mutableStateOf<LogEntry?>(null) }
     var showLogSheet by rememberSaveable(currentPet.id) { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<LogEntry?>(null) }
+    var selectedCare by remember { mutableStateOf<UpcomingCare?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -166,6 +178,22 @@ internal fun FullScreenPetProfile(
                         onAction = {
                             if (sourceLog != null) {
                                 onReviewLog(sourceLog)
+                            } else if (currentCare.hasScheduledDueCare) {
+                                val due = scheduledCare.firstOrNull { !it.dueOn.isAfter(today) }
+                                if (due != null) {
+                                    onOpenFollowUp()
+                                    selectedCare = due
+                                } else {
+                                    val medicalDue = upcomingCare.firstOrNull {
+                                        it.petId == currentPet.id && !it.dueOn.isAfter(today)
+                                    }
+                                    if (medicalDue?.recordType == "VACCINATION" ||
+                                        medicalDue?.recordType == "DEWORMING") {
+                                        onOpenVaccinations()
+                                    } else {
+                                        showLogSheet = true
+                                    }
+                                }
                             } else {
                                 showLogSheet = true
                             }
@@ -176,6 +204,20 @@ internal fun FullScreenPetProfile(
                 item(key = "vaccination_passport") {
                     Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
                         PetVaccinationPassportLink(onClick = onOpenVaccinations)
+                    }
+                }
+                if (scheduledCare.isNotEmpty()) {
+                    item(key = "scheduled_care") {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            ScheduledCareFollowUpSection(
+                                items = scheduledCare,
+                                today = today,
+                                onUpdate = { care ->
+                                    onOpenFollowUp()
+                                    selectedCare = care
+                                }
+                            )
+                        }
                     }
                 }
                 item(key = "filters") {
@@ -313,6 +355,27 @@ internal fun FullScreenPetProfile(
             }
             linkedUpdate?.let { followUp ->
                 PetLogLinkedUpdateDialog(log = followUp, onDismiss = { linkedUpdate = null })
+            }
+            selectedCare?.let { care ->
+                ScheduledCareOutcomeSheet(
+                    care = care,
+                    today = today,
+                    isSaving = isSavingFollowUp,
+                    errorMessage = followUpError,
+                    onDismiss = { selectedCare = null },
+                    onSave = { action, note, nextDate ->
+                        onSaveFollowUp(
+                            CareFollowUpUpdate(
+                                careId = care.id,
+                                action = action,
+                                outcome = note,
+                                scheduledDueOn = care.dueOn,
+                                loggedOn = today,
+                                nextDueOn = nextDate
+                            )
+                        ) { selectedCare = null }
+                    }
+                )
             }
             pendingDelete?.let { log ->
                 AlertDialog(
