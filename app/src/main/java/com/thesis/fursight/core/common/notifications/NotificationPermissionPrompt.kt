@@ -111,6 +111,10 @@ fun rememberNotificationPermissionUiState(
     )
 }
 
+// ACTION_APP_NOTIFICATION_SETTINGS/EXTRA_APP_PACKAGE are API 26+ constants
+// inlined at compile time (minSdk 24); on API 24-25 the unresolvable action
+// throws and runCatching routes to the app-details fallback instead.
+@Suppress("InlinedApi")
 fun openNotificationSettings(context: android.content.Context) {
     val notificationsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
         putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
