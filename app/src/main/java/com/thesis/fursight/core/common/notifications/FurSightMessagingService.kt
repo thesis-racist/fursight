@@ -23,8 +23,14 @@ class FurSightMessagingService :
         val dueOn = message.data["dueOn"]
         if (notificationId.isBlank()) return
         if (!isActionablePush(notificationType, dueOn)) return
-        val title = message.notification?.title.orEmpty()
-        val body = message.notification?.body.orEmpty()
+        // Data-only payload carries copy in `data`; the notification-block
+        // fallback covers messages sent before the data-only switch.
+        val title = message.data["title"]
+            ?.takeIf { it.isNotBlank() }
+            ?: message.notification?.title.orEmpty()
+        val body = message.data["message"]
+            ?.takeIf { it.isNotBlank() }
+            ?: message.notification?.body.orEmpty()
         if (title.isBlank() || body.isBlank()) return
         showMedicalReminder(this, title, body, notificationId, dueOn)
     }

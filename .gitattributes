@@ -1,0 +1,3 @@
+# Normalize line endings so `deno fmt --check supabase/functions` passes
+# on every OS regardless of the platform's core.autocrlf setting.
+supabase/functions/** text eol=lf
