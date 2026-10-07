@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.users.di
 
 import com.thesis.fursight.core.domain.AiSuggestionsProvider
+import com.thesis.fursight.core.domain.NotificationDeliveryPreferenceProvider
 import com.thesis.fursight.feature.users.data.local.UserPreferencesStore
 import com.thesis.fursight.feature.users.data.local.UserProfileStore
 import com.thesis.fursight.feature.users.data.remote.SupabaseAccountDeletionDataSource
@@ -36,6 +37,7 @@ val userModule = module {
     single { UserProfileStore(androidContext()) }
     single { UserPreferencesStore(androidContext()) }
     single<AiSuggestionsProvider> { get<UserPreferencesStore>() }
+    single<NotificationDeliveryPreferenceProvider> { get<UserPreferencesStore>() }
     single(ACCOUNT_DELETION_CLIENT) {
         OkHttpClient.Builder()
             .callTimeout(ACCOUNT_DELETION_TIMEOUT_SECONDS, TimeUnit.SECONDS)

@@ -2,6 +2,7 @@ package com.thesis.fursight.core.common.notifications
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.thesis.fursight.core.domain.NotificationDeliveryPreferenceProvider
 import com.thesis.fursight.core.domain.PushDeviceRepository
 import com.thesis.fursight.core.network.SupabaseClient
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +19,16 @@ class FurSightMessagingService :
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onMessageReceived(message: RemoteMessage) {
+        serviceScope.launch {
+            val notificationsEnabled = runCatching {
+                get<NotificationDeliveryPreferenceProvider>().areNotificationsEnabled()
+            }.getOrDefault(false)
+            if (!notificationsEnabled) return@launch
+            showNotification(message)
+        }
+    }
+
+    private fun showNotification(message: RemoteMessage) {
         val notificationId = message.data["notificationId"].orEmpty()
         val notificationType = message.data["notificationType"]
         val dueOn = message.data["dueOn"]

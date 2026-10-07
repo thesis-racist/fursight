@@ -10,6 +10,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,9 +21,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.thesis.fursight.core.ui.components.AppBottomBar
 import com.thesis.fursight.core.ui.components.AppTopBar
 import com.thesis.fursight.core.ui.components.NotificationPermissionBanner
+import com.thesis.fursight.core.common.notifications.NotificationPromptState
+import com.thesis.fursight.core.common.notifications.areAppNotificationsEnabled
 import com.thesis.fursight.core.common.notifications.openNotificationSettings
 import com.thesis.fursight.core.common.notifications.rememberNotificationPermissionUiState
 import com.thesis.fursight.core.common.notifications.PushDeepLink
@@ -83,10 +89,37 @@ internal fun DashboardScaffold(
     val profileState by profileVm.state.collectAsState()
     val userProfile = profileState.profile
     val savedDashboardPreferences by profileVm.preferences.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var awaitingNotificationSettingsResult by rememberSaveable { mutableStateOf(false) }
     val notificationPermissionUi = rememberNotificationPermissionUiState(
-        notificationsEnabled = savedDashboardPreferences.notificationsEnabled,
-        remindersEnabled = savedDashboardPreferences.remindersEnabled
+        notificationsEnabled = savedDashboardPreferences.notificationsEnabled
     )
+
+    fun openSystemNotificationSettings() {
+        awaitingNotificationSettingsResult = true
+        openNotificationSettings(context)
+    }
+
+    DisposableEffect(
+        lifecycleOwner,
+        awaitingNotificationSettingsResult,
+        savedDashboardPreferences
+    ) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_RESUME || !awaitingNotificationSettingsResult) {
+                return@LifecycleEventObserver
+            }
+            awaitingNotificationSettingsResult = false
+            val notificationsEnabled = areAppNotificationsEnabled(context)
+            profileVm.updatePreferences(
+                savedDashboardPreferences.copy(
+                    notificationsEnabled = notificationsEnabled
+                )
+            )
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(petsState.errorMessage) {
         petsState.errorMessage?.let { message ->
@@ -182,6 +215,15 @@ internal fun DashboardScaffold(
                             notificationsEnabled = enabled
                         )
                     )
+                    if (enabled) {
+                        if (notificationPermissionUi.prompt == NotificationPromptState.PermanentlyDenied) {
+                            openSystemNotificationSettings()
+                        } else {
+                            notificationPermissionUi.requestPermission()
+                        }
+                    } else {
+                        openSystemNotificationSettings()
+                    }
                 },
                 onRemindersChange = { enabled ->
                     profileVm.updatePreferences(
@@ -353,7 +395,7 @@ internal fun DashboardScaffold(
                         NotificationPermissionBanner(
                             state = notificationPermissionUi.prompt,
                             onRequestPermission = notificationPermissionUi.requestPermission,
-                            onOpenSettings = { openNotificationSettings(context) },
+                            onOpenSettings = ::openSystemNotificationSettings,
                             onDismiss = notificationPermissionUi.dismiss
                         )
                         Box(modifier = Modifier.weight(1f, fill = true)) {

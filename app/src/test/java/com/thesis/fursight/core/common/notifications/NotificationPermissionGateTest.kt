@@ -7,14 +7,25 @@ import org.junit.Test
 class NotificationPermissionGateTest {
 
     @Test
-    fun `should request when supported unasked and reminders enabled`() {
+    fun `should not request when notifications are disabled`() {
+        assertFalse(
+            shouldRequestNotifications(
+                sdkSupportsRuntimeNotifications = true,
+                osPermissionGranted = false,
+                askedBefore = false,
+                notificationsEnabled = false
+            )
+        )
+    }
+
+    @Test
+    fun `should request when supported unasked and notifications enabled`() {
         assertTrue(
             shouldRequestNotifications(
                 sdkSupportsRuntimeNotifications = true,
                 osPermissionGranted = false,
                 askedBefore = false,
-                notificationsEnabled = false,
-                remindersEnabled = true
+                notificationsEnabled = true
             )
         )
     }
@@ -26,8 +37,7 @@ class NotificationPermissionGateTest {
                 sdkSupportsRuntimeNotifications = false,
                 osPermissionGranted = false,
                 askedBefore = false,
-                notificationsEnabled = true,
-                remindersEnabled = true
+                notificationsEnabled = true
             )
         )
     }
@@ -39,8 +49,7 @@ class NotificationPermissionGateTest {
                 sdkSupportsRuntimeNotifications = true,
                 osPermissionGranted = true,
                 askedBefore = false,
-                notificationsEnabled = true,
-                remindersEnabled = true
+                notificationsEnabled = true
             )
         )
     }
@@ -52,17 +61,7 @@ class NotificationPermissionGateTest {
                 sdkSupportsRuntimeNotifications = true,
                 osPermissionGranted = false,
                 askedBefore = true,
-                notificationsEnabled = true,
-                remindersEnabled = true
-            )
-        )
-        assertFalse(
-            shouldRequestNotifications(
-                sdkSupportsRuntimeNotifications = true,
-                osPermissionGranted = false,
-                askedBefore = false,
-                notificationsEnabled = false,
-                remindersEnabled = false
+                notificationsEnabled = true
             )
         )
     }

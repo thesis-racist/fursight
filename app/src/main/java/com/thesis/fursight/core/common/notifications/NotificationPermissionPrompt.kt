@@ -32,8 +32,7 @@ class NotificationPermissionUiState(
 
 @Composable
 fun rememberNotificationPermissionUiState(
-    notificationsEnabled: Boolean,
-    remindersEnabled: Boolean
+    notificationsEnabled: Boolean
 ): NotificationPermissionUiState {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -82,15 +81,14 @@ fun rememberNotificationPermissionUiState(
         }
     }
 
-    LaunchedEffect(notificationsEnabled, remindersEnabled) {
+    LaunchedEffect(notificationsEnabled) {
         if (dismissed) return@LaunchedEffect
         if (
             shouldRequestNotifications(
                 sdkSupportsRuntimeNotifications = supportsRuntimeNotifications,
                 osPermissionGranted = isGranted(),
                 askedBefore = askedBefore,
-                notificationsEnabled = notificationsEnabled,
-                remindersEnabled = remindersEnabled
+                notificationsEnabled = notificationsEnabled
             )
         ) {
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -105,7 +103,9 @@ fun rememberNotificationPermissionUiState(
         prompt = if (dismissed) NotificationPromptState.Hidden else promptState,
         requestPermission = {
             dismissed = false
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            if (supportsRuntimeNotifications) {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         },
         dismiss = { dismissed = true }
     )

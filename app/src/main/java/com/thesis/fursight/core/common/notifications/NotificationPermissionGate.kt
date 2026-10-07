@@ -4,11 +4,10 @@ fun shouldRequestNotifications(
     sdkSupportsRuntimeNotifications: Boolean,
     osPermissionGranted: Boolean,
     askedBefore: Boolean,
-    notificationsEnabled: Boolean,
-    remindersEnabled: Boolean
+    notificationsEnabled: Boolean
 ): Boolean {
     if (!sdkSupportsRuntimeNotifications) return false
     if (osPermissionGranted) return false
     if (askedBefore) return false
-    return notificationsEnabled || remindersEnabled
+    return notificationsEnabled
 }
