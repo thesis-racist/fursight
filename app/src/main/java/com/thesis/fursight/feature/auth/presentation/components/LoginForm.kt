@@ -119,7 +119,9 @@ fun LoginForm(
             }
         }
 
-        GoogleButton(onClick = { onGoogleSignIn(rememberMe) })
+        // Google sign-in remembers the session by default. The email/password
+        // checkbox above remains independent of this provider action.
+        GoogleButton(onClick = { onGoogleSignIn(true) })
 
         TextButton(
             onClick = onGoRegister,

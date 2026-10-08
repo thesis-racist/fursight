@@ -112,8 +112,8 @@ class LoginFormTest {
     }
 
     @Test
-    fun test_login_google_button_mirrors_remember_me() {
-        var googleRememberMe = true
+    fun test_login_google_button_remembers_session_by_default() {
+        var googleRememberMe = false
         setContentWithRememberMe(
             initialRememberMe = false,
             onLogin = { _, _, _ -> },
@@ -122,7 +122,7 @@ class LoginFormTest {
 
         composeRule.onNodeWithText("Continue with Google").performClick()
 
-        composeRule.runOnIdle { assertFalse(googleRememberMe) }
+        composeRule.runOnIdle { assertTrue(googleRememberMe) }
     }
 
     @Test

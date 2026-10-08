@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.auth.presentation.viewmodel
 
 import com.thesis.fursight.feature.auth.domain.model.AuthFailure
+import com.thesis.fursight.feature.auth.domain.model.GoogleSignInProfile
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.test.MainDispatcherRule
@@ -83,6 +84,23 @@ class AuthViewModelTest {
         coVerify(exactly = 1) {
             repository.setSessionPersistence(true)
         }
+    }
+
+    @Test
+    fun `google sign in remembers session by default`() = runTest {
+        val repository = repository()
+        coEvery { repository.signInWithGoogle() } returns
+            Result.success(GoogleSignInProfile(displayName = null, avatarUrl = null))
+        var completed = false
+        val viewModel = AuthViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.signInWithGoogle(onSuccess = { _, _ -> completed = true })
+        advanceUntilIdle()
+
+        assertTrue(completed)
+        assertTrue(viewModel.isLoggedIn.value)
+        coVerify(exactly = 1) { repository.setSessionPersistence(true) }
     }
 
     @Test
