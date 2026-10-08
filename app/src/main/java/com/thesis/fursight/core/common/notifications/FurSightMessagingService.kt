@@ -29,6 +29,10 @@ class FurSightMessagingService :
     }
 
     private fun showNotification(message: RemoteMessage) {
+        // A foreground arrival is redundant: the user is already in the app,
+        // so skip the tray post. The server has already recorded the send and
+        // the unread notification row still surfaces in-app.
+        if (AppForegroundState.isInForeground) return
         val notificationId = message.data["notificationId"].orEmpty()
         val notificationType = message.data["notificationType"]
         val dueOn = message.data["dueOn"]

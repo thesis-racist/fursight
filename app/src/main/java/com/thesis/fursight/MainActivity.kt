@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.LifecycleEventObserver
+import com.thesis.fursight.core.common.notifications.AppForegroundState
 import com.thesis.fursight.core.common.notifications.EXTRA_PUSH_DUE_ON
 import com.thesis.fursight.core.common.notifications.EXTRA_PUSH_NOTIFICATION_ID
 import com.thesis.fursight.core.common.notifications.PushDeepLink
@@ -83,6 +85,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingPushLink.value = parsePushDeepLink(intent)
+        lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            AppForegroundState.onLifecycleEvent(event)
+        })
         setContent {
             AppRoot(
                 pendingPushLink = pendingPushLink.value,
