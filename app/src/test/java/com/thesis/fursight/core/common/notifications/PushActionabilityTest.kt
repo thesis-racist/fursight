@@ -34,7 +34,32 @@ class PushActionabilityTest {
     }
 
     @Test
+    fun `should show overdue daily log due`() {
+        assertTrue(isActionablePush("DAILY_LOG", "2026-10-05", today))
+    }
+
+    @Test
+    fun `should show due today daily log due`() {
+        assertTrue(isActionablePush("DAILY_LOG", "2026-10-06", today))
+    }
+
+    @Test
+    fun `should suppress future and seven day leads for daily log`() {
+        assertFalse(isActionablePush("DAILY_LOG", "2026-10-07", today))
+        assertFalse(isActionablePush("DAILY_LOG", "2026-10-13", today))
+    }
+
+    @Test
+    fun `should suppress missing malformed and wrong types for daily log`() {
+        assertFalse(isActionablePush("DAILY_LOG", null, today))
+        assertFalse(isActionablePush("DAILY_LOG", "not-a-date", today))
+        assertFalse(isActionablePush("OTHER", "2026-10-06", today))
+        assertFalse(isActionablePush(null, "2026-10-06", today))
+    }
+
+    @Test
     fun `should use server tag format`() {
         assertEquals("medical_due_abc-123", pushNotificationTag("abc-123"))
     }
 }
+
