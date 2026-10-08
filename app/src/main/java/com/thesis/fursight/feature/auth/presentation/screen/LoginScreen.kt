@@ -214,7 +214,7 @@ fun LoginScreen(
                                 sharedEmail = email
                                 onRegister(email, pass, rememberMe)
                             },
-                            onGoogleSignIn = { onGoogleSignIn(rememberMe) },
+                            onGoogleSignIn = { onGoogleSignIn(true) },
                             onBackToLogin = { mode = AuthMode.Login },
                             authError = authError,
                             authNotice = authNotice
