@@ -346,7 +346,7 @@ class AuthViewModel(
     }
 
     fun signInWithGoogle(
-        rememberMe: Boolean = false,
+        rememberMe: Boolean = true,
         onSuccess: (displayName: String?, avatarUrl: String?) -> Unit
     ) {
         viewModelScope.launch {
