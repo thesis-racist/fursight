@@ -22,7 +22,7 @@ type PushClaim = {
   notification_type: string;
   title: string;
   message: string;
-  due_on: string;
+  due_on: string | null;
   delivery_attempt: number;
 };
 
@@ -245,13 +245,15 @@ async function sendAndComplete(
             data: {
               notificationId: claim.notification_id,
               notificationType: claim.notification_type,
-              dueOn: claim.due_on,
+              dueOn: claim.due_on ?? "",
+              title: claim.title,
+              message: claim.message,
             },
             android: {
               priority: "NORMAL",
               notification: {
                 channel_id: "medical_reminders",
-                tag: `medical_due_${claim.notification_id}`,
+                tag: `fursight_${claim.notification_id}`,
                 default_sound: true,
               },
             },
@@ -548,7 +550,6 @@ function toPushClaim(
     "notification_type",
     "title",
     "message",
-    "due_on",
   ] as const;
 
   if (
@@ -557,6 +558,8 @@ function toPushClaim(
         typeof value[key] === "string" &&
         value[key].length > 0,
     ) ||
+    !(value.due_on === null ||
+      (typeof value.due_on === "string" && value.due_on.length > 0)) ||
     typeof value.delivery_attempt !== "number"
   ) {
     return null;

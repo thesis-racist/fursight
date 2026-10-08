@@ -1,6 +1,7 @@
 package com.thesis.fursight
 
 import android.os.Bundle
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -72,16 +73,31 @@ private enum class LaunchState {
 }
 
 class MainActivity : ComponentActivity() {
+    private var openNotifications by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openNotifications = intent?.getBooleanExtra("open_notifications", false) == true ||
+            intent?.hasExtra("notificationId") == true
         setContent {
-            AppRoot()
+            AppRoot(
+                openNotificationsOnLaunch = openNotifications,
+                onNotificationsOpened = { openNotifications = false }
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openNotifications = intent.getBooleanExtra("open_notifications", false) ||
+            intent.hasExtra("notificationId")
     }
 }
 
 @Composable
 fun AppRoot(
+    openNotificationsOnLaunch: Boolean = false,
+    onNotificationsOpened: () -> Unit = {},
     petsVm: PetsViewModel = koinViewModel(),
     logsVm: LogsViewModel = koinViewModel(),
     authVm: AuthViewModel = koinViewModel(),
@@ -291,6 +307,8 @@ fun AppRoot(
                 }
 
                 DashboardScaffold(
+                    openNotificationsOnLaunch = openNotificationsOnLaunch,
+                    onNotificationsOpened = onNotificationsOpened,
                     petsVm = petsVm,
                     logsVm = logsVm,
                     authVm = authVm,

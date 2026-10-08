@@ -9,6 +9,7 @@ import com.thesis.fursight.feature.calendar.di.calendarModule
 import com.thesis.fursight.feature.chatbot.di.chatbotModule
 import com.thesis.fursight.feature.dashboard.di.dashboardModule
 import com.thesis.fursight.feature.logs.di.logModule
+import com.thesis.fursight.feature.notifications.di.notificationModule
 import com.thesis.fursight.feature.pets.di.petModule
 import com.thesis.fursight.feature.users.di.userModule
 import com.thesis.fursight.feature.vets.di.vetModule
@@ -35,6 +36,7 @@ val allModules = listOf(
     authModule,
     petModule,
     logModule,
+    notificationModule,
     chatbotModule,
     dashboardModule,
     calendarModule,

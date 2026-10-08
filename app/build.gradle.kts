@@ -46,6 +46,10 @@ android {
             "GOOGLE_MAPS_API_KEY",
             "\"${localProperties.getProperty("GOOGLE_MAPS_API_KEY", "")}\""
         )
+        listOf("FIREBASE_APP_ID", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")
+            .forEach { key ->
+                buildConfigField("String", key, "\"${localProperties.getProperty(key, "")}\"")
+            }
         manifestPlaceholders["GOOGLE_MAPS_API_KEY"] =
             localProperties.getProperty("GOOGLE_MAPS_API_KEY", "")
     }
@@ -109,6 +113,7 @@ dependencies {
     implementation("com.google.maps.android:maps-compose:4.3.0")
     implementation("com.google.android.gms:play-services-maps:18.2.0")
     implementation("com.google.android.gms:play-services-location:21.0.1")
+    implementation("com.google.firebase:firebase-messaging:25.1.3")
 
     // Supabase client libraries
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.2"))

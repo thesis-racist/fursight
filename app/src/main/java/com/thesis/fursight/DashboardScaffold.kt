@@ -1,6 +1,10 @@
 package com.thesis.fursight
 
 import android.widget.Toast
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +39,8 @@ import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsFo
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
+import com.thesis.fursight.feature.notifications.presentation.screen.NotificationsScreen
+import com.thesis.fursight.feature.notifications.presentation.viewmodel.NotificationsViewModel
 import com.thesis.fursight.feature.pets.presentation.screen.ManagePetsScreen
 import com.thesis.fursight.feature.pets.presentation.screen.VaccinationPassportScreen
 import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
@@ -49,6 +55,7 @@ import org.koin.androidx.compose.koinViewModel
 private enum class DashboardRoute {
     Main,
     Profile,
+    Notifications,
     Ai,
     AllPets,
     Vaccinations
@@ -57,6 +64,8 @@ private enum class DashboardRoute {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DashboardScaffold(
+    openNotificationsOnLaunch: Boolean,
+    onNotificationsOpened: () -> Unit,
     petsVm: PetsViewModel,
     logsVm: LogsViewModel,
     authVm: AuthViewModel,
@@ -69,6 +78,16 @@ internal fun DashboardScaffold(
     val logs by logsVm.logs.collectAsState()
     val isLogSaving by logsVm.isLoading.collectAsState()
     val careVm: HomeCareViewModel = koinViewModel()
+    val notificationsVm: NotificationsViewModel = koinViewModel()
+    val notifications by notificationsVm.items.collectAsState()
+    val notificationsLoading by notificationsVm.isLoading.collectAsState()
+    val notificationsError by notificationsVm.error.collectAsState()
+    val savedPreferences by profileVm.preferences.collectAsState()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && savedPreferences.notificationsEnabled) notificationsVm.registerPushIfAllowed()
+    }
     val upcomingCare by careVm.items.collectAsState()
     val logsError by logsVm.errorMessage.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
@@ -104,7 +123,6 @@ internal fun DashboardScaffold(
     var vaccinationInitialNote by rememberSaveable { mutableStateOf("") }
     var vaccinationRespondsToId by rememberSaveable { mutableStateOf<String?>(null) }
     var passportLogType by rememberSaveable { mutableStateOf(LogType.VACCINE) }
-    var showNotifications by remember { mutableStateOf(false) }
 
     val today by produceState(initialValue = LocalDate.now()) {
         while (true) {
@@ -122,6 +140,7 @@ internal fun DashboardScaffold(
     }
     LaunchedEffect(tab) {
         if (tab == BottomTab.Calendar) careVm.refresh()
+        notificationsVm.refresh()
     }
     LaunchedEffect(route) {
         if (route == DashboardRoute.Profile) {
@@ -129,12 +148,35 @@ internal fun DashboardScaffold(
             authVm.refreshPasswordStatus()
         }
     }
+    LaunchedEffect(savedPreferences.notificationsEnabled, savedPreferences.remindersEnabled) {
+        delay(300)
+        notificationsVm.updateDeliveryPreferences(
+            savedPreferences.notificationsEnabled,
+            savedPreferences.remindersEnabled
+        )
+    }
+    LaunchedEffect(openNotificationsOnLaunch) {
+        if (openNotificationsOnLaunch) {
+            notificationsVm.refresh()
+            route = DashboardRoute.Notifications
+            onNotificationsOpened()
+        }
+    }
 
     when (route) {
+        DashboardRoute.Notifications -> NotificationsScreen(
+            notifications = notifications,
+            isLoading = notificationsLoading,
+            error = notificationsError,
+            onBack = { route = DashboardRoute.Main },
+            onRefresh = notificationsVm::refresh,
+            onRead = notificationsVm::markRead,
+            onReadAll = notificationsVm::markAllRead
+        )
+
         DashboardRoute.Profile -> {
             val hasPassword by authVm.hasPassword.collectAsState()
             val hasGoogleIdentity = authVm.isGoogleUser()
-            val savedPreferences by profileVm.preferences.collectAsState()
 
             ProfileScreen(
                 userProfile = userProfile,
@@ -159,6 +201,9 @@ internal fun DashboardScaffold(
                             notificationsEnabled = enabled
                         )
                     )
+                    if (enabled && Build.VERSION.SDK_INT >= 33) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 },
                 onRemindersChange = { enabled ->
                     profileVm.updatePreferences(
@@ -184,8 +229,10 @@ internal fun DashboardScaffold(
                 },
                 isDeletingAccount = profileState.isLoading,
                 onSignOut = {
-                    route = DashboardRoute.Main
-                    onRequireLogin()
+                    notificationsVm.unregisterPush {
+                        route = DashboardRoute.Main
+                        onRequireLogin()
+                    }
                 },
                 onAddPassword = { currentPassword, newPassword, onSuccess ->
                     authVm.addPasswordToGoogleAccount(
@@ -294,21 +341,18 @@ internal fun DashboardScaffold(
                 topBar = {
                     AppTopBar(
                         title = tab.title,
-                        subtitle = if (tab == BottomTab.Home || tab == BottomTab.Calendar ||
-                            tab == BottomTab.Vets) "" else tab.subtitle,
-                        showNotificationsIcon = tab != BottomTab.Vets,
-                        notificationCount = 0,
-                        showNotifications = showNotifications,
-                        attentionCount = 0,
-                        vaccinesDue = 0,
+                        isHome = tab == BottomTab.Home,
+                        displayName = userProfile?.getDisplayNameOrDefault(),
+                        avatarUrl = userProfile?.avatarUrl,
+                        notificationCount = notifications.count { !it.isRead },
                         onNotificationsClick = {
-                            showNotifications = !showNotifications
-                        },
-                        onDismissNotifications = {
-                            showNotifications = false
+                            notificationsVm.refresh()
+                            route = DashboardRoute.Notifications
+                            if (Build.VERSION.SDK_INT >= 33 && savedPreferences.notificationsEnabled) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                         },
                         onProfileClick = {
-                            showNotifications = false
                             route = DashboardRoute.Profile
                         }
                     )
@@ -340,7 +384,6 @@ internal fun DashboardScaffold(
                                 tab = BottomTab.Pets
                             },
                             onOpenAi = { petId ->
-                                showNotifications = false
                                 aiPetId = petId
                                 route = DashboardRoute.Ai
                             },
