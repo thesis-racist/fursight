@@ -238,22 +238,20 @@ async function sendAndComplete(
         body: JSON.stringify({
           message: {
             token: claim.fcm_token,
-            notification: {
-              title: claim.title,
-              body: claim.message,
-            },
+            // Data-only: the Android client receives via
+            // FurSightMessagingService in every app state and posts the
+            // tray notification itself, so the tap intent carries the
+            // deep-link extras. HIGH priority lets FCM wake the app
+            // process when backgrounded or killed.
             data: {
               notificationId: claim.notification_id,
               notificationType: claim.notification_type,
               dueOn: claim.due_on,
+              title: claim.title,
+              message: claim.message,
             },
             android: {
-              priority: "NORMAL",
-              notification: {
-                channel_id: "medical_reminders",
-                tag: `medical_due_${claim.notification_id}`,
-                default_sound: true,
-              },
+              priority: "HIGH",
             },
           },
         }),

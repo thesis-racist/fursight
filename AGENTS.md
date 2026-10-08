@@ -50,7 +50,7 @@ The architecture migration and production hardening are complete. New and change
 - Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
 - Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
-- Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
+- Notification backend: durable `notifications` generate deduplicated medical due and fixed morning/evening daily-log reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
 - Account deletion: authenticated `delete-account` purges the caller's Storage objects and removes the Supabase Auth user, cascading every durable table
 - Networking: Ktor for Supabase; OkHttp for authenticated Edge Function clients
@@ -80,6 +80,8 @@ SUPABASE_ANON_KEY=your-anon-key
 GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 GOOGLE_MAPS_API_KEY=your-android-maps-key
 ```
+
+Also place `app/google-services.json` (Firebase Console → project settings → Android app `com.thesis.fursight`). It is gitignored like `local.properties`; the `google-services` Gradle plugin fails the build without it. Never commit it.
 
 Do not place Phi provider credentials in `local.properties`, Gradle, Android resources, or source code.
 
@@ -145,8 +147,8 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 
 ## Current Testing Baseline
 
-- 172 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, and the vets clinic-search integration.
-- 39 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, and encrypted remembered-session storage.
+- 243 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, and the push integration (permission gating, device-registration repository, installation id store, actionability filter, deep-link parsing).
+- 93 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, encrypted remembered-session storage, and the notification permission banner.
 - `GoogleNetworkCheckInstrumentedTest` asserts the emulator is offline, so it only passes when the device under test has no network. Run `connectedDebugAndroidTest` with the emulator in airplane mode (`adb shell svc wifi disable; adb shell svc data disable`) or that single test will fail with "Expected the emulator to be offline for this test" for environmental reasons.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
@@ -220,7 +222,9 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - The vets feature is wired end-to-end to `vet-clinic-search` (Geoapify-backed); `VetClinic.businessStatus` is always `null` because Geoapify does not expose an open/closed status field.
 - Profile preference toggles are device-local. `notification_preferences` server persistence is future work and would require an `ai_suggestions_enabled` column.
 - The AI Quick Suggestions preference is device-local DataStore, not server-synced. `users` owns the store (`UserPreferencesStore`, the `user_preferences` DataStore) and `chatbot` consumes the same value through the `core/domain` `AiSuggestionsProvider` contract, which keeps the features decoupled while sharing one persisted value. Never add a second store for this flag: profile would write one DataStore key and chat would read another, so the toggle would silently stop working.
-- The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
+- The push-delivery backend is deployed and the Android client is wired end-to-end: Firebase Messaging (untracked `app/google-services.json`), `POST_NOTIFICATIONS` requested non-blockingly at first dashboard visit (API 33+ gated), the `medical_reminders` channel created in `MyApp.onCreate`, device registration through the `register_push_device`/`unregister_push_device` RPCs from a backup-excluded `installation_id`, and `FurSightMessagingService` rendering actionable `MEDICAL_DUE` and `DAILY_LOG` pushes (due-today/overdue). Dispatch sends data-only FCM messages (`android.priority=HIGH`, copy in `data.title`/`data.message`), so the client posts the tray notification itself whenever the app is not in the foreground - foreground arrivals are suppressed by `AppForegroundState` because a user already inside the app does not need a tray announcement - and the tap intent always carries the deep-link extras — tap lands on `Home`; there is no per-notification highlight because the client has no `notificationId → recordId` lookup. Daily-log reminders use fixed 08:00 and 20:00 local slots, include only the pet name and missing quick-log types, and pending delivery is canceled once all three daily logs are complete.
+- Push scope is actionable-only by design: daily-log nudges and medical due reminders are supported; critical health-hint (`ATTENTION`) pushes remain a separate task requiring a new notification type and privacy review; `UPCOMING` 7-day leads stay dashboard-only (migration default `[1,0]` plus a client `dueOn <= today` guard).
+- Push delivery timing: medical reminders continue using `notification_preferences.delivery_time` and the existing 07:00–22:00 delivery window. Daily-log rows use fixed 08:00/20:00 local slots, are generated hourly at :05 UTC, never send before their local due date, and are canceled before dispatch when all three required logs exist. The 5-minute dispatch cron remains unchanged.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
 - Account deletion is a hard delete. The confirmation gate is a typed `DELETE` phrase only; there is no password re-authentication, so it prevents accidents rather than a hostile attacker who already holds the session.

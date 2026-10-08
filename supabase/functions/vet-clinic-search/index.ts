@@ -51,7 +51,6 @@ const responseHeaders = {
 const GEOAPIFY_PLACES_URL = "https://api.geoapify.com/v2/places";
 const GEOAPIFY_CATEGORY = "pet.veterinary";
 
-
 const DEFAULT_RADIUS_METERS = 5_000;
 const MIN_RADIUS_METERS = 500;
 const MAX_RADIUS_METERS = 20_000;
@@ -138,7 +137,10 @@ Deno.serve(async (request) => {
   // bias=proximity:lon,lat orders results by distance from the user.
   const url = new URL(GEOAPIFY_PLACES_URL);
   url.searchParams.set("categories", GEOAPIFY_CATEGORY);
-  url.searchParams.set("filter", `circle:${longitude},${latitude},${radiusMeters}`);
+  url.searchParams.set(
+    "filter",
+    `circle:${longitude},${latitude},${radiusMeters}`,
+  );
   url.searchParams.set("bias", `proximity:${longitude},${latitude}`);
   url.searchParams.set("limit", String(maxResults));
   url.searchParams.set("lang", "en");
@@ -278,7 +280,8 @@ function normalizeClinic(value: unknown): VetClinic | null {
   }
 
   // Google Maps coordinate search URL — works on any device, no API key required
-  const mapsUri = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+  const mapsUri =
+    `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
 
   return {
     placeId,
@@ -321,5 +324,8 @@ function jsonResponse(
   body: Record<string, unknown>,
   status = 200,
 ): Response {
-  return new Response(JSON.stringify(body), { status, headers: responseHeaders });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: responseHeaders,
+  });
 }
