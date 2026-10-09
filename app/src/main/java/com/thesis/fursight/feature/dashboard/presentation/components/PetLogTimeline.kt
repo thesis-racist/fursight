@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.Pets
@@ -111,6 +112,7 @@ internal fun PetLogTimelineCard(
     val colors = MaterialTheme.colorScheme
     val accent = when {
         highlighted && !resolved -> colors.error
+        isScheduledCareOutcome(log) -> colors.tertiary
         log.type == LogType.VACCINE || log.type == LogType.DEWORM -> colors.tertiary
         else -> colors.primary
     }
@@ -122,7 +124,7 @@ internal fun PetLogTimelineCard(
         animationSpec = tween(220),
         label = "Log actions reveal"
     )
-    val icon = logTypeIcon(log.type)
+    val icon = if (isScheduledCareOutcome(log)) Icons.Default.EventRepeat else logTypeIcon(log.type)
     val iconRes = when (log.type) {
         LogType.APPETITE -> appetiteIconFromNote(log.note)
         LogType.STOOL -> stoolIconFromNote(log.note)
@@ -223,7 +225,8 @@ internal fun PetLogTimelineCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(log.type.displayName() + " · " + formatLogTime(log.createdAtMillis),
+                    Text((if (isScheduledCareOutcome(log)) "Care follow-up" else log.type.displayName()) +
+                        " · " + formatLogTime(log.createdAtMillis),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
@@ -304,6 +307,9 @@ internal fun logHeadline(log: LogEntry): String {
         else -> category ?: "Update recorded"
     }
 }
+
+internal fun isScheduledCareOutcome(log: LogEntry): Boolean =
+    log.type == LogType.NOTES && log.note.startsWith("Care follow-up: ")
 
 internal fun logNotePreview(log: LogEntry): String? {
     val raw = log.note.trim()

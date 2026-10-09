@@ -19,6 +19,7 @@ The architecture migration and production hardening are complete. New and change
   - `chatbot`
   - `dashboard`
   - `logs`
+  - `notifications`
   - `pets`
   - `users`
   - `vets`
@@ -34,6 +35,7 @@ The architecture migration and production hardening are complete. New and change
   - `calendarModule` (scheduled care dates)
   - `vetModule` (nearby clinic search)
   - `userModule`
+  - `notificationModule` (inbox, preferences, and FCM registration)
 - Every declared `*Module.kt` must be listed in the `di/AppModule.kt` `allModules` collection. An unregistered module compiles cleanly but throws `NoBeanDefFoundException` at runtime; `AppModuleRegistrationTest` guards this.
 - The project intentionally has no generic global `UiState`. Use feature-specific state models or focused read-only flows.
 
@@ -79,6 +81,10 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your-anon-key
 GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 GOOGLE_MAPS_API_KEY=your-android-maps-key
+FIREBASE_APP_ID=your-firebase-android-app-id
+FIREBASE_API_KEY=your-firebase-android-api-key
+FIREBASE_PROJECT_ID=your-firebase-project-id
+FIREBASE_SENDER_ID=your-firebase-sender-id
 ```
 
 Do not place Phi provider credentials in `local.properties`, Gradle, Android resources, or source code.
@@ -213,13 +219,16 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Durable chat tables and the server-owned Edge Function contract support saved conversations once the updated function and token secret are deployed.
 - Pet and profile data are durable in Supabase.
 - Profile settings auto-save and have no Save Changes button. Appearance and avatar persist immediately; the notification, reminder, and AI-suggestion toggles persist to DataStore on toggle; the display name commits to `public.user_profiles.display_name` on focus loss or back press. The display name is app-managed and is never mirrored into `auth.users.raw_user_meta_data`, so Authentication → Users does not reflect in-app name edits.
-- Profile preference toggles are device-local. `notification_preferences` server persistence is future work and would require an `ai_suggestions_enabled` column.
+- Notification and reminder toggles synchronize to `notification_preferences`; AI suggestions remain device-local.
 - Clearing the display name to blank does not erase the stored name: `user_profiles_display_name_nonblank_check` rejects blank values, so `updateDisplayName` treats blank as a no-op success.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
 - Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
 - The vets feature is wired end-to-end to `vet-clinic-search` (Geoapify-backed); `VetClinic.businessStatus` is always `null` because Geoapify does not expose an open/closed status field.
-- Durable in-app reminders are generated from `medical_records.next_due_on`, but the Android notification popup still uses process-local presentation state.
-- The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
+- Durable in-app reminders from `medical_records.next_due_on` appear in the Android notification inbox, where users can read individual items or mark all as read.
+- Care reminders use pet names and varied friendly copy. After `2026100804_friendly_care_push_reminders.sql` is applied, each phone receives at most one ordinary care reminder per local day, between 09:00 and 19:00 in the saved time zone. Every due item remains in the inbox. Password alerts bypass the care quota and quiet hours, while respecting the global notification toggle.
+- Password changes create account notifications through the `2026100803_account_security_notifications.sql` trigger. Migrations `2026100803` and `2026100804` were deployed to the hosted FurSight project on 2026-10-08, following the existing hosted push-window and daily-log migrations at `2026100801` and `2026100802`.
+- Android registers FCM tokens after notification permission is granted and the four Firebase values are set in `local.properties`. It creates the `medical_reminders` channel and displays foreground push messages. The updated dispatcher was deployed on 2026-10-08 and accepts account notices without medical due dates. A live temporary-table trigger probe passed without changing an account password, and the scheduled dispatcher health check returned HTTP 200. Receipt on the user's phone still requires a device test.
+- Daily-log generation uses explicit morning/evening slots and correctly finds missing appetite, stool, and energy entries. Its deduplication index applies only to `DAILY_LOG`, so separate medical records due for the same pet can all appear in the inbox. Scheduled medical care takes priority over check-ins when selecting the one daily phone reminder.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
 - Account deletion is a hard delete. The confirmation gate is a typed `DELETE` phrase only; there is no password re-authentication, so it prevents accidents rather than a hostile attacker who already holds the session.

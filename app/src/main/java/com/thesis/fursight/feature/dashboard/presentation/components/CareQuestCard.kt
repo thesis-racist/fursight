@@ -1,11 +1,11 @@
 package com.thesis.fursight.feature.dashboard.presentation.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestStage
+import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -61,6 +68,7 @@ internal fun CareQuestCard(
     hasError: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
+    val motionEnabled = rememberAmbientMotionEnabled()
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reviewCount = quests.count { it.stage == CareQuestStage.REVIEW || it.stage == CareQuestStage.TODAY }
     val comingUpCount = quests.count { it.stage == CareQuestStage.UPCOMING }
@@ -73,7 +81,7 @@ internal fun CareQuestCard(
         shadowElevation = 3.dp
     ) {
         Column(
-            modifier = Modifier.animateContentSize(tween(280)).padding(16.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -92,8 +100,10 @@ internal fun CareQuestCard(
                     QuestInfoRow(quests.first(), petPhotos[quests.first().petId], today)
                     AnimatedVisibility(
                         visible = expanded,
-                        enter = fadeIn(tween(200)) + expandVertically(tween(260)),
-                        exit = fadeOut(tween(120))
+                        enter = fadeIn(tween(if (motionEnabled) 180 else 0)) +
+                            expandVertically(tween(if (motionEnabled) 260 else 0)),
+                        exit = fadeOut(tween(if (motionEnabled) 120 else 0)) +
+                            shrinkVertically(tween(if (motionEnabled) 220 else 0))
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             quests.drop(1).forEach { quest ->
@@ -136,6 +146,7 @@ internal fun CareQuestCard(
 @Composable
 private fun QuestTrail(hasReview: Boolean, hasUpcoming: Boolean, onTrackCount: Int) {
     val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < 0.5f
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
         verticalAlignment = Alignment.Top,
@@ -145,14 +156,14 @@ private fun QuestTrail(hasReview: Boolean, hasUpcoming: Boolean, onTrackCount: I
             icon = Icons.Default.Pets,
             label = "Review now",
             active = hasReview,
-            tint = Color(0xFFC85647)
+            tint = if (dark) Color(0xFFFF8A7B) else Color(0xFFC85647)
         )
         DottedTrail(modifier = Modifier.weight(1f).padding(top = 18.dp))
         QuestTrailNode(
             icon = Icons.Default.CalendarMonth,
             label = "Coming up",
             active = hasUpcoming,
-            tint = Color(0xFF7869C8)
+            tint = if (dark) Color(0xFFBBAEFF) else Color(0xFF7869C8)
         )
         DottedTrail(modifier = Modifier.weight(1f).padding(top = 18.dp))
         QuestTrailNode(
@@ -175,8 +186,8 @@ private fun QuestTrailNode(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             shape = CircleShape,
-            color = if (active) tint.copy(alpha = 0.15f) else colors.surfaceContainerLow,
-            border = BorderStroke(1.dp, if (active) tint.copy(alpha = 0.3f) else colors.outlineVariant)
+            color = if (active) tint.copy(alpha = 0.20f) else colors.surfaceContainerLow,
+            border = BorderStroke(1.dp, if (active) tint.copy(alpha = 0.72f) else colors.outlineVariant)
         ) {
             Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null,
@@ -207,21 +218,33 @@ private fun DottedTrail(modifier: Modifier = Modifier) {
 @Composable
 private fun QuestInfoRow(quest: CareQuest, photoUri: String?, today: LocalDate) {
     val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < 0.5f
     val accent = when (quest.stage) {
-        CareQuestStage.REVIEW -> Color(0xFFC85647)
-        CareQuestStage.TODAY -> Color(0xFF9A6512)
-        CareQuestStage.UPCOMING -> Color(0xFF7869C8)
+        CareQuestStage.REVIEW -> if (dark) Color(0xFFFF8A7B) else Color(0xFFC85647)
+        CareQuestStage.TODAY -> if (dark) Color(0xFFFFC46A) else Color(0xFF9A6512)
+        CareQuestStage.UPCOMING -> if (dark) Color(0xFFBBAEFF) else Color(0xFF7869C8)
         CareQuestStage.CHECK_IN -> colors.primary
     }
-    val pulse = careHintPulse(
-        quest.stage == CareQuestStage.REVIEW || quest.stage == CareQuestStage.TODAY ||
-            quest.stage == CareQuestStage.CHECK_IN
-    )
+    val hasCareCue = quest.stage == CareQuestStage.REVIEW ||
+        quest.stage == CareQuestStage.TODAY || quest.stage == CareQuestStage.CHECK_IN
+    val pulse = careHintPulseState(hasCareCue)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().drawWithContent {
+            drawContent()
+            if (hasCareCue && pulse.value > 0f) {
+                val inset = 2.dp.toPx()
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.25f * pulse.value),
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                    cornerRadius = CornerRadius(16.dp.toPx()),
+                    style = Stroke(width = 6.dp.toPx())
+                )
+            }
+        },
         shape = RoundedCornerShape(17.dp),
         color = colors.surfaceContainerLowest,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.15f + pulse * 0.35f))
+        border = BorderStroke(1.5.dp, accent.copy(alpha = if (hasCareCue) 0.72f else 0.42f))
     ) {
         Row(
             modifier = Modifier.padding(10.dp),

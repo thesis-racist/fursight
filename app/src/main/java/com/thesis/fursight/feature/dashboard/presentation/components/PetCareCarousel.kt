@@ -35,9 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -133,21 +137,39 @@ internal fun PetCareCard(
     val hasPhoto = !card.pet.imageUri.isNullOrBlank()
     val headlineColor = if (hasPhoto) Color.White else colors.onSurface
     val detailColor = if (hasPhoto) Color.White.copy(alpha = 0.9f) else colors.onSurfaceVariant
-    val pulse = careHintPulse(enabled && card.priority != CarePriority.ON_TRACK)
-    val hintStrength = if (card.priority == CarePriority.ATTENTION) 1f else 0.55f
+    val isAttentionCue = card.priority != CarePriority.ON_TRACK
+    val pulse = careHintPulseState(enabled && isAttentionCue)
+    val isDark = colors.background.luminance() < 0.5f
 
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().height(306.dp)
-            .graphicsLayer {
-                scaleX = 1f + pulse * hintStrength * 0.008f
-                scaleY = 1f + pulse * hintStrength * 0.008f
+            .drawWithContent {
+                drawContent()
+                val inset = 2.dp.toPx()
+                val borderSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                val corner = CornerRadius(27.dp.toPx())
+                if (isAttentionCue && pulse.value > 0f) {
+                    drawRoundRect(
+                        color = accent.copy(alpha = 0.20f * pulse.value),
+                        topLeft = Offset(inset, inset),
+                        size = borderSize,
+                        cornerRadius = corner,
+                        style = Stroke(width = 13.dp.toPx())
+                    )
+                }
+                drawRoundRect(
+                    color = accent.copy(alpha = if (isAttentionCue) 0.88f else 0.40f),
+                    topLeft = Offset(inset, inset),
+                    size = borderSize,
+                    cornerRadius = corner,
+                    style = Stroke(width = if (isAttentionCue) 2.dp.toPx() else 1.dp.toPx())
+                )
             },
         shape = RoundedCornerShape(28.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f + pulse * hintStrength * 0.4f)),
-        shadowElevation = 6.dp
+        shadowElevation = 8.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (hasPhoto) {
@@ -190,9 +212,22 @@ internal fun PetCareCard(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Surface(
+                    modifier = Modifier.drawWithContent {
+                        drawContent()
+                        if (isAttentionCue && enabled) {
+                            drawRoundRect(
+                                color = accent.copy(alpha = 0.45f + 0.45f * pulse.value),
+                                cornerRadius = CornerRadius(18.dp.toPx()),
+                                style = Stroke(width = (1.5f + pulse.value * 2f).dp.toPx())
+                            )
+                        }
+                    },
                     shape = RoundedCornerShape(18.dp),
-                    color = if (hasPhoto) colors.surface.copy(alpha = 0.92f)
-                        else accent.copy(alpha = 0.13f)
+                    color = when {
+                        hasPhoto && isDark -> Color(0xFF172536).copy(alpha = 0.94f)
+                        hasPhoto -> Color.White.copy(alpha = 0.95f)
+                        else -> accent.copy(alpha = 0.17f)
+                    }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -320,8 +355,8 @@ internal fun careAccent(priority: CarePriority): Color {
     val dark = colors.background.luminance() < 0.5f
     return when (priority) {
         CarePriority.ATTENTION -> if (dark) Color(0xFFFF8A75) else Color(0xFFB94F3D)
-        CarePriority.FOLLOW_UP -> if (dark) Color(0xFFFBBF57) else Color(0xFF9A6512)
-        CarePriority.CHECK_IN -> if (dark) Color(0xFF9DA9FF) else Color(0xFF596ACB)
+        CarePriority.FOLLOW_UP -> if (dark) Color(0xFFFFC46A) else Color(0xFFA76100)
+        CarePriority.CHECK_IN -> if (dark) Color(0xFFB5ADFF) else Color(0xFF596ACB)
         CarePriority.ON_TRACK -> colors.primary
     }
 }

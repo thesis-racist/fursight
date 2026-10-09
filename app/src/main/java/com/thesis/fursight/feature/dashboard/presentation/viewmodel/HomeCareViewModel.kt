@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.dashboard.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
+import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
 import com.thesis.fursight.feature.dashboard.domain.repository.UpcomingCareRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,12 @@ class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewMo
     private val _hasError = MutableStateFlow(false)
     val hasError: StateFlow<Boolean> = _hasError.asStateFlow()
 
+    private val _isSavingFollowUp = MutableStateFlow(false)
+    val isSavingFollowUp: StateFlow<Boolean> = _isSavingFollowUp.asStateFlow()
+
+    private val _followUpError = MutableStateFlow<String?>(null)
+    val followUpError: StateFlow<String?> = _followUpError.asStateFlow()
+
     fun refresh() {
         if (_isLoading.value) return
         _isLoading.value = true
@@ -30,6 +37,30 @@ class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewMo
                     .onFailure { _hasError.value = true }
             } finally {
                 _isLoading.value = false
+            }
+        }
+    }
+
+    fun clearFollowUpError() {
+        _followUpError.value = null
+    }
+
+    fun recordFollowUp(update: CareFollowUpUpdate, onSaved: () -> Unit) {
+        if (_isSavingFollowUp.value) return
+        _isSavingFollowUp.value = true
+        _followUpError.value = null
+        viewModelScope.launch {
+            try {
+                repository.recordFollowUp(update)
+                    .onSuccess {
+                        refresh()
+                        onSaved()
+                    }
+                    .onFailure {
+                        _followUpError.value = "Could not save this care update. Please try again."
+                    }
+            } finally {
+                _isSavingFollowUp.value = false
             }
         }
     }
