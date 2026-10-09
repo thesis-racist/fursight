@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.auth.presentation.viewmodel
 
+import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.feature.auth.domain.model.AuthFailure
@@ -346,6 +347,7 @@ class AuthViewModel(
     }
 
     fun signInWithGoogle(
+        activity: Activity,
         rememberMe: Boolean = true,
         onSuccess: (displayName: String?, avatarUrl: String?) -> Unit
     ) {
@@ -354,7 +356,7 @@ class AuthViewModel(
             _authError.value = null
             _authNotice.value = null
 
-            authRepository.signInWithGoogle()
+            authRepository.signInWithGoogle(activity)
                 .onSuccess { profile ->
                     if (activateCurrentSession(rememberMe)) {
                         refreshPasswordStatusInternal()

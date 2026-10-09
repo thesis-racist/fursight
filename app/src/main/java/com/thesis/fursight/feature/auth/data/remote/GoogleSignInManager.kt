@@ -1,8 +1,10 @@
 package com.thesis.fursight.feature.auth.data.remote
 
+import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -32,29 +34,36 @@ class GoogleSignInManager(
     private val credentialManager = CredentialManager.create(context)
 
 
-    suspend fun signIn(): Result<GoogleSignInProfile> = withContext(Dispatchers.IO) {
-        try {
+    /**
+     * Launches the Credential Manager bottom sheet with [activity] so the picker can
+     * attach on every OS level. Callers must pass the foreground Activity — the Koin
+     * application context is kept only for [CredentialManager.create] and the offline
+     * check. On Android 11 + older GMS, a non-Activity context fails instantly with no
+     * picker, which is exactly the Realme 5 Pro symptom this fixes.
+     */
+    suspend fun signIn(activity: Activity): Result<GoogleSignInProfile> =
+        withContext(Dispatchers.IO) {
+            try {
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                    .setFilterByAuthorizedAccounts(false)
+                    .setAutoSelectEnabled(false)
+                    .build()
 
-            val googleIdOption = GetGoogleIdOption.Builder()
-                .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                .setFilterByAuthorizedAccounts(false)
-                .setAutoSelectEnabled(false)
-                .build()
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOption)
+                    .build()
 
+                val result = credentialManager.getCredential(activity, request)
 
-            val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleIdOption)
-                .build()
-
-
-            val result = credentialManager.getCredential(context, request)
-
-
-            handleSignIn(result)
-        } catch (e: Exception) {
-            Result.failure(e.toCredentialFailure(::isNetworkAvailable))
+                handleSignIn(result)
+            } catch (e: Exception) {
+                // Diagnostic only: class + sanitized message. Never log tokens, emails,
+                // health notes, or provider payloads (security conventions).
+                Log.w(TAG, "Google sign-in failed: ${e.javaClass.simpleName}: ${e.message}")
+                Result.failure(e.toCredentialFailure(::isNetworkAvailable))
+            }
         }
-    }
 
 
     private fun isNetworkAvailable(): Boolean {
@@ -112,6 +121,10 @@ class GoogleSignInManager(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val TAG = "GoogleSignIn"
     }
 }
 /**

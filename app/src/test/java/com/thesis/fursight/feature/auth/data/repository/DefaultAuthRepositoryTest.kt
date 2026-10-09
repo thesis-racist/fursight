@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.auth.data.repository
 
+import android.app.Activity
 import com.thesis.fursight.feature.auth.data.local.SessionStore
 import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
 import com.thesis.fursight.feature.auth.data.remote.SupabaseAuthDataSource
@@ -178,22 +179,24 @@ class DefaultAuthRepositoryTest {
 
     @Test
     fun `google sign in reports no connection when transport fails`() = runTest {
-        coEvery { googleSignInManager.signIn() } returns Result.failure(
+        val activity = mockk<Activity>()
+        coEvery { googleSignInManager.signIn(activity) } returns Result.failure(
             java.net.UnknownHostException("accounts.google.com")
         )
 
-        val result = repository.signInWithGoogle()
+        val result = repository.signInWithGoogle(activity)
 
         assertTrue(result.exceptionOrNull() is AuthFailure.NetworkUnavailable)
     }
 
     @Test
     fun `google sign in keeps non network failures unmapped`() = runTest {
-        coEvery { googleSignInManager.signIn() } returns Result.failure(
+        val activity = mockk<Activity>()
+        coEvery { googleSignInManager.signIn(activity) } returns Result.failure(
             IllegalStateException("Received invalid credential type")
         )
 
-        val result = repository.signInWithGoogle()
+        val result = repository.signInWithGoogle(activity)
 
         assertTrue(result.isFailure)
         assertFalse(result.exceptionOrNull() is AuthFailure)
