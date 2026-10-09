@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.auth.presentation.viewmodel
 
+import android.app.Activity
 import com.thesis.fursight.feature.auth.domain.model.AuthFailure
 import com.thesis.fursight.feature.auth.domain.model.GoogleSignInProfile
 import com.thesis.fursight.feature.auth.domain.repository.AuthRepository
@@ -89,13 +90,14 @@ class AuthViewModelTest {
     @Test
     fun `google sign in remembers session by default`() = runTest {
         val repository = repository()
-        coEvery { repository.signInWithGoogle() } returns
+        val activity = mockk<Activity>()
+        coEvery { repository.signInWithGoogle(activity) } returns
             Result.success(GoogleSignInProfile(displayName = null, avatarUrl = null))
         var completed = false
         val viewModel = AuthViewModel(repository)
         advanceUntilIdle()
 
-        viewModel.signInWithGoogle(onSuccess = { _, _ -> completed = true })
+        viewModel.signInWithGoogle(activity = activity, onSuccess = { _, _ -> completed = true })
         advanceUntilIdle()
 
         assertTrue(completed)
@@ -286,12 +288,13 @@ class AuthViewModelTest {
     fun `google identity conflict does not disclose account existence`() =
         runTest {
             val repository = repository()
-            coEvery { repository.signInWithGoogle() } returns
+            val activity = mockk<Activity>()
+            coEvery { repository.signInWithGoogle(activity) } returns
                 Result.failure(IllegalStateException("Identity already exists"))
             val viewModel = AuthViewModel(repository)
             advanceUntilIdle()
 
-            viewModel.signInWithGoogle(onSuccess = { _, _ -> })
+            viewModel.signInWithGoogle(activity = activity, onSuccess = { _, _ -> })
             advanceUntilIdle()
 
             assertEquals(
@@ -469,13 +472,14 @@ class AuthViewModelTest {
     @Test
     fun `google sign in shows connection message when offline`() = runTest {
         val repository = repository()
-        coEvery { repository.signInWithGoogle() } returns
+        val activity = mockk<Activity>()
+        coEvery { repository.signInWithGoogle(activity) } returns
             Result.failure(AuthFailure.NetworkUnavailable())
         var completed = false
         val viewModel = AuthViewModel(repository)
         advanceUntilIdle()
 
-        viewModel.signInWithGoogle(onSuccess = { _, _ -> completed = true })
+        viewModel.signInWithGoogle(activity = activity, onSuccess = { _, _ -> completed = true })
         advanceUntilIdle()
 
         assertFalse(completed)
@@ -489,13 +493,14 @@ class AuthViewModelTest {
     fun `google sign in keeps fallback message for non network failures`() =
         runTest {
             val repository = repository()
-            coEvery { repository.signInWithGoogle() } returns
+            val activity = mockk<Activity>()
+            coEvery { repository.signInWithGoogle(activity) } returns
                 Result.failure(AuthFailure.InvalidCredentials())
             var completed = false
             val viewModel = AuthViewModel(repository)
             advanceUntilIdle()
 
-            viewModel.signInWithGoogle(onSuccess = { _, _ -> completed = true })
+            viewModel.signInWithGoogle(activity = activity, onSuccess = { _, _ -> completed = true })
             advanceUntilIdle()
 
             assertFalse(completed)

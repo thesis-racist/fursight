@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.auth.data.repository
 
+import android.app.Activity
 import com.thesis.fursight.core.model.AuthenticatedUser
 import com.thesis.fursight.feature.auth.data.local.SessionStore
 import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
@@ -126,8 +127,8 @@ class DefaultAuthRepository(
         authDataSource.resendConfirmationEmail(email)
     }.mapAuthError()
 
-    override suspend fun signInWithGoogle(): Result<GoogleSignInProfile> =
-        googleSignInManager.signIn().mapAuthError()
+    override suspend fun signInWithGoogle(activity: Activity): Result<GoogleSignInProfile> =
+        googleSignInManager.signIn(activity).mapAuthError()
 
     override suspend fun linkGoogleIdentity(): Result<Unit> = runCatching {
         authDataSource.linkGoogleIdentity()

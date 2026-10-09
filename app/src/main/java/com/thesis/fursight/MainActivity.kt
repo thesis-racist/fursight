@@ -105,6 +105,7 @@ fun AppRoot(
     themeVm: ThemeViewModel = koinViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val googleSignInActivity = context as? android.app.Activity
     val isLoggedIn = authVm.isLoggedIn.collectAsState().value
     val isSessionChecked =
         authVm.isSessionChecked.collectAsState().value
@@ -233,8 +234,10 @@ fun AppRoot(
                         authVm.resendRegistrationOtp()
                     },
                     onGoogleSignIn = { rememberMe ->
-                        if (!isLoading) {
+                        val activity = googleSignInActivity
+                        if (!isLoading && activity != null) {
                             authVm.signInWithGoogle(
+                                activity = activity,
                                 rememberMe = rememberMe,
                                 onSuccess = {
                                         displayName,

@@ -82,11 +82,12 @@ class GoogleCredentialFailureTest {
     @Test
     fun `offline credential failure maps to network unavailable`() = runTest {
         val googleSignInManager = mockk<GoogleSignInManager>()
+        val activity = mockk<android.app.Activity>()
         val converted = GetCredentialCustomException(
             type = "androidx.credentials.TYPE_UNKNOWN",
             errorMessage = "Unknown error"
         ).toCredentialFailure(offline)
-        coEvery { googleSignInManager.signIn() } returns Result.failure(converted)
+        coEvery { googleSignInManager.signIn(activity) } returns Result.failure(converted)
 
         val repository = DefaultAuthRepository(
             authDataSource = mockk(relaxed = true),
@@ -94,7 +95,7 @@ class GoogleCredentialFailureTest {
             googleSignInManager = googleSignInManager
         )
 
-        val result = repository.signInWithGoogle()
+        val result = repository.signInWithGoogle(activity)
 
         assertTrue(
             "Expected NetworkUnavailable but was ${result.exceptionOrNull()}",
