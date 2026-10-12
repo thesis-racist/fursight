@@ -52,6 +52,7 @@ The architecture migration and production hardening are complete. New and change
 - Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
 - Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
+- Breed catalog backend: authenticated `breed-catalog` proxies TheDogAPI and TheCatAPI `/v1/breeds` with a 24-hour server-side cache and returns name-only lists; `THE_DOG_API_KEY` and `THE_CAT_API_KEY` stay in Supabase secrets
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
 - Account deletion: authenticated `delete-account` purges the caller's Storage objects and removes the Supabase Auth user, cascading every durable table
@@ -105,6 +106,14 @@ supabase secrets set `
     VET_SEARCH_REQUESTS_PER_HOUR="30"
 ```
 
+Configure the breed data keys (hosted secrets only; never put them in Android source or `BuildConfig`):
+
+```powershell
+supabase secrets set `
+    THE_DOG_API_KEY="<your-thedogapi-key>" `
+    THE_CAT_API_KEY="<your-thecatapi-key>"
+```
+
 Apply migrations and deploy the authenticated Edge Functions to the correct linked Supabase project:
 
 ```powershell
@@ -112,9 +121,10 @@ supabase db push
 supabase functions deploy pet-care-chat
 supabase functions deploy vet-clinic-search
 supabase functions deploy delete-account
+supabase functions deploy breed-catalog
 ```
 
-Do not deploy `pet-care-chat`, `vet-clinic-search`, or `delete-account` with `--no-verify-jwt`.
+Do not deploy `pet-care-chat`, `vet-clinic-search`, `delete-account`, or `breed-catalog` with `--no-verify-jwt`.
 
 ## Common Commands
 
@@ -143,7 +153,7 @@ deno fmt --check supabase/functions
 deno lint supabase/functions
 deno check --config supabase/functions/<name>/deno.json supabase/functions/<name>/index.ts
 
-# Edge Function type-check (format, lint, check above); no Deno test suites currently exist
+# Edge Function type-check and tests (format, lint, check, test above); breed-catalog and pet-care-chat have Deno test suites
 supabase db lint --local --level error --fail-on error
 ```
 
@@ -151,12 +161,12 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 
 ## Current Testing Baseline
 
-- 172 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, and the vets clinic-search integration.
-- 39 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, and encrypted remembered-session storage.
+- 227 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, and breed catalog loading, suggestion filtering, and field synchronization.
+- 90 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, breed autocomplete suggestions, and encrypted remembered-session storage.
 - `GoogleNetworkCheckInstrumentedTest` asserts the emulator is offline, so it only passes when the device under test has no network. Run `connectedDebugAndroidTest` with the emulator in airplane mode (`adb shell svc wifi disable; adb shell svc data disable`) or that single test will fail with "Expected the emulator to be offline for this test" for environmental reasons.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
-- The `vet-clinic-search` Edge Function has Geoapify response-mapping tests.
+- The `breed-catalog` Edge Function has provider response-mapping Deno tests.
 
 ## Security Requirements
 
@@ -164,6 +174,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Android client configuration may be injected from `local.properties`; privileged provider credentials must remain in Supabase secrets.
 - The Android app must call the authenticated `pet-care-chat` Edge Function rather than the Phi provider directly.
 - The Android app must call `vet-clinic-search` rather than the Places provider directly; `GEOAPIFY_API_KEY` belongs only in Supabase secrets.
+- `THE_DOG_API_KEY` and `THE_CAT_API_KEY` belong only in Supabase secrets; never embed them in Android source, `BuildConfig`, resources, or the APK.
 - Keep `GOOGLE_MAPS_API_KEY` separate and restrict it to the Android package/signing certificates and Maps SDK for Android.
 - Do not persist user search coordinates or Geoapify place content; clinic results are transient and returned with `Cache-Control: no-store`.
 - Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read their history but may not forge assistant messages.
@@ -218,6 +229,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - The medical-record backend and private attachment bucket are deployed. Android reads and adds vaccination and deworming records through the Care Passport; other medical record types and attachment editing do not yet have Android UI.
 - Durable chat tables and the server-owned Edge Function contract support saved conversations once the updated function and token secret are deployed.
 - Pet and profile data are durable in Supabase.
+- Pet breed suggestions come from TheDogAPI/TheCatAPI through the authenticated `breed-catalog` Edge Function, merged with the offline-safe local fallback list (`Aspin`, `Puspin`, and other local options); the breed field always accepts free text.
 - Profile settings auto-save and have no Save Changes button. Appearance and avatar persist immediately; the notification, reminder, and AI-suggestion toggles persist to DataStore on toggle; the display name commits to `public.user_profiles.display_name` on focus loss or back press. The display name is app-managed and is never mirrored into `auth.users.raw_user_meta_data`, so Authentication → Users does not reflect in-app name edits.
 - Notification and reminder toggles synchronize to `notification_preferences`; AI suggestions remain device-local.
 - Clearing the display name to blank does not erase the stored name: `user_profiles_display_name_nonblank_check` rejects blank values, so `updateDisplayName` treats blank as a no-op success.

@@ -15,8 +15,14 @@ test("general guidance does not inherit an earlier pet-specific topic", () => {
 
   assert.match(messages[0].content, /Do not continue a prior topic/);
   assert.match(messages[1].content, /Current scope: General guidance/);
-  assert.match(messages[1].content, /No pet profiles or health logs were selected/);
-  assert.equal(messages.at(-1)?.content, "How can I prepare for a first vet visit?");
+  assert.match(
+    messages[1].content,
+    /No pet profiles or health logs were selected/,
+  );
+  assert.equal(
+    messages.at(-1)?.content,
+    "How can I prepare for a first vet visit?",
+  );
 });
 
 test("selected pets retain their own context", () => {
@@ -35,6 +41,9 @@ test("selected pets retain their own context", () => {
     [],
   );
 
-  assert.match(messages[1].content, /Current scope: Only the selected pet profiles/);
+  assert.match(
+    messages[1].content,
+    /Current scope: Only the selected pet profiles/,
+  );
   assert.match(messages[1].content, /Name: Kobe/);
 });

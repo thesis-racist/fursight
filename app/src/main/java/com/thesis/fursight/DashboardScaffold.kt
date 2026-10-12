@@ -75,6 +75,7 @@ internal fun DashboardScaffold(
 ) {
     val context = LocalContext.current
     val petsState by petsVm.state.collectAsState()
+    val breedCatalog by petsVm.breedCatalog.collectAsState()
     val logs by logsVm.logs.collectAsState()
     val isLogSaving by logsVm.isLoading.collectAsState()
     val careVm: HomeCareViewModel = koinViewModel()
@@ -439,7 +440,9 @@ internal fun DashboardScaffold(
                                 route = DashboardRoute.Vaccinations
                             },
                             openAddPet = openAddPetOnPetsTab,
-                            onAddPetOpened = { openAddPetOnPetsTab = false }
+                            onAddPetOpened = { openAddPetOnPetsTab = false },
+                            breedCatalog = breedCatalog,
+                            onEnsureBreedCatalog = petsVm::ensureBreedCatalog
                         )
 
                         BottomTab.Vets -> VetMapScreen()

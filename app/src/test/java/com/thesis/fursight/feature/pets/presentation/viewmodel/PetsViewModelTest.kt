@@ -1,5 +1,7 @@
 package com.thesis.fursight.feature.pets.presentation.viewmodel
 
+import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
+import com.thesis.fursight.feature.pets.domain.repository.BreedCatalogRepository
 import com.thesis.fursight.feature.pets.domain.repository.PetRepository
 import com.thesis.fursight.test.MainDispatcherRule
 import com.thesis.fursight.test.testPet
@@ -9,6 +11,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -32,6 +35,7 @@ class PetsViewModelTest {
         every { repository.selectedPetId } returns selectedPetId
         every { repository.lastActivePetId } returns lastActivePetId
     }
+    private val breedCatalogRepository = mockk<BreedCatalogRepository>()
 
     @Test
     fun `should expose repository pet state`() = runTest {
@@ -40,7 +44,7 @@ class PetsViewModelTest {
         selectedPetId.value = pet.id
         lastActivePetId.value = pet.id
 
-        val viewModel = PetsViewModel(repository)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
         advanceUntilIdle()
 
         assertEquals(listOf(pet), viewModel.state.value.pets)
@@ -51,7 +55,7 @@ class PetsViewModelTest {
     fun `should expose load error and clear it`() = runTest {
         coEvery { repository.getPetsForCurrentUser() } returns
             Result.failure(IllegalStateException("offline"))
-        val viewModel = PetsViewModel(repository)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
 
         viewModel.loadPets()
         advanceUntilIdle()
@@ -72,7 +76,7 @@ class PetsViewModelTest {
     fun `should create pet when upsert id does not exist`() = runTest {
         val pet = testPet(id = "new")
         coEvery { repository.createPet(pet) } returns Result.success(pet)
-        val viewModel = PetsViewModel(repository)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
         advanceUntilIdle()
 
         var saved: Boolean? = null
@@ -89,7 +93,7 @@ class PetsViewModelTest {
         val pet = testPet(id = "new")
         coEvery { repository.createPet(pet) } returns
             Result.failure(IllegalStateException("offline"))
-        val viewModel = PetsViewModel(repository)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
         advanceUntilIdle()
 
         var saved: Boolean? = null
@@ -106,7 +110,7 @@ class PetsViewModelTest {
         val pet = testPet(id = "existing")
         pets.value = listOf(pet)
         coEvery { repository.updatePet(pet) } returns Result.success(Unit)
-        val viewModel = PetsViewModel(repository)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
         advanceUntilIdle()
 
         viewModel.upsertPet(pet, newImageUri = null, oldImageUrl = null)
@@ -121,7 +125,7 @@ class PetsViewModelTest {
         val pet = testPet().copy(imageUri = "https://example.test/pet.jpg")
         pets.value = listOf(pet)
         coEvery { repository.deletePetWithImage(pet.id, pet.imageUri) } returns Result.success(Unit)
-        val viewModel = PetsViewModel(repository)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
         advanceUntilIdle()
 
         viewModel.deletePet(pet.id)
@@ -133,7 +137,7 @@ class PetsViewModelTest {
     @Test
     fun `should delegate pet selection`() {
         every { repository.selectPet("pet-1") } returns Unit
-        val viewModel = PetsViewModel(repository)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
 
         viewModel.selectPet("pet-1")
 
@@ -143,11 +147,79 @@ class PetsViewModelTest {
     @Test
     fun `should clear pets for logout`() {
         every { repository.clearPets() } returns Unit
-        val viewModel = PetsViewModel(repository)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
 
         viewModel.clearPets()
 
         verify(exactly = 1) { repository.clearPets() }
         assertNull(viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `should load breed catalog on demand`() = runTest {
+        val catalog = BreedCatalog(dogs = listOf("Beagle"), cats = listOf("Siamese"))
+        coEvery { breedCatalogRepository.getBreedCatalog() } returns Result.success(catalog)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
+
+        viewModel.ensureBreedCatalog()
+        advanceUntilIdle()
+
+        assertEquals(catalog, viewModel.breedCatalog.value)
+        coVerify(exactly = 1) { breedCatalogRepository.getBreedCatalog() }
+    }
+
+    @Test
+    fun `should keep fallback mode and retry after breed catalog failure`() = runTest {
+        coEvery { breedCatalogRepository.getBreedCatalog() } returns
+            Result.failure(IllegalStateException("offline"))
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
+
+        viewModel.ensureBreedCatalog()
+        advanceUntilIdle()
+
+        assertNull(viewModel.breedCatalog.value)
+
+        coEvery { breedCatalogRepository.getBreedCatalog() } returns
+            Result.success(BreedCatalog(dogs = listOf("Beagle"), cats = null))
+        viewModel.ensureBreedCatalog()
+        advanceUntilIdle()
+
+        assertEquals(
+            BreedCatalog(dogs = listOf("Beagle"), cats = null),
+            viewModel.breedCatalog.value
+        )
+    }
+
+    @Test
+    fun `should not reload breed catalog once loaded`() = runTest {
+        val catalog = BreedCatalog(dogs = listOf("Beagle"), cats = listOf("Siamese"))
+        coEvery { breedCatalogRepository.getBreedCatalog() } returns Result.success(catalog)
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
+
+        viewModel.ensureBreedCatalog()
+        advanceUntilIdle()
+        viewModel.ensureBreedCatalog()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { breedCatalogRepository.getBreedCatalog() }
+    }
+
+    @Test
+    fun `should not start a duplicate breed catalog load while one is active`() = runTest {
+        coEvery { breedCatalogRepository.getBreedCatalog() } coAnswers {
+            delay(500)
+            Result.success(BreedCatalog(dogs = listOf("Beagle"), cats = null))
+        }
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
+
+        viewModel.ensureBreedCatalog()
+        viewModel.ensureBreedCatalog()
+        advanceUntilIdle()
+
+        assertEquals(
+            BreedCatalog(dogs = listOf("Beagle"), cats = null),
+            viewModel.breedCatalog.value
+        )
+        coVerify(exactly = 1) { breedCatalogRepository.getBreedCatalog() }
     }
 }

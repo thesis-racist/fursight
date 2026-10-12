@@ -3,21 +3,28 @@ package com.thesis.fursight.feature.pets.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
+import com.thesis.fursight.feature.pets.domain.repository.BreedCatalogRepository
 import com.thesis.fursight.feature.pets.domain.repository.PetRepository
 import com.thesis.fursight.feature.pets.presentation.state.PetsUiState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class PetsViewModel(
-    private val petRepository: PetRepository
+    private val petRepository: PetRepository,
+    private val breedCatalogRepository: BreedCatalogRepository
 ) : ViewModel() {
 
     private val isLoading = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
+    private val _breedCatalog = MutableStateFlow<BreedCatalog?>(null)
+    private var breedCatalogJob: Job? = null
 
     val state: StateFlow<PetsUiState> = combine(
         petRepository.pets,
@@ -39,8 +46,18 @@ class PetsViewModel(
         initialValue = PetsUiState()
     )
 
+    val breedCatalog: StateFlow<BreedCatalog?> = _breedCatalog.asStateFlow()
+
     fun clearErrorMessage() {
         errorMessage.value = null
+    }
+
+    fun ensureBreedCatalog() {
+        if (breedCatalogJob?.isActive == true || _breedCatalog.value != null) return
+        breedCatalogJob = viewModelScope.launch {
+            breedCatalogRepository.getBreedCatalog()
+                .onSuccess { catalog -> _breedCatalog.value = catalog }
+        }
     }
 
     fun loadPets() {
