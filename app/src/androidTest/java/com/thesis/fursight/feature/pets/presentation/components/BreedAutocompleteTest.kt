@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -93,5 +94,33 @@ class BreedAutocompleteTest {
 
         composeRule.runOnIdle { assertEquals("Custom Mix", entered) }
         composeRule.onNodeWithText("Bengal").assertDoesNotExist()
+    }
+
+    @Test
+    fun test_typing_after_suggestion_selection_appends_at_the_end() {
+        var entered = ""
+        composeRule.setContent {
+            AppTheme {
+                var breed by remember { mutableStateOf("") }
+                BreedAutocomplete(
+                    label = "Breed",
+                    value = breed,
+                    options = options + "Golden Retriever",
+                    onValueChange = {
+                        breed = it
+                        entered = it
+                    }
+                )
+            }
+        }
+
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("Breed").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Breed").performTextInput("Gold")
+        composeRule.onNodeWithText("Golden Retriever").performClick()
+        composeRule.onNodeWithText("Breed").performTextInput("!")
+
+        composeRule.runOnIdle { assertEquals("Golden Retriever!", entered) }
     }
 }

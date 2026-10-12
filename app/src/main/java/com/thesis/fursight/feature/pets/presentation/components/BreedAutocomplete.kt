@@ -5,16 +5,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 
 private const val MAX_BREED_SUGGESTIONS = 10
@@ -31,6 +34,19 @@ internal fun breedSuggestions(
         .take(limit)
 }
 
+internal fun syncBreedFieldValue(
+    current: TextFieldValue,
+    externalText: String
+): TextFieldValue {
+    if (current.text == externalText) {
+        return current
+    }
+    return TextFieldValue(
+        text = externalText,
+        selection = TextRange(externalText.length)
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BreedAutocomplete(
@@ -40,9 +56,14 @@ fun BreedAutocomplete(
     onValueChange: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var fieldValue by remember { mutableStateOf(syncBreedFieldValue(TextFieldValue(), value)) }
 
-    val suggestions = remember(value, options) {
-        breedSuggestions(value, options)
+    LaunchedEffect(value) {
+        fieldValue = syncBreedFieldValue(fieldValue, value)
+    }
+
+    val suggestions = remember(fieldValue.text, options) {
+        breedSuggestions(fieldValue.text, options)
     }
 
     ExposedDropdownMenuBox(
@@ -52,15 +73,16 @@ fun BreedAutocomplete(
         }
     ) {
         OutlinedTextField(
-            value = value,
+            value = fieldValue,
             onValueChange = {
-                onValueChange(it)
+                fieldValue = it
+                onValueChange(it.text)
                 expanded = true
             },
             label = { Text(label) },
             singleLine = true,
             modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(16.dp)
         )
