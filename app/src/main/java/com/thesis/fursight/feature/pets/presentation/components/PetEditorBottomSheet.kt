@@ -9,11 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
 
 @Composable
 internal fun PetEditorBottomSheet(
     initialPet: Pet?,
     isSaving: Boolean,
+    breedCatalog: BreedCatalog?,
     onDismiss: () -> Unit,
     onOpenVaccinations: () -> Unit,
     onSave: (
@@ -37,6 +39,7 @@ internal fun PetEditorBottomSheet(
             AddEditPetSheet(
                 initialPet = initialPet,
                 isSaving = isSaving,
+                breedCatalog = breedCatalog,
                 onDismiss = onDismiss,
                 onOpenVaccinations = onOpenVaccinations,
                 onSave = onSave

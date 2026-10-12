@@ -62,6 +62,7 @@ import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.media.createCameraCapture
 import com.thesis.fursight.core.util.formatPetAge
+import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
 import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +70,7 @@ import java.util.Calendar
 internal fun AddEditPetSheet(
     initialPet: Pet?,
     isSaving: Boolean,
+    breedCatalog: BreedCatalog?,
     onDismiss: () -> Unit,
     onSave: (Pet, Uri?, String?) -> Unit,
     onOpenVaccinations: () -> Unit,
@@ -95,8 +97,12 @@ internal fun AddEditPetSheet(
     var pendingCameraUri by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val breedOptions: List<String> = remember(species) {
-        if (species == Species.DOG) DOG_BREEDS else CAT_BREEDS
+    val breedOptions: List<String> = remember(species, breedCatalog) {
+        val localBreeds = if (species == Species.DOG) DOG_BREEDS else CAT_BREEDS
+        val apiBreeds = breedCatalog?.namesFor(species).orEmpty()
+        (apiBreeds + localBreeds)
+            .distinctBy { it.lowercase() }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
     }
 
     val scrollState = rememberScrollState()

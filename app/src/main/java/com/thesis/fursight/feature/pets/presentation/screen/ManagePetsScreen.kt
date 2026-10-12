@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
 import com.thesis.fursight.feature.pets.presentation.components.ManagePetsCollection
 import com.thesis.fursight.feature.pets.presentation.components.PetEditorBottomSheet
 import com.thesis.fursight.feature.pets.presentation.components.SearchAndViewBar
@@ -51,6 +52,8 @@ fun ManagePetsScreen(
     onDeletePet: (String) -> Unit,
     onUpsertPet: (Pet, String?, String?, (Boolean) -> Unit) -> Unit,
     onOpenVaccinations: (Pet) -> Unit,
+    breedCatalog: BreedCatalog? = null,
+    onEnsureBreedCatalog: () -> Unit = {},
     openAddPet: Boolean = false,
     onAddPetOpened: () -> Unit = {}
 ) {
@@ -70,6 +73,10 @@ fun ManagePetsScreen(
             editorOpen = true
             onAddPetOpened()
         }
+    }
+
+    LaunchedEffect(editorOpen) {
+        if (editorOpen) onEnsureBreedCatalog()
     }
 
     val filteredPets = remember(pets, searchQuery, speciesFilter) {
@@ -178,6 +185,7 @@ fun ManagePetsScreen(
         PetEditorBottomSheet(
             initialPet = editingPet,
             isSaving = isSaving,
+            breedCatalog = breedCatalog,
             onDismiss = {
                 if (!isSaving) {
                     editorOpen = false
