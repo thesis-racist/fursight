@@ -153,7 +153,7 @@ deno fmt --check supabase/functions
 deno lint supabase/functions
 deno check --config supabase/functions/<name>/deno.json supabase/functions/<name>/index.ts
 
-# Edge Function type-check and tests (format, lint, check, test above); breed-catalog, vet-clinic-search, and pet-care-chat have Deno test suites
+# Edge Function type-check and tests (format, lint, check, test above); breed-catalog and pet-care-chat have Deno test suites
 supabase db lint --local --level error --fail-on error
 ```
 
@@ -161,12 +161,12 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 
 ## Current Testing Baseline
 
-- 224 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, and breed catalog loading and suggestion filtering.
-- 89 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, breed autocomplete suggestions, and encrypted remembered-session storage.
+- 227 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, and breed catalog loading, suggestion filtering, and field synchronization.
+- 90 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, breed autocomplete suggestions, and encrypted remembered-session storage.
 - `GoogleNetworkCheckInstrumentedTest` asserts the emulator is offline, so it only passes when the device under test has no network. Run `connectedDebugAndroidTest` with the emulator in airplane mode (`adb shell svc wifi disable; adb shell svc data disable`) or that single test will fail with "Expected the emulator to be offline for this test" for environmental reasons.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
-- The `vet-clinic-search` and `breed-catalog` Edge Functions have provider response-mapping Deno tests.
+- The `breed-catalog` Edge Function has provider response-mapping Deno tests.
 
 ## Security Requirements
 
