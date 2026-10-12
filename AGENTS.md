@@ -105,6 +105,14 @@ supabase secrets set `
     VET_SEARCH_REQUESTS_PER_HOUR="30"
 ```
 
+Configure the breed data keys (hosted secrets only; never put them in Android source or `BuildConfig`):
+
+```powershell
+supabase secrets set `
+    THE_DOG_API_KEY="<your-thedogapi-key>" `
+    THE_CAT_API_KEY="<your-thecatapi-key>"
+```
+
 Apply migrations and deploy the authenticated Edge Functions to the correct linked Supabase project:
 
 ```powershell
@@ -164,6 +172,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Android client configuration may be injected from `local.properties`; privileged provider credentials must remain in Supabase secrets.
 - The Android app must call the authenticated `pet-care-chat` Edge Function rather than the Phi provider directly.
 - The Android app must call `vet-clinic-search` rather than the Places provider directly; `GEOAPIFY_API_KEY` belongs only in Supabase secrets.
+- `THE_DOG_API_KEY` and `THE_CAT_API_KEY` belong only in Supabase secrets; never embed them in Android source, `BuildConfig`, resources, or the APK.
 - Keep `GOOGLE_MAPS_API_KEY` separate and restrict it to the Android package/signing certificates and Maps SDK for Android.
 - Do not persist user search coordinates or Geoapify place content; clinic results are transient and returned with `Cache-Control: no-store`.
 - Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read their history but may not forge assistant messages.
