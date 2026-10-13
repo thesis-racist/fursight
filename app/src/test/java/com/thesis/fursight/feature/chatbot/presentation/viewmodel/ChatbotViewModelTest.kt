@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.chatbot.presentation.viewmodel
 import com.thesis.fursight.core.domain.PetCareContextProvider
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
@@ -121,5 +122,51 @@ class ChatbotViewModelTest {
         assertEquals(saved, viewModel.messages.value)
         assertEquals(listOf("pet-1"), selectedIds)
         assertEquals("conversation-1", viewModel.activeConversationId.value)
+    }
+
+    @Test fun `clear chat resets messages, history, and active conversation for logout`() = runTest {
+        coEvery {
+            repository.sendMessage(listOf("pet-1"), "Help", null)
+        } returns Result.success(ChatReply("Advice", "chat-1", true))
+        coEvery { repository.getConversations() } returns Result.success(
+            listOf(ChatConversation("chat-1", "Help", "2026-01-01T00:00:00Z"))
+        )
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.sendMessage(setOf("pet-1"), "Help")
+        advanceUntilIdle()
+        viewModel.refreshHistory()
+        advanceUntilIdle()
+        assertEquals(listOf(ChatRole.USER, ChatRole.AI), viewModel.messages.value.map { it.role })
+        assertEquals(1, viewModel.conversations.value.size)
+
+        viewModel.clearChat()
+        advanceUntilIdle()
+
+        assertEquals(emptyList<ChatMessage>(), viewModel.messages.value)
+        assertEquals(emptyList<ChatConversation>(), viewModel.conversations.value)
+        assertNull(viewModel.activeConversationId.value)
+        assertNull(viewModel.errorMessage.value)
+        assertFalse(viewModel.isLoading.value)
+        assertFalse(viewModel.isHistoryLoading.value)
+    }
+
+    @Test fun `clear chat cancels an in-flight reply so it cannot leak into the next session`() = runTest {
+        val pendingReply = CompletableDeferred<Result<ChatReply>>()
+        coEvery {
+            repository.sendMessage(emptyList(), "Question", null)
+        } coAnswers { pendingReply.await() }
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.sendMessage(emptySet(), "Question")
+        runCurrent()
+        assertTrue(viewModel.isLoading.value)
+
+        viewModel.clearChat()
+        advanceUntilIdle()
+        pendingReply.complete(Result.success(ChatReply("Answer", "chat-1", true)))
+        advanceUntilIdle()
+
+        assertEquals(emptyList<ChatMessage>(), viewModel.messages.value)
+        assertNull(viewModel.activeConversationId.value)
+        assertFalse(viewModel.isLoading.value)
     }
 }
