@@ -8,6 +8,7 @@ import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +41,14 @@ class ChatbotViewModel(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    // Tracked so sign-out can cancel in-flight work and a late reply can never
+    // repopulate chat state that belongs to a different account.
+    private var sendJob: Job? = null
+    private var historyJob: Job? = null
+    private var openJob: Job? = null
+    private var renameJob: Job? = null
+    private var deleteJob: Job? = null
+
     fun clearError() {
         _errorMessage.value = null
     }
@@ -57,7 +66,7 @@ class ChatbotViewModel(
             contextPetIds = selectedPetIds.toList()
         )
         _messages.value += pendingMessage
-        viewModelScope.launch {
+        sendJob = viewModelScope.launch {
             try {
                 val result = phiRepository.sendMessage(
                     selectedPetIds = selectedPetIds.toList(),
@@ -86,7 +95,7 @@ class ChatbotViewModel(
     fun refreshHistory() {
         if (_isHistoryLoading.value) return
         _isHistoryLoading.value = true
-        viewModelScope.launch {
+        historyJob = viewModelScope.launch {
             try {
                 phiRepository.getConversations()
                     .onSuccess { _conversations.value = it }
@@ -102,7 +111,7 @@ class ChatbotViewModel(
     fun openConversation(conversationId: String, onLoaded: (List<String>) -> Unit) {
         if (_isLoading.value) return
         _isHistoryLoading.value = true
-        viewModelScope.launch {
+        openJob = viewModelScope.launch {
             try {
                 phiRepository.getMessages(conversationId)
                     .onSuccess { loaded ->
@@ -121,7 +130,7 @@ class ChatbotViewModel(
     fun renameConversation(conversationId: String, title: String) {
         val trimmed = title.trim()
         if (trimmed.isEmpty() || trimmed.length > 120) return
-        viewModelScope.launch {
+        renameJob = viewModelScope.launch {
             phiRepository.renameConversation(conversationId, trimmed)
                 .onSuccess { refreshHistory() }
                 .onFailure { _errorMessage.value = "Could not rename that conversation." }
@@ -129,7 +138,7 @@ class ChatbotViewModel(
     }
 
     fun deleteConversation(conversationId: String) {
-        viewModelScope.launch {
+        deleteJob = viewModelScope.launch {
             phiRepository.deleteConversation(conversationId)
                 .onSuccess {
                     _conversations.value = _conversations.value.filterNot { it.id == conversationId }
@@ -144,5 +153,29 @@ class ChatbotViewModel(
         _messages.value = emptyList()
         _activeConversationId.value = null
         _errorMessage.value = null
+    }
+
+    /**
+     * Drops every trace of the current conversation. Called from the sign-out
+     * funnel so a conversation started by one account is never shown to the
+     * next account signed in on the same device.
+     */
+    fun clearChat() {
+        sendJob?.cancel()
+        historyJob?.cancel()
+        openJob?.cancel()
+        renameJob?.cancel()
+        deleteJob?.cancel()
+        sendJob = null
+        historyJob = null
+        openJob = null
+        renameJob = null
+        deleteJob = null
+        _messages.value = emptyList()
+        _conversations.value = emptyList()
+        _activeConversationId.value = null
+        _errorMessage.value = null
+        _isLoading.value = false
+        _isHistoryLoading.value = false
     }
 }

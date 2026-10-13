@@ -26,6 +26,7 @@ import com.thesis.fursight.core.ui.theme.ThemeViewModel
 import com.thesis.fursight.feature.auth.presentation.screen.LoginScreen
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
+import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
 import com.thesis.fursight.feature.dashboard.presentation.screen.DashboardLoadingScreen
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
 import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
@@ -102,7 +103,8 @@ fun AppRoot(
     logsVm: LogsViewModel = koinViewModel(),
     authVm: AuthViewModel = koinViewModel(),
     profileVm: ProfileViewModel = koinViewModel(),
-    themeVm: ThemeViewModel = koinViewModel()
+    themeVm: ThemeViewModel = koinViewModel(),
+    chatVm: ChatbotViewModel = koinViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val googleSignInActivity = context as? android.app.Activity
@@ -321,6 +323,7 @@ fun AppRoot(
                         petsVm.clearPets()
                         logsVm.clearLogs()
                         profileVm.clearUserProfile()
+                        chatVm.clearChat()
                         authVm.logout {
                             launchState = LaunchState.LOGIN
                         }
