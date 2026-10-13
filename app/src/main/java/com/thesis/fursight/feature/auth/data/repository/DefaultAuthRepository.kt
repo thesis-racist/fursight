@@ -156,12 +156,22 @@ class DefaultAuthRepository(
      * Translates transport failures and [AuthRestException] into [AuthFailure]
      * subtypes so no SDK type escapes the data layer.
      *
+     * [AuthRestException] is checked first so a server answer such as invalid
+     * credentials always wins over the transport check below. Verified against
+     * supabase-kt 3.0.2 bytecode (`javap` on `supabase-kt-release.aar`):
+     * `RestException extends Exception` and `HttpRequestException extends
+     * Exception` are siblings, so a pure [AuthRestException] does not match
+     * [hasNetworkCause] today; the auth-first order keeps that guarantee even
+     * if the library ever nests causes or changes the hierarchy.
+     * Genuine transport failures (DNS, refused connection, timeout) carry no
+     * [AuthRestException] type, so they still fall through to the network mapping.
+     *
      * Transport detection covers [HttpRequestException] — the wrapper supabase-kt 3.0.2
-     * throws for *every* failed HTTP call (DNS failure, refused connection, timeout). It
-     * extends plain [Exception] rather than [IOException] and carries no nested cause, so
-     * an [IOException]-only check never matches it and offline requests fall through to a
-     * generic message. [IOException] is still matched because Credential Manager and the
-     * Google flow surface raw transport exceptions.
+     * throws for failed Ktor-level HTTP calls. It extends plain [Exception] rather than
+     * [IOException] and carries no nested cause, so an [IOException]-only check never
+     * matches it and offline requests fall through to a generic message. [IOException]
+     * is still matched because Credential Manager and the Google flow surface raw
+     * transport exceptions.
      *
      * [AuthWeakPasswordException] is checked before the generic [AuthRestException] mapping
      * since it is a subclass.
@@ -172,10 +182,6 @@ class DefaultAuthRepository(
      */
     private fun Throwable.toAuthFailure(): AuthFailure? {
         if (this is CancellationException) throw this
-
-        if (hasNetworkCause()) {
-            return AuthFailure.NetworkUnavailable()
-        }
 
         if (this is AuthRestException) {
             if (this is AuthWeakPasswordException || errorCode == AuthErrorCode.WeakPassword) {
@@ -193,6 +199,10 @@ class DefaultAuthRepository(
                 AuthErrorCode.UserAlreadyExists    -> AuthFailure.EmailAlreadyRegistered()
                 else                               -> null
             }
+        }
+
+        if (hasNetworkCause()) {
+            return AuthFailure.NetworkUnavailable()
         }
 
         return null
