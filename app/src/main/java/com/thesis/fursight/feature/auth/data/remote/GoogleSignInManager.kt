@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Base64
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -20,6 +21,8 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import java.io.IOException
+import java.security.MessageDigest
+import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,10 +47,13 @@ class GoogleSignInManager(
     suspend fun signIn(activity: Activity): Result<GoogleSignInProfile> =
         withContext(Dispatchers.IO) {
             try {
+                val rawNonce = generateRawNonce()
+                val hashedNonce = sha256Hex(rawNonce)
                 val googleIdOption = GetGoogleIdOption.Builder()
                     .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
                     .setFilterByAuthorizedAccounts(false)
                     .setAutoSelectEnabled(false)
+                    .setNonce(hashedNonce)
                     .build()
 
                 val request = GetCredentialRequest.Builder()
@@ -56,7 +62,7 @@ class GoogleSignInManager(
 
                 val result = credentialManager.getCredential(activity, request)
 
-                handleSignIn(result)
+                handleSignIn(result, rawNonce)
             } catch (e: Exception) {
                 // Diagnostic only: class + sanitized message. Never log tokens, emails,
                 // health notes, or provider payloads (security conventions).
@@ -67,15 +73,23 @@ class GoogleSignInManager(
 
 
     private fun isNetworkAvailable(): Boolean {
-        val manager = context.getSystemService(ConnectivityManager::class.java)
-            ?: return true
-        val network = manager.activeNetwork ?: return false
-        val capabilities = manager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return try {
+            val manager = context.getSystemService(ConnectivityManager::class.java)
+                ?: return true
+            val network = manager.activeNetwork ?: return false
+            val capabilities = manager.getNetworkCapabilities(network) ?: return false
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Network check missing permission: ${e.javaClass.simpleName}")
+            true
+        }
     }
 
 
-    private suspend fun handleSignIn(result: GetCredentialResponse): Result<GoogleSignInProfile> {
+    private suspend fun handleSignIn(
+        result: GetCredentialResponse,
+        rawNonce: String
+    ): Result<GoogleSignInProfile> {
         val credential = result.credential
 
 
@@ -99,6 +113,7 @@ class GoogleSignInManager(
             auth.signInWith(IDToken) {
                 this.idToken = idToken
                 provider = Google
+                nonce = rawNonce
             }
 
             Result.success(
@@ -110,6 +125,17 @@ class GoogleSignInManager(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private fun generateRawNonce(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
 
