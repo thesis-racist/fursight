@@ -77,8 +77,29 @@ class ChatMessageListTest {
 
         composeRule.onNodeWithTag("ai_feedback_positive").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_feedback_negative").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_copy").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Mark response helpful").performClick()
 
         assertEquals(messages.last() to ChatFeedback.POSITIVE, tapped)
+    }
+
+    @Test
+    fun test_copy_button_reports_ai_text() {
+        var copied: String? = null
+        composeRule.setContent {
+            AppTheme {
+                AiFeedbackRow(
+                    feedback = null,
+                    messageText = "Hi there",
+                    onFeedback = { },
+                    onCopy = { copied = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("ai_copy").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Copy response").performClick()
+
+        assertEquals("Hi there", copied)
     }
 }

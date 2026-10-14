@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Icon
@@ -24,13 +25,15 @@ import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 @Composable
 fun AiFeedbackRow(
     feedback: ChatFeedback?,
+    messageText: String,
     onFeedback: (ChatFeedback) -> Unit,
+    onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = modifier.padding(start = 44.dp, top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
@@ -74,6 +77,19 @@ fun AiFeedbackRow(
                 } else {
                     colors.onSurfaceVariant
                 },
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        IconButton(
+            onClick = { onCopy(messageText) },
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("ai_copy"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ContentCopy,
+                contentDescription = "Copy response",
+                tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }

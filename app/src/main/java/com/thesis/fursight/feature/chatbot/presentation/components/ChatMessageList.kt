@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.Pet
@@ -45,6 +47,7 @@ internal fun ChatMessageList(
 ) {
     val selectedPets = pets.filter { it.id in selectedPetIds }
     val motionEnabled = rememberAmbientMotionEnabled()
+    val clipboardManager = LocalClipboardManager.current
 
     if (messages.isEmpty() && !isAiLoading) {
         Column(
@@ -109,7 +112,9 @@ internal fun ChatMessageList(
                 if (message.role == ChatRole.AI) {
                     AiFeedbackRow(
                         feedback = message.feedback,
+                        messageText = message.text,
                         onFeedback = { feedback -> onFeedback(message, feedback) },
+                        onCopy = { text -> clipboardManager.setText(AnnotatedString(text)) },
                     )
                 }
             }
