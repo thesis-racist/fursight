@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -28,7 +29,7 @@ internal fun breedSuggestions(
     limit: Int = MAX_BREED_SUGGESTIONS
 ): List<String> {
     val trimmedQuery = query.trim()
-    if (trimmedQuery.isEmpty()) return emptyList()
+    if (trimmedQuery.isEmpty()) return options.take(limit)
     return options
         .filter { option -> option.startsWith(trimmedQuery, ignoreCase = true) }
         .take(limit)
@@ -69,7 +70,7 @@ fun BreedAutocomplete(
     ExposedDropdownMenuBox(
         expanded = expanded && suggestions.isNotEmpty(),
         onExpandedChange = {
-            expanded = !expanded
+            if (it) expanded = true
         }
     ) {
         OutlinedTextField(
@@ -82,6 +83,9 @@ fun BreedAutocomplete(
             label = { Text(label) },
             singleLine = true,
             modifier = Modifier
+                .onFocusChanged { focus ->
+                    if (focus.isFocused) expanded = true
+                }
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(16.dp)
