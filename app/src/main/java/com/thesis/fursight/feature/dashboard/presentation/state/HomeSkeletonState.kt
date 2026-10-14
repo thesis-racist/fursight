@@ -8,8 +8,10 @@ internal fun shouldShowHomeSkeleton(
     hasLogs: Boolean,
     hasUpcomingCare: Boolean,
     isProfileOpen: Boolean,
+    isLoadTimedOut: Boolean = false,
 ): Boolean {
     if (isProfileOpen) return false
+    if (isLoadTimedOut) return false
     if (hasPets || hasLogs || hasUpcomingCare) return false
     return isPetsLoading && isLogsLoading && isCareLoading
 }

@@ -1,17 +1,37 @@
 package com.thesis.fursight
 
-import android.widget.Toast
 import android.Manifest
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,8 +41,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.ui.components.AppBottomBar
 import com.thesis.fursight.core.ui.components.AppTopBar
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
@@ -50,7 +73,11 @@ import com.thesis.fursight.feature.users.presentation.viewmodel.ProfileViewModel
 import com.thesis.fursight.feature.vets.presentation.screen.VetMapScreen
 import java.time.LocalDate
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+
+/** Caps how long the dashboard may keep showing its skeleton before falling back to real UI. */
+private const val DASHBOARD_LOAD_TIMEOUT_MS = 10_000L
 
 private enum class DashboardRoute {
     Main,
@@ -75,6 +102,51 @@ internal fun DashboardScaffold(
 ) {
 
     val context = LocalContext.current
+
+    // Live online/offline state. Drives the offline banner and the bounded load timeout so the
+    // dashboard never leaves the user staring at a skeleton with no explanation.
+    val isOffline by produceState(initialValue = false) {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        if (manager == null) {
+            value = false
+            return@produceState
+        }
+        fun evaluate(): Boolean {
+            val network = manager.activeNetwork ?: return true
+            val capabilities = manager.getNetworkCapabilities(network) ?: return true
+            return !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+        value = evaluate()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                value = evaluate()
+            }
+
+            override fun onLost(network: Network) {
+                value = evaluate()
+            }
+
+            override fun onUnavailable() {
+                value = true
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        try {
+            manager.registerNetworkCallback(request, callback)
+        } catch (e: SecurityException) {
+            // Missing ACCESS_NETWORK_STATE; stay optimistic rather than blocking the user.
+        }
+        awaitDispose {
+            runCatching { manager.unregisterNetworkCallback(callback) }
+        }
+    }
+
+    // Bounds how long the dashboard loads may stay pending before we abandon the skeleton and
+    // show the real empty/error UI. Offline is handled immediately by the banner, so this only
+    // guards a hung request on an apparently-online network.
+    var hasLoadTimedOut by remember { mutableStateOf(false) }
     val petsState by petsVm.state.collectAsState()
     val breedCatalog by petsVm.breedCatalog.collectAsState()
     val logs by logsVm.logs.collectAsState()
@@ -92,9 +164,26 @@ internal fun DashboardScaffold(
     }
 
     LaunchedEffect(Unit) {
-        petsVm.loadPets()
-        logsVm.loadLogs()
-        careVm.refresh()
+        hasLoadTimedOut = false
+        launch {
+            petsVm.loadPets()
+            logsVm.loadLogs()
+            careVm.refresh()
+        }
+        launch {
+            delay(DASHBOARD_LOAD_TIMEOUT_MS)
+            hasLoadTimedOut = true
+        }
+    }
+
+    // Once connectivity returns, retry the dashboard loads and clear the timeout escape hatch.
+    LaunchedEffect(isOffline) {
+        if (!isOffline) {
+            hasLoadTimedOut = false
+            petsVm.loadPets()
+            logsVm.loadLogs()
+            careVm.refresh()
+        }
     }
 
 
@@ -375,18 +464,31 @@ internal fun DashboardScaffold(
                     )
                 }
             ) { padding ->
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    when (tab) {
-                        BottomTab.Home -> HomeScreen(
-                            pets = petsState.pets,
-                            logs = logs,
-                            isPetsLoading = petsState.isLoading,
-                            isLogsLoading = isLogSaving,
-                            onSelectPet = petsVm::selectPet,
+                    AnimatedVisibility(
+                        visible = isOffline,
+                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+                    ) {
+                        OfflineBanner()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .weight(1f)
+                    ) {
+                        when (tab) {
+                            BottomTab.Home -> HomeScreen(
+                                pets = petsState.pets,
+                                logs = logs,
+                                isPetsLoading = petsState.isLoading,
+                                isLogsLoading = isLogSaving,
+                                isLoadTimedOut = hasLoadTimedOut,
+                                onSelectPet = petsVm::selectPet,
                             onUpdatePet = petsVm::updatePet,
                             onAddLog = logsVm::addLog,
                             onUpdateLog = logsVm::updateLog,
@@ -460,6 +562,43 @@ internal fun DashboardScaffold(
                         BottomTab.Vets -> VetMapScreen()
                     }
                 }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineBanner(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = colors.errorContainer,
+        tonalElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.CloudOff,
+                contentDescription = null,
+                tint = colors.onErrorContainer,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "No internet connection",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onErrorContainer
+                )
+                Text(
+                    text = "Showing your last-known data until you're back online.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onErrorContainer.copy(alpha = 0.9f)
+                )
             }
         }
     }

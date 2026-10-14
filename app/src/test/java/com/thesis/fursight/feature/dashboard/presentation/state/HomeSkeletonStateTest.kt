@@ -91,4 +91,36 @@ class HomeSkeletonStateTest {
             ),
         )
     }
+
+    @Test
+    fun `should abandon skeleton once the bounded load timeout elapses`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+                isLoadTimedOut = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `should keep skeleton before the timeout elapses`() {
+        assertTrue(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+                isLoadTimedOut = false,
+            ),
+        )
+    }
 }

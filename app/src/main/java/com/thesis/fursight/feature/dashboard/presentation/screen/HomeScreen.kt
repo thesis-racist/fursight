@@ -35,6 +35,7 @@ internal fun HomeScreen(
     logs: List<LogEntry>,
     isPetsLoading: Boolean = false,
     isLogsLoading: Boolean = false,
+    isLoadTimedOut: Boolean = false,
     onSelectPet: (String) -> Unit,
     onUpdatePet: (Pet) -> Unit,
     onAddLog: (LogDraft, () -> Unit) -> Unit,
@@ -85,6 +86,7 @@ internal fun HomeScreen(
             hasLogs = logs.isNotEmpty(),
             hasUpcomingCare = upcomingCare.isNotEmpty(),
             isProfileOpen = false,
+            isLoadTimedOut = isLoadTimedOut,
         )
         Crossfade(targetState = showSkeleton, label = "Home skeleton") { loading ->
             if (loading) {
