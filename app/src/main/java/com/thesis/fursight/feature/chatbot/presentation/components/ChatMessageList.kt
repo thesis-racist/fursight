@@ -43,6 +43,7 @@ internal fun ChatMessageList(
     showSuggestedPrompts: Boolean,
     onSuggestedPrompt: (String) -> Unit,
     onFeedback: (ChatMessage, ChatFeedback) -> Unit,
+    onCopied: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val selectedPets = pets.filter { it.id in selectedPetIds }
@@ -114,7 +115,10 @@ internal fun ChatMessageList(
                         feedback = message.feedback,
                         messageText = message.text,
                         onFeedback = { feedback -> onFeedback(message, feedback) },
-                        onCopy = { text -> clipboardManager.setText(AnnotatedString(text)) },
+                        onCopy = { text ->
+                            clipboardManager.setText(AnnotatedString(text))
+                            onCopied()
+                        },
                     )
                 }
             }

@@ -31,6 +31,7 @@ class ChatMessageListTest {
                     showSuggestedPrompts = showSuggestions,
                     onSuggestedPrompt = { },
                     onFeedback = { _, _ -> },
+                    onCopied = { },
                 )
             }
         }
@@ -60,6 +61,7 @@ class ChatMessageListTest {
             ChatMessage(role = ChatRole.AI, text = "Hi there", id = "ai-1"),
         )
         var tapped: Pair<ChatMessage, ChatFeedback>? = null
+        var copiedCount = 0
         composeRule.setContent {
             AppTheme {
                 ChatMessageList(
@@ -71,6 +73,7 @@ class ChatMessageListTest {
                     showSuggestedPrompts = false,
                     onSuggestedPrompt = { },
                     onFeedback = { message, feedback -> tapped = message to feedback },
+                    onCopied = { copiedCount += 1 },
                 )
             }
         }
@@ -81,6 +84,11 @@ class ChatMessageListTest {
         composeRule.onNodeWithContentDescription("Mark response helpful").performClick()
 
         assertEquals(messages.last() to ChatFeedback.POSITIVE, tapped)
+        assertEquals(0, copiedCount)
+
+        composeRule.onNodeWithContentDescription("Copy response").performClick()
+
+        assertEquals(1, copiedCount)
     }
 
     @Test
