@@ -123,4 +123,49 @@ class HomeSkeletonStateTest {
             ),
         )
     }
+
+    @Test
+    fun `should hide skeleton when pets finished but logs and care still pending`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = false,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `should hide skeleton when only care is still pending`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = false,
+                isLogsLoading = false,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `should hide skeleton when only upcoming care data is present`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = true,
+                isProfileOpen = false,
+            ),
+        )
+    }
 }

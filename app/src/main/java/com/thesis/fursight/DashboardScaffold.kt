@@ -569,7 +569,7 @@ internal fun DashboardScaffold(
 }
 
 @Composable
-private fun OfflineBanner(modifier: Modifier = Modifier) {
+internal fun OfflineBanner(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
