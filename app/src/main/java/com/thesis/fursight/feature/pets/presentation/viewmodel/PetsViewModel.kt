@@ -25,6 +25,7 @@ class PetsViewModel(
     private val errorMessage = MutableStateFlow<String?>(null)
     private val _breedCatalog = MutableStateFlow<BreedCatalog?>(null)
     private var breedCatalogJob: Job? = null
+    private var loadJob: Job? = null
 
     val state: StateFlow<PetsUiState> = combine(
         petRepository.pets,
@@ -61,17 +62,19 @@ class PetsViewModel(
     }
 
     fun loadPets() {
-        viewModelScope.launch {
-            isLoading.value = true
-            errorMessage.value = null
-
-            petRepository.getPetsForCurrentUser()
-                .onFailure {
-                    errorMessage.value =
-                        "Failed to load pets. Please check your internet connection."
-                }
-
-            isLoading.value = false
+        if (loadJob?.isActive == true) return
+        isLoading.value = true
+        errorMessage.value = null
+        loadJob = viewModelScope.launch {
+            try {
+                petRepository.getPetsForCurrentUser()
+                    .onFailure {
+                        errorMessage.value =
+                            "Failed to load pets. Please check your internet connection."
+                    }
+            } finally {
+                isLoading.value = false
+            }
         }
     }
 
@@ -126,6 +129,8 @@ class PetsViewModel(
     }
 
     fun clearPets() {
+        loadJob?.cancel()
+        loadJob = null
         petRepository.clearPets()
         isLoading.value = false
         errorMessage.value = null

@@ -88,6 +88,30 @@ class LogsViewModelTest {
         }
 
     @Test
+    fun `should report loading synchronously when load starts`() =
+        runTest {
+            coEvery {
+                repository.loadLogs()
+            } coAnswers {
+                kotlinx.coroutines.delay(500)
+                Result.success(emptyList())
+            }
+            val viewModel =
+                LogsViewModel(repository)
+
+            viewModel.loadLogs()
+
+            assertTrue(
+                viewModel.isLoading.value
+            )
+            advanceUntilIdle()
+            assertFalse(
+                viewModel.isLoading.value
+            )
+        }
+
+
+    @Test
     fun `should expose and clear a safe load error`() =
         runTest {
             coEvery {

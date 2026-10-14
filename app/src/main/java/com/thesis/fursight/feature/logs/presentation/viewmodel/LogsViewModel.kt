@@ -102,10 +102,10 @@ class LogsViewModel(
             return
         }
 
-        operationJob = viewModelScope.launch {
-            mutableIsLoading.value = true
-            mutableErrorMessage.value = null
+        mutableIsLoading.value = true
+        mutableErrorMessage.value = null
 
+        operationJob = viewModelScope.launch {
             try {
                 operation()
                     .onSuccess {
