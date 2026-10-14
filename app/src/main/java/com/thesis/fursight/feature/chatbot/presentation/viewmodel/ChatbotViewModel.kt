@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.core.domain.PetCareContextProvider
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
+import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
@@ -153,6 +154,26 @@ class ChatbotViewModel(
         _messages.value = emptyList()
         _activeConversationId.value = null
         _errorMessage.value = null
+    }
+
+    fun toggleFeedback(target: ChatMessage, feedback: ChatFeedback) {
+        if (target.role != ChatRole.AI) return
+        _messages.value = _messages.value.map { message ->
+            if (message.role == ChatRole.AI && isSameMessage(message, target)) {
+                message.copy(feedback = if (message.feedback == feedback) null else feedback)
+            } else {
+                message
+            }
+        }
+    }
+
+    private fun isSameMessage(first: ChatMessage, second: ChatMessage): Boolean {
+        val firstId = first.id
+        val secondId = second.id
+        if (firstId != null && secondId != null) return firstId == secondId
+        return first.createdAt == second.createdAt &&
+            first.role == second.role &&
+            first.text == second.text
     }
 
     /**

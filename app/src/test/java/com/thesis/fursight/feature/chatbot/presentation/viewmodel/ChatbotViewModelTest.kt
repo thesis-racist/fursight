@@ -4,6 +4,7 @@ import com.thesis.fursight.core.domain.PetCareContextProvider
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
+import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
@@ -168,5 +169,52 @@ class ChatbotViewModelTest {
         assertEquals(emptyList<ChatMessage>(), viewModel.messages.value)
         assertNull(viewModel.activeConversationId.value)
         assertFalse(viewModel.isLoading.value)
+    }
+
+    @Test fun `feedback toggles on an AI answer and clears on repeat`() = runTest {
+        val saved = listOf(
+            ChatMessage(role = ChatRole.USER, text = "How is Bella?"),
+            ChatMessage(role = ChatRole.AI, text = "Review her notes.", id = "ai-1"),
+        )
+        coEvery { repository.getMessages("conversation-1") } returns Result.success(saved)
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.openConversation("conversation-1") { }
+        advanceUntilIdle()
+
+        viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.POSITIVE)
+        assertEquals(ChatFeedback.POSITIVE, viewModel.messages.value.last().feedback)
+
+        viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.POSITIVE)
+        assertNull(viewModel.messages.value.last().feedback)
+    }
+
+    @Test fun `feedback flips and matches id-less answers`() = runTest {
+        coEvery {
+            repository.sendMessage(emptyList(), "Question", null)
+        } returns Result.success(ChatReply("Advice", "chat-1", true))
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.sendMessage(emptySet(), "Question")
+        advanceUntilIdle()
+
+        viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.POSITIVE)
+        assertEquals(ChatFeedback.POSITIVE, viewModel.messages.value.last().feedback)
+
+        viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.NEGATIVE)
+        assertEquals(ChatFeedback.NEGATIVE, viewModel.messages.value.last().feedback)
+    }
+
+    @Test fun `feedback ignores user messages`() = runTest {
+        val saved = listOf(
+            ChatMessage(role = ChatRole.USER, text = "How is Bella?"),
+            ChatMessage(role = ChatRole.AI, text = "Review her notes.", id = "ai-1"),
+        )
+        coEvery { repository.getMessages("conversation-1") } returns Result.success(saved)
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.openConversation("conversation-1") { }
+        advanceUntilIdle()
+
+        viewModel.toggleFeedback(viewModel.messages.value.first(), ChatFeedback.POSITIVE)
+        assertNull(viewModel.messages.value.first().feedback)
+        assertNull(viewModel.messages.value.last().feedback)
     }
 }

@@ -23,11 +23,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
+import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 
 @Composable
 internal fun ChatMessageList(
@@ -38,10 +42,13 @@ internal fun ChatMessageList(
     isAiLoading: Boolean,
     showSuggestedPrompts: Boolean,
     onSuggestedPrompt: (String) -> Unit,
+    onFeedback: (ChatMessage, ChatFeedback) -> Unit,
+    onCopied: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val selectedPets = pets.filter { it.id in selectedPetIds }
     val motionEnabled = rememberAmbientMotionEnabled()
+    val clipboardManager = LocalClipboardManager.current
 
     if (messages.isEmpty() && !isAiLoading) {
         Column(
@@ -101,8 +108,21 @@ internal fun ChatMessageList(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         itemsIndexed(messages, key = { index, message -> message.id ?: "message_$index" }) { index, message ->
-            ChatBubble(message = message)
-            if (index == messages.lastIndex && message.role == com.thesis.fursight.feature.chatbot.domain.model.ChatRole.AI) {
+            Column {
+                ChatBubble(message = message)
+                if (message.role == ChatRole.AI) {
+                    AiFeedbackRow(
+                        feedback = message.feedback,
+                        messageText = message.text,
+                        onFeedback = { feedback -> onFeedback(message, feedback) },
+                        onCopy = { text ->
+                            clipboardManager.setText(AnnotatedString(text))
+                            onCopied()
+                        },
+                    )
+                }
+            }
+            if (index == messages.lastIndex && message.role == ChatRole.AI) {
                 CompactSafetyNotice()
             }
         }

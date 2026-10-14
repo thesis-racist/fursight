@@ -23,6 +23,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +34,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatComposer
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatHistoryScreen
@@ -82,6 +87,8 @@ fun ChatbotScreen(
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var hasSubmittedMessage by rememberSaveable { mutableStateOf(false) }
     var initialSelectionApplied by rememberSaveable(initialPetId) { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
 
     BackHandler(enabled = !showPetPicker) {
         if (showHistory) showHistory = false else onBack()
@@ -182,7 +189,8 @@ fun ChatbotScreen(
                     },
                     isLoading = isAiLoading
                 )
-            }
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { padding ->
             Column(modifier = Modifier.fillMaxSize().padding(padding)) {
                 Row(
@@ -276,6 +284,10 @@ fun ChatbotScreen(
                         inputBlank = input.isBlank()
                     ),
                     onSuggestedPrompt = { input = it },
+                    onFeedback = vm::toggleFeedback,
+                    onCopied = {
+                        snackbarScope.launch { snackbarHostState.showSnackbar("Message copied") }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
