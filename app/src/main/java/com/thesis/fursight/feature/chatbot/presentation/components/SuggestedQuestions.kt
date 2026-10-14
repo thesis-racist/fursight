@@ -65,6 +65,12 @@ internal fun SuggestedQuestions(selectedPets: List<Pet>, onChoose: (String) -> U
     }
 }
 
+internal fun shouldShowSuggestedPrompts(
+    aiSuggestionsEnabled: Boolean,
+    hasSubmittedMessage: Boolean,
+    inputBlank: Boolean
+): Boolean = aiSuggestionsEnabled && !hasSubmittedMessage && inputBlank
+
 internal fun suggestedQuestions(selectedPets: List<Pet>): List<String> = when (selectedPets.size) {
     0 -> listOf(
         "How can I build a healthy daily routine for a dog or cat?",

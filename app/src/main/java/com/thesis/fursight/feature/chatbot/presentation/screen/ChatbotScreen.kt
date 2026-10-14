@@ -48,6 +48,7 @@ import com.thesis.fursight.feature.chatbot.presentation.components.ChatHistorySc
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatMessageList
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatbotTopBar
 import com.thesis.fursight.feature.chatbot.presentation.components.PetPickerBottomSheet
+import com.thesis.fursight.feature.chatbot.presentation.components.shouldShowSuggestedPrompts
 import com.thesis.fursight.feature.chatbot.presentation.state.QuickScope
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
 import coil.compose.AsyncImage
@@ -58,6 +59,7 @@ import org.koin.androidx.compose.koinViewModel
 fun ChatbotScreen(
     onBack: () -> Unit,
     initialPetId: String? = null,
+    aiSuggestionsEnabled: Boolean = true,
     vm: ChatbotViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
@@ -268,7 +270,11 @@ fun ChatbotScreen(
                     selectedPetIds = selectedPetIds,
                     messages = messages,
                     isAiLoading = isAiLoading,
-                    showSuggestedPrompts = !hasSubmittedMessage && input.isBlank(),
+                    showSuggestedPrompts = shouldShowSuggestedPrompts(
+                        aiSuggestionsEnabled = aiSuggestionsEnabled,
+                        hasSubmittedMessage = hasSubmittedMessage,
+                        inputBlank = input.isBlank()
+                    ),
                     onSuggestedPrompt = { input = it },
                     modifier = Modifier.fillMaxSize()
                 )
