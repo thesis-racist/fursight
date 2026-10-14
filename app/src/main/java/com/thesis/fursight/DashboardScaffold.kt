@@ -375,6 +375,8 @@ internal fun DashboardScaffold(
                         BottomTab.Home -> HomeScreen(
                             pets = petsState.pets,
                             logs = logs,
+                            isPetsLoading = petsState.isLoading,
+                            isLogsLoading = isLogSaving,
                             onSelectPet = petsVm::selectPet,
                             onUpdatePet = petsVm::updatePet,
                             onAddLog = logsVm::addLog,

@@ -1,0 +1,94 @@
+package com.thesis.fursight.feature.dashboard.presentation.state
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HomeSkeletonStateTest {
+
+    @Test
+    fun `should show skeleton while all loads pending and no data`() {
+        assertTrue(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `should hide skeleton when any load finishes`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = false,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `should hide skeleton when any data is present`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = true,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `should hide skeleton when profile is open`() {
+        assertTrue(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `should hide skeleton when loads finish empty`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = false,
+                isLogsLoading = false,
+                isCareLoading = false,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+    }
+}

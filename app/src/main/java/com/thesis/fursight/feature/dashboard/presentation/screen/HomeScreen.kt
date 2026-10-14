@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.dashboard.presentation.screen
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,18 +19,22 @@ import com.thesis.fursight.core.ui.logging.quicklog.PremiumQuickLogSheet
 import com.thesis.fursight.core.ui.logging.quicklog.VaccineLogAction
 import com.thesis.fursight.feature.dashboard.presentation.components.FullScreenPetProfile
 import com.thesis.fursight.feature.dashboard.presentation.components.HomeContent
+import com.thesis.fursight.feature.dashboard.presentation.components.HomeSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpAction
 import org.koin.androidx.compose.koinViewModel
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.buildCareQuests
+import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowHomeSkeleton
 import java.time.LocalDate
 
 @Composable
 internal fun HomeScreen(
     pets: List<Pet>,
     logs: List<LogEntry>,
+    isPetsLoading: Boolean = false,
+    isLogsLoading: Boolean = false,
     onSelectPet: (String) -> Unit,
     onUpdatePet: (Pet) -> Unit,
     onAddLog: (LogDraft, () -> Unit) -> Unit,
@@ -71,20 +76,37 @@ internal fun HomeScreen(
         buildCareQuests(careCards, upcomingCare, today)
     }
 
-    if (selectedPet == null) HomeContent(
-        cards = careCards,
-        quests = quests,
-        today = today,
-        isCareLoading = isCareLoading,
-        hasCareError = hasCareError,
-        onGoManage = onGoManage,
-        onOpenAi = { onOpenAi(null) },
-        onViewAll = onViewAll,
-        onPetSelected = { card ->
-            onSelectPet(card.pet.id)
-            onOpenPetLogs(card.pet.id)
+    if (selectedPet == null) {
+        val showSkeleton = shouldShowHomeSkeleton(
+            isPetsLoading = isPetsLoading,
+            isLogsLoading = isLogsLoading,
+            isCareLoading = isCareLoading,
+            hasPets = pets.isNotEmpty(),
+            hasLogs = logs.isNotEmpty(),
+            hasUpcomingCare = upcomingCare.isNotEmpty(),
+            isProfileOpen = false,
+        )
+        Crossfade(targetState = showSkeleton, label = "Home skeleton") { loading ->
+            if (loading) {
+                HomeSkeleton()
+            } else {
+                HomeContent(
+                    cards = careCards,
+                    quests = quests,
+                    today = today,
+                    isCareLoading = isCareLoading,
+                    hasCareError = hasCareError,
+                    onGoManage = onGoManage,
+                    onOpenAi = { onOpenAi(null) },
+                    onViewAll = onViewAll,
+                    onPetSelected = { card ->
+                        onSelectPet(card.pet.id)
+                        onOpenPetLogs(card.pet.id)
+                    },
+                )
+            }
         }
-    )
+    }
 
     selectedPet?.let { pet ->
         val latestPet =
