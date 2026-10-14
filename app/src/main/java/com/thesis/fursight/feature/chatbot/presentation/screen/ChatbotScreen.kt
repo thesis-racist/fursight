@@ -33,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +53,7 @@ import com.thesis.fursight.feature.chatbot.presentation.components.ChatHistorySc
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatMessageList
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatbotTopBar
 import com.thesis.fursight.feature.chatbot.presentation.components.PetPickerBottomSheet
+import com.thesis.fursight.feature.chatbot.presentation.components.shouldShowSuggestedPrompts
 import com.thesis.fursight.feature.chatbot.presentation.state.QuickScope
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
 import coil.compose.AsyncImage
@@ -64,6 +64,7 @@ import org.koin.androidx.compose.koinViewModel
 fun ChatbotScreen(
     onBack: () -> Unit,
     initialPetId: String? = null,
+    aiSuggestionsEnabled: Boolean = true,
     vm: ChatbotViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
@@ -86,7 +87,6 @@ fun ChatbotScreen(
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var hasSubmittedMessage by rememberSaveable { mutableStateOf(false) }
     var initialSelectionApplied by rememberSaveable(initialPetId) { mutableStateOf(false) }
-    var copiedTick by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
 
@@ -278,11 +278,14 @@ fun ChatbotScreen(
                     selectedPetIds = selectedPetIds,
                     messages = messages,
                     isAiLoading = isAiLoading,
-                    showSuggestedPrompts = !hasSubmittedMessage && input.isBlank(),
+                    showSuggestedPrompts = shouldShowSuggestedPrompts(
+                        aiSuggestionsEnabled = aiSuggestionsEnabled,
+                        hasSubmittedMessage = hasSubmittedMessage,
+                        inputBlank = input.isBlank()
+                    ),
                     onSuggestedPrompt = { input = it },
                     onFeedback = vm::toggleFeedback,
                     onCopied = {
-                        copiedTick += 1
                         snackbarScope.launch { snackbarHostState.showSnackbar("Message copied") }
                     },
                     modifier = Modifier.fillMaxSize()

@@ -266,6 +266,7 @@ internal fun DashboardScaffold(
         DashboardRoute.Ai -> {
             ChatbotScreen(
                 initialPetId = aiPetId,
+                aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
                 onBack = {
                     aiPetId = null
                     route = DashboardRoute.Main
