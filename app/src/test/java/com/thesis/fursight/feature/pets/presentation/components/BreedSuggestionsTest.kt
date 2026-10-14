@@ -52,9 +52,9 @@ class BreedSuggestionsTest {
     }
 
     @Test
-    fun `should hide suggestions for empty or blank queries`() {
-        assertTrue(breedSuggestions("", catBreeds).isEmpty())
-        assertTrue(breedSuggestions("   ", catBreeds).isEmpty())
+    fun `should show the first suggestions when the query is blank`() {
+        assertEquals(catBreeds, breedSuggestions("", catBreeds))
+        assertEquals(catBreeds, breedSuggestions("   ", catBreeds))
     }
 
     @Test

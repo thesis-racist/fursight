@@ -28,7 +28,7 @@ class BreedAutocompleteTest {
     )
 
     @Test
-    fun test_breed_field_hides_suggestions_until_a_query_is_typed() {
+    fun test_breed_field_shows_suggestions_when_selected() {
         composeRule.setContent {
             AppTheme {
                 var breed by remember { mutableStateOf("") }
@@ -42,6 +42,11 @@ class BreedAutocompleteTest {
         }
 
         composeRule.onNodeWithText("Siamese").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Breed").performClick()
+
+        composeRule.onNodeWithText("Siamese").assertIsDisplayed()
+        composeRule.onNodeWithText("Bengal").assertIsDisplayed()
 
         composeRule.onNodeWithText("Breed").performTextInput("Si")
 
