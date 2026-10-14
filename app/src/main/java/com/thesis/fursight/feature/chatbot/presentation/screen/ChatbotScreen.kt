@@ -270,6 +270,7 @@ fun ChatbotScreen(
                     isAiLoading = isAiLoading,
                     showSuggestedPrompts = !hasSubmittedMessage && input.isBlank(),
                     onSuggestedPrompt = { input = it },
+                    onFeedback = vm::toggleFeedback,
                     modifier = Modifier.fillMaxSize()
                 )
             }

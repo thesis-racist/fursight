@@ -27,7 +27,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
+import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 
 @Composable
 internal fun ChatMessageList(
@@ -38,6 +40,7 @@ internal fun ChatMessageList(
     isAiLoading: Boolean,
     showSuggestedPrompts: Boolean,
     onSuggestedPrompt: (String) -> Unit,
+    onFeedback: (ChatMessage, ChatFeedback) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val selectedPets = pets.filter { it.id in selectedPetIds }
@@ -101,8 +104,16 @@ internal fun ChatMessageList(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         itemsIndexed(messages, key = { index, message -> message.id ?: "message_$index" }) { index, message ->
-            ChatBubble(message = message)
-            if (index == messages.lastIndex && message.role == com.thesis.fursight.feature.chatbot.domain.model.ChatRole.AI) {
+            Column {
+                ChatBubble(message = message)
+                if (message.role == ChatRole.AI) {
+                    AiFeedbackRow(
+                        feedback = message.feedback,
+                        onFeedback = { feedback -> onFeedback(message, feedback) },
+                    )
+                }
+            }
+            if (index == messages.lastIndex && message.role == ChatRole.AI) {
                 CompactSafetyNotice()
             }
         }
