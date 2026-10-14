@@ -73,6 +73,7 @@ internal fun DashboardScaffold(
     themeVm: ThemeViewModel,
     onRequireLogin: () -> Unit
 ) {
+
     val context = LocalContext.current
     val petsState by petsVm.state.collectAsState()
     val breedCatalog by petsVm.breedCatalog.collectAsState()
@@ -89,6 +90,14 @@ internal fun DashboardScaffold(
     ) { granted ->
         if (granted && savedPreferences.notificationsEnabled) notificationsVm.registerPushIfAllowed()
     }
+
+    LaunchedEffect(Unit) {
+        petsVm.loadPets()
+        logsVm.loadLogs()
+        careVm.refresh()
+    }
+
+
     val upcomingCare by careVm.items.collectAsState()
     val logsError by logsVm.errorMessage.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
