@@ -1,11 +1,5 @@
 package com.thesis.fursight.feature.chatbot.presentation.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,11 +16,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import com.thesis.fursight.core.ui.components.skeletonShimmer
 
 @Composable
 fun ChatSkeleton(modifier: Modifier = Modifier) {
@@ -42,24 +33,24 @@ fun ChatSkeleton(modifier: Modifier = Modifier) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header skeleton
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
+                    .skeletonShimmer()
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(12.dp)
                     )
             )
 
-            // Message list skeleton
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 repeat(3) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(60.dp)
+                            .skeletonShimmer()
                             .background(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = RoundedCornerShape(8.dp)
@@ -71,6 +62,7 @@ fun ChatSkeleton(modifier: Modifier = Modifier) {
                             modifier = Modifier
                                 .width(120.dp)
                                 .height(16.dp)
+                                .skeletonShimmer()
                                 .background(
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                     shape = RoundedCornerShape(4.dp)
@@ -80,11 +72,11 @@ fun ChatSkeleton(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Input field skeleton
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .skeletonShimmer()
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(24.dp)
@@ -96,6 +88,7 @@ fun ChatSkeleton(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .width(200.dp)
                         .height(16.dp)
+                        .skeletonShimmer()
                         .background(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(4.dp)
@@ -103,13 +96,13 @@ fun ChatSkeleton(modifier: Modifier = Modifier) {
                 )
             }
 
-            // Action buttons skeleton
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 repeat(3) {
                     Box(
                         modifier = Modifier
                             .width(80.dp)
                             .height(32.dp)
+                            .skeletonShimmer()
                             .background(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = RoundedCornerShape(16.dp)

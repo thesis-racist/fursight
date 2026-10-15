@@ -1,7 +1,5 @@
 package com.thesis.fursight.feature.chatbot.presentation.components
 
-import androidx.compose.runtime.Composable
-
 internal fun shouldShowChatbotSkeleton(
     isHistoryLoading: Boolean,
     hasConversations: Boolean,

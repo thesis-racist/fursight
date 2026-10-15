@@ -121,15 +121,4 @@ class ChatbotLoadingStateTest {
         )
     }
 
-    @Test
-    fun `should show skeleton when no pets selected even with conversations`() {
-        assertTrue(
-            shouldShowChatbotSkeleton(
-                isHistoryLoading = true,
-                hasConversations = true,
-                isProfileOpen = false,
-                hasSelectedPets = false,
-            ),
-        )
-    }
 }

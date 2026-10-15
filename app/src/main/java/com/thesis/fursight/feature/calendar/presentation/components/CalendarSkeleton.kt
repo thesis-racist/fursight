@@ -1,11 +1,5 @@
 package com.thesis.fursight.feature.calendar.presentation.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,14 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import com.thesis.fursight.core.ui.components.skeletonShimmer
 
 @Composable
 fun CalendarSkeleton(modifier: Modifier = Modifier) {
@@ -42,18 +32,17 @@ fun CalendarSkeleton(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header skeleton
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
+                    .skeletonShimmer()
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(12.dp)
                     )
             )
 
-            // Calendar grid skeleton
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 repeat(6) {
                     Row(
@@ -65,6 +54,7 @@ fun CalendarSkeleton(modifier: Modifier = Modifier) {
                                 modifier = Modifier
                                     .width(40.dp)
                                     .height(40.dp)
+                                    .skeletonShimmer()
                                     .background(
                                         color = MaterialTheme.colorScheme.surfaceVariant,
                                         shape = RoundedCornerShape(8.dp)
@@ -75,7 +65,6 @@ fun CalendarSkeleton(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Legend skeleton
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(3) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -83,6 +72,7 @@ fun CalendarSkeleton(modifier: Modifier = Modifier) {
                             modifier = Modifier
                                 .width(16.dp)
                                 .height(16.dp)
+                                .skeletonShimmer()
                                 .background(
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     shape = RoundedCornerShape(4.dp)
@@ -93,6 +83,7 @@ fun CalendarSkeleton(modifier: Modifier = Modifier) {
                             modifier = Modifier
                                 .width(80.dp)
                                 .height(14.dp)
+                                .skeletonShimmer()
                                 .background(
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                     shape = RoundedCornerShape(4.dp)
@@ -103,32 +94,4 @@ fun CalendarSkeleton(modifier: Modifier = Modifier) {
             }
         }
     }
-}
-
-@Composable
-private fun Modifier.shimmerBars(): Modifier {
-    val colors = MaterialTheme.colorScheme
-    val base = colors.surfaceVariant
-    val highlight = colors.surfaceContainerHighest
-    if (!rememberAmbientMotionEnabled()) {
-        return this.background(base)
-    }
-    val transition = rememberInfiniteTransition(label = "Calendar skeleton shimmer")
-    val shift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "Skeleton sweep",
-    )
-    val sweep = shift * 900f - 200f
-    return this.background(
-        Brush.linearGradient(
-            colors = listOf(base, highlight, base),
-            start = Offset(sweep - 220f, 0f),
-            end = Offset(sweep, 0f),
-        ),
-    )
 }
