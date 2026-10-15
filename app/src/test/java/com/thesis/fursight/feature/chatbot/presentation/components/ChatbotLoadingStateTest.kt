@@ -96,4 +96,40 @@ class ChatbotLoadingStateTest {
             ),
         )
     }
+
+    @Test
+    fun `should hide skeleton when pets are selected even if history loading`() {
+        assertFalse(
+            shouldShowChatbotSkeleton(
+                isHistoryLoading = true,
+                hasConversations = false,
+                isProfileOpen = false,
+                hasSelectedPets = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `should hide skeleton when pets selected and history finished`() {
+        assertFalse(
+            shouldShowChatbotSkeleton(
+                isHistoryLoading = false,
+                hasConversations = false,
+                isProfileOpen = false,
+                hasSelectedPets = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `should show skeleton when no pets selected even with conversations`() {
+        assertTrue(
+            shouldShowChatbotSkeleton(
+                isHistoryLoading = true,
+                hasConversations = true,
+                isProfileOpen = false,
+                hasSelectedPets = false,
+            ),
+        )
+    }
 }
