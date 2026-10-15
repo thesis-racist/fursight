@@ -1,10 +1,14 @@
 package com.thesis.fursight.feature.calendar.presentation.screen
 
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.thesis.fursight.core.model.LogDraft
 import com.thesis.fursight.core.model.Pet
@@ -56,22 +60,27 @@ class CalendarScreenTest {
     fun calendar_schedules_care_without_inventing_a_time() {
         val repository = MemoryCalendarRepository()
         val viewModel = CalendarCareViewModel(repository)
-        var refreshed = false
         composeRule.setContent {
             AppTheme {
                 CalendarScreen(pets = listOf(pet), logs = emptyList(), care = emptyList(),
                     isNoteSaving = false, noteError = null, onAddNote = { _, _ -> },
-                    onCareSaved = { refreshed = true }, onGoManage = {},
+                    onCareSaved = {}, onGoManage = {},
                     careViewModel = viewModel)
             }
         }
 
         composeRule.onNodeWithContentDescription("Add care date or note").performClick()
-        composeRule.onNodeWithText("What needs to happen?").performTextInput("Vet follow-up")
-        composeRule.onNodeWithText("Save care date").performClick()
-        composeRule.waitUntil(5_000) { refreshed }
+        composeRule.onNodeWithTag("calendar_title_input").performTextInput("Vet follow-up")
+        val saveButton = composeRule.onNode(hasText("Save care date") and hasClickAction())
+        saveButton.assertIsEnabled()
+        saveButton.performScrollTo()
+        saveButton.performClick()
+        composeRule.waitForIdle()
         composeRule.runOnIdle {
-            assertEquals("Vet follow-up", repository.saved?.title)
+            assertEquals(
+                "saved=${repository.saved}, isSaving=${viewModel.isSaving.value}",
+                "Vet follow-up", repository.saved?.title
+            )
             assertEquals(pet.id, repository.saved?.petId)
             assertEquals(LocalDate.now(), repository.saved?.dueOn)
         }

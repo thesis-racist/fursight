@@ -10,7 +10,8 @@ import org.junit.Test
 /**
  * Proves the offline check that drives `DashboardScaffold`'s `isOffline` state against live device
  * connectivity, so the offline banner and skeleton hold are backed by the framework rather than a
- * stub. Run this with the emulator/device in airplane mode (see [GoogleNetworkCheckInstrumentedTest]).
+ * stub. Run this with the emulator/device in airplane mode, mirroring
+ * `GoogleNetworkCheckInstrumentedTest`.
  */
 class DashboardConnectivityInstrumentedTest {
 
