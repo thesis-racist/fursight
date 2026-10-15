@@ -74,19 +74,11 @@ class PetsViewModelTest {
     }
 
     @Test
-    fun `should report loading synchronously when load starts`() = runTest {
-        coEvery { repository.getPetsForCurrentUser() } coAnswers {
-            delay(500)
-            Result.success(emptyList())
-        }
+    fun `should expose initial loading before first load`() = runTest {
         val viewModel = PetsViewModel(repository, breedCatalogRepository)
-
-        viewModel.loadPets()
         runCurrent()
 
         assertTrue(viewModel.state.value.isLoading)
-        advanceUntilIdle()
-        assertFalse(viewModel.state.value.isLoading)
     }
 
     @Test
@@ -186,6 +178,7 @@ class PetsViewModelTest {
 
         verify(exactly = 1) { repository.clearPets() }
         assertNull(viewModel.state.value.errorMessage)
+        assertTrue(viewModel.state.value.isLoading)
     }
 
     @Test

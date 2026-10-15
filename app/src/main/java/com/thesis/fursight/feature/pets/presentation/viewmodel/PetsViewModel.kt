@@ -21,7 +21,7 @@ class PetsViewModel(
     private val breedCatalogRepository: BreedCatalogRepository
 ) : ViewModel() {
 
-    private val isLoading = MutableStateFlow(false)
+    private val isLoading = MutableStateFlow(true)
     private val errorMessage = MutableStateFlow<String?>(null)
     private val _breedCatalog = MutableStateFlow<BreedCatalog?>(null)
     private var breedCatalogJob: Job? = null
@@ -132,7 +132,7 @@ class PetsViewModel(
         loadJob?.cancel()
         loadJob = null
         petRepository.clearPets()
-        isLoading.value = false
+        isLoading.value = true
         errorMessage.value = null
     }
 

@@ -13,5 +13,5 @@ internal fun shouldShowHomeSkeleton(
     if (isProfileOpen) return false
     if (isLoadTimedOut) return false
     if (hasPets || hasLogs || hasUpcomingCare) return false
-    return isPetsLoading && isLogsLoading && isCareLoading
+    return isPetsLoading || isLogsLoading || isCareLoading
 }

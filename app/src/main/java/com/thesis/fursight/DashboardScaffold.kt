@@ -150,7 +150,8 @@ internal fun DashboardScaffold(
     val petsState by petsVm.state.collectAsState()
     val breedCatalog by petsVm.breedCatalog.collectAsState()
     val logs by logsVm.logs.collectAsState()
-    val isLogSaving by logsVm.isLoading.collectAsState()
+    val isLogsListLoading by logsVm.isListLoading.collectAsState()
+    val isLogSaving by logsVm.isSaving.collectAsState()
     val careVm: HomeCareViewModel = koinViewModel()
     val notificationsVm: NotificationsViewModel = koinViewModel()
     val notifications by notificationsVm.items.collectAsState()
@@ -319,6 +320,7 @@ internal fun DashboardScaffold(
                         if (success) {
                             petsVm.clearPets()
                             logsVm.clearLogs()
+                            careVm.clearUpcomingCare()
                             profileVm.clearUserProfile()
                             authVm.logout {
                                 onRequireLogin()
@@ -330,6 +332,9 @@ internal fun DashboardScaffold(
                 onSignOut = {
                     notificationsVm.unregisterPush {
                         route = DashboardRoute.Main
+                        petsVm.clearPets()
+                        logsVm.clearLogs()
+                        careVm.clearUpcomingCare()
                         onRequireLogin()
                     }
                 },
@@ -486,7 +491,7 @@ internal fun DashboardScaffold(
                                 pets = petsState.pets,
                                 logs = logs,
                                 isPetsLoading = petsState.isLoading,
-                                isLogsLoading = isLogSaving,
+                                isLogsLoading = isLogsListLoading,
                                 isLoadTimedOut = hasLoadTimedOut,
                                 onSelectPet = petsVm::selectPet,
                             onUpdatePet = petsVm::updatePet,

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
 import com.thesis.fursight.feature.dashboard.domain.repository.UpcomingCareRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +15,7 @@ class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewMo
     private val _items = MutableStateFlow<List<UpcomingCare>>(emptyList())
     val items: StateFlow<List<UpcomingCare>> = _items.asStateFlow()
 
-    private val _isLoading = MutableStateFlow(false)
+    private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     private val _hasError = MutableStateFlow(false)
@@ -26,19 +27,32 @@ class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewMo
     private val _followUpError = MutableStateFlow<String?>(null)
     val followUpError: StateFlow<String?> = _followUpError.asStateFlow()
 
+    private var refreshJob: Job? = null
+
     fun refresh() {
-        if (_isLoading.value) return
+        if (refreshJob?.isActive == true) return
         _isLoading.value = true
         _hasError.value = false
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             try {
                 repository.loadUpcomingCare()
                     .onSuccess { _items.value = it }
                     .onFailure { _hasError.value = true }
             } finally {
                 _isLoading.value = false
+                refreshJob = null
             }
         }
+    }
+
+    fun clearUpcomingCare() {
+        refreshJob?.cancel()
+        refreshJob = null
+        _items.value = emptyList()
+        _hasError.value = false
+        _followUpError.value = null
+        _isSavingFollowUp.value = false
+        _isLoading.value = true
     }
 
     fun clearFollowUpError() {

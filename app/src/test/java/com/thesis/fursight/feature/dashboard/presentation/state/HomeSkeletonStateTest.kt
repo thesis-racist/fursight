@@ -22,12 +22,27 @@ class HomeSkeletonStateTest {
     }
 
     @Test
-    fun `should hide skeleton when any load finishes`() {
-        assertFalse(
+    fun `should keep skeleton while any load is pending and no data`() {
+        assertTrue(
             shouldShowHomeSkeleton(
                 isPetsLoading = false,
                 isLogsLoading = true,
                 isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `should hide skeleton when all loads finish`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = false,
+                isLogsLoading = false,
+                isCareLoading = false,
                 hasPets = false,
                 hasLogs = false,
                 hasUpcomingCare = false,
@@ -125,8 +140,8 @@ class HomeSkeletonStateTest {
     }
 
     @Test
-    fun `should hide skeleton when pets finished but logs and care still pending`() {
-        assertFalse(
+    fun `should keep skeleton when pets finished but logs and care still pending`() {
+        assertTrue(
             shouldShowHomeSkeleton(
                 isPetsLoading = false,
                 isLogsLoading = true,
@@ -140,8 +155,8 @@ class HomeSkeletonStateTest {
     }
 
     @Test
-    fun `should hide skeleton when only care is still pending`() {
-        assertFalse(
+    fun `should keep skeleton when only care is still pending`() {
+        assertTrue(
             shouldShowHomeSkeleton(
                 isPetsLoading = false,
                 isLogsLoading = false,

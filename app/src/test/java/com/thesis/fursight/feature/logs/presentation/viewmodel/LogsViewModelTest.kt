@@ -88,26 +88,36 @@ class LogsViewModelTest {
         }
 
     @Test
-    fun `should report loading synchronously when load starts`() =
+    fun `should expose initial list loading before first load`() =
+        runTest {
+            val viewModel =
+                LogsViewModel(repository)
+
+            assertTrue(viewModel.isListLoading.value)
+            assertFalse(viewModel.isSaving.value)
+        }
+
+    @Test
+    fun `should keep save operations off the list loading flag`() =
         runTest {
             coEvery {
                 repository.loadLogs()
-            } coAnswers {
-                kotlinx.coroutines.delay(500)
-                Result.success(emptyList())
-            }
+            } returns Result.success(emptyList())
+            coEvery {
+                repository.addLog(draft)
+            } returns Result.success(testLog())
             val viewModel =
                 LogsViewModel(repository)
 
             viewModel.loadLogs()
-
-            assertTrue(
-                viewModel.isLoading.value
-            )
             advanceUntilIdle()
-            assertFalse(
-                viewModel.isLoading.value
-            )
+
+            viewModel.addLog(draft)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.isListLoading.value)
+            assertFalse(viewModel.isSaving.value)
+            assertNull(viewModel.errorMessage.value)
         }
 
 
@@ -212,7 +222,7 @@ class LogsViewModelTest {
         }
 
     @Test
-    fun `should clear repository state on sign out`() {
+    fun `should reset to list loading on sign out`() {
         val viewModel =
             LogsViewModel(repository)
 
@@ -224,8 +234,11 @@ class LogsViewModelTest {
         assertNull(
             viewModel.errorMessage.value
         )
+        assertTrue(
+            viewModel.isListLoading.value
+        )
         assertFalse(
-            viewModel.isLoading.value
+            viewModel.isSaving.value
         )
     }
 }

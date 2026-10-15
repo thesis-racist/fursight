@@ -7,21 +7,39 @@ import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.feature.logs.domain.repository.LogRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class LogsViewModel(
-    private val logRepository: LogRepository
+    private val logRepository: LogRepository,
 ) : ViewModel() {
     val logs: StateFlow<List<LogEntry>> =
         logRepository.logs
 
-    private val mutableIsLoading =
+    private val mutableIsListLoading =
+        MutableStateFlow(true)
+
+    val isListLoading: StateFlow<Boolean> =
+        mutableIsListLoading.asStateFlow()
+
+    private val mutableIsSaving =
         MutableStateFlow(false)
 
+    val isSaving: StateFlow<Boolean> =
+        mutableIsSaving.asStateFlow()
+
     val isLoading: StateFlow<Boolean> =
-        mutableIsLoading.asStateFlow()
+        combine(mutableIsListLoading, mutableIsSaving) { listLoading, saving ->
+            listLoading || saving
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = true,
+        )
 
     private val mutableErrorMessage =
         MutableStateFlow<String?>(null)
@@ -29,16 +47,25 @@ class LogsViewModel(
     val errorMessage: StateFlow<String?> =
         mutableErrorMessage.asStateFlow()
 
-    private var operationJob: Job? = null
+    private var loadJob: Job? = null
+    private var saveJob: Job? = null
 
     fun loadLogs() {
-        runOperation(
-            failureMessage =
-                "Could not load pet logs. " +
-                    "Please check your connection."
-        ) {
-            logRepository.loadLogs()
-                .map { Unit }
+        if (loadJob?.isActive == true) return
+        mutableIsListLoading.value = true
+        mutableErrorMessage.value = null
+        loadJob = viewModelScope.launch {
+            try {
+                logRepository.loadLogs()
+                    .onFailure {
+                        mutableErrorMessage.value =
+                            "Could not load pet logs. " +
+                                "Please check your connection."
+                    }
+            } finally {
+                mutableIsListLoading.value = false
+                loadJob = null
+            }
         }
     }
 
@@ -46,7 +73,7 @@ class LogsViewModel(
         draft: LogDraft,
         onSuccess: () -> Unit = {}
     ) {
-        runOperation(
+        runSaveOperation(
             failureMessage =
                 "Could not save this pet log.",
             onSuccess = onSuccess
@@ -60,7 +87,7 @@ class LogsViewModel(
         log: LogEntry,
         onSuccess: () -> Unit = {}
     ) {
-        runOperation(
+        runSaveOperation(
             failureMessage =
                 "Could not update this pet log.",
             onSuccess = onSuccess
@@ -73,7 +100,7 @@ class LogsViewModel(
     fun deleteLog(
         logId: String
     ) {
-        runOperation(
+        runSaveOperation(
             failureMessage =
                 "Could not delete this pet log."
         ) {
@@ -86,26 +113,29 @@ class LogsViewModel(
     }
 
     fun clearLogs() {
-        operationJob?.cancel()
-        operationJob = null
+        loadJob?.cancel()
+        loadJob = null
+        saveJob?.cancel()
+        saveJob = null
         logRepository.clearLogs()
         mutableErrorMessage.value = null
-        mutableIsLoading.value = false
+        mutableIsListLoading.value = true
+        mutableIsSaving.value = false
     }
 
-    private fun runOperation(
+    private fun runSaveOperation(
         failureMessage: String,
         onSuccess: () -> Unit = {},
         operation: suspend () -> Result<Unit>
     ) {
-        if (operationJob?.isActive == true) {
+        if (saveJob?.isActive == true) {
             return
         }
 
-        mutableIsLoading.value = true
+        mutableIsSaving.value = true
         mutableErrorMessage.value = null
 
-        operationJob = viewModelScope.launch {
+        saveJob = viewModelScope.launch {
             try {
                 operation()
                     .onSuccess {
@@ -116,8 +146,8 @@ class LogsViewModel(
                             failureMessage
                     }
             } finally {
-                mutableIsLoading.value = false
-                operationJob = null
+                mutableIsSaving.value = false
+                saveJob = null
             }
         }
     }
