@@ -19,6 +19,7 @@ The architecture migration and production hardening are complete. New and change
   - `chatbot`
   - `dashboard`
   - `logs`
+  - `notifications`
   - `pets`
   - `users`
   - `vets`
@@ -34,13 +35,14 @@ The architecture migration and production hardening are complete. New and change
   - `calendarModule` (scheduled care dates)
   - `vetModule` (nearby clinic search)
   - `userModule`
-- Vets reads nearby clinics through the authenticated `vet-clinic-search` Edge Function.
+  - `notificationModule` (inbox, preferences, and FCM registration)
+- Every declared `*Module.kt` must be listed in the `di/AppModule.kt` `allModules` collection. An unregistered module compiles cleanly but throws `NoBeanDefFoundException` at runtime; `AppModuleRegistrationTest` guards this.
 - The project intentionally has no generic global `UiState`. Use feature-specific state models or focused read-only flows.
 
 ## Tech Stack
 
-- Language: Kotlin 2.0.21
-- Build: Gradle Kotlin DSL, AGP 8.13.2
+- Language: Kotlin 2.2.10 (the `kotlin("plugin.serialization")` plugin is pinned separately to 2.0.21)
+- Build: Gradle Kotlin DSL, AGP 9.2.1
 - UI: Jetpack Compose, Compose BOM 2024.12.01, Material 3
 - Platforms: minSdk 24, compileSdk/targetSdk 35
 - Dependency injection: Koin 3.5.3
@@ -48,10 +50,12 @@ The architecture migration and production hardening are complete. New and change
 - Supabase baseline: `user_profiles`, profile triggers, `avatars`, and `pet-images` are reproducible from migrations and `config.toml`
 - Health-log backend: Android Quick Logs read and write structured `health_logs` rows through authenticated PostgREST; rows remain pet-owned and protected by RLS
 - Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
-- Chat backend: authenticated `pet-care-chat` calls the Hugging Face Space with a server-held token and persists new conversations in `chat_conversations` and immutable `chat_messages`
-- Veterinary finder backend: authenticated `vet-clinic-search` proxies Geoapify Places (`pet.veterinary`) without persisting coordinates or clinic content
+- Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
+- Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
+- Breed catalog backend: authenticated `breed-catalog` proxies TheDogAPI and TheCatAPI `/v1/breeds` with a 24-hour server-side cache and returns name-only lists; `THE_DOG_API_KEY` and `THE_CAT_API_KEY` stay in Supabase secrets
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
+- Account deletion: authenticated `delete-account` purges the caller's Storage objects and removes the Supabase Auth user, cascading every durable table
 - Networking: Ktor for Supabase; OkHttp for authenticated Edge Function clients
 - AI: Phi-4-mini-instruct through the authenticated `pet-care-chat` Edge Function and the Hugging Face Space
 - FurSight AI conversation is text-only and uses the current Phi-4-mini-instruct deployment. Chat has no file or image upload action.
@@ -62,8 +66,8 @@ The architecture migration and production hardening are complete. New and change
   - DataStore for non-secret profile cache and theme preferences
   - In-memory Android flows as synchronized UI projections of durable `health_logs`; Supabase remains the source of truth
   - In-memory state for non-remembered sessions and transient selected-pet state
-- Maps: Google Maps Compose for the active Vets screen; Play Services Location supplies device position
-- Places: Geoapify Places through the authenticated `vet-clinic-search` Edge Function
+- Maps: Google Maps Compose and Play Services Location
+- Places: Geoapify Places API through the authenticated `vet-clinic-search` Edge Function (replaced Google Places due to a billing requirement)
 - Image loading: Coil
 - Coroutines: 1.9.0
 - Tests: JUnit 4, MockK, kotlinx-coroutines-test, AndroidX Test, Espresso, Compose Test
@@ -78,6 +82,10 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=your-anon-key
 GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 GOOGLE_MAPS_API_KEY=your-android-maps-key
+FIREBASE_APP_ID=your-firebase-android-app-id
+FIREBASE_API_KEY=your-firebase-android-api-key
+FIREBASE_PROJECT_ID=your-firebase-project-id
+FIREBASE_SENDER_ID=your-firebase-sender-id
 ```
 
 Do not place Phi provider credentials in `local.properties`, Gradle, Android resources, or source code.
@@ -94,8 +102,16 @@ Configure a server-side Places key (do not put it in Android source):
 
 ```powershell
 supabase secrets set `
-    GEOAPIFY_API_KEY="<your-server-geoapify-key>" `
+    GEOAPIFY_API_KEY="<your-geoapify-api-key>" `
     VET_SEARCH_REQUESTS_PER_HOUR="30"
+```
+
+Configure the breed data keys (hosted secrets only; never put them in Android source or `BuildConfig`):
+
+```powershell
+supabase secrets set `
+    THE_DOG_API_KEY="<your-thedogapi-key>" `
+    THE_CAT_API_KEY="<your-thecatapi-key>"
 ```
 
 Apply migrations and deploy the authenticated Edge Functions to the correct linked Supabase project:
@@ -104,9 +120,11 @@ Apply migrations and deploy the authenticated Edge Functions to the correct link
 supabase db push
 supabase functions deploy pet-care-chat
 supabase functions deploy vet-clinic-search
+supabase functions deploy delete-account
+supabase functions deploy breed-catalog
 ```
 
-Do not deploy `pet-care-chat` or `vet-clinic-search` with `--no-verify-jwt`.
+Do not deploy `pet-care-chat`, `vet-clinic-search`, `delete-account`, or `breed-catalog` with `--no-verify-jwt`.
 
 ## Common Commands
 
@@ -135,7 +153,7 @@ deno fmt --check supabase/functions
 deno lint supabase/functions
 deno check --config supabase/functions/<name>/deno.json supabase/functions/<name>/index.ts
 
-# Edge Function type-check (format, lint, check above); no Deno test suites currently exist
+# Edge Function type-check and tests (format, lint, check, test above); breed-catalog and pet-care-chat have Deno test suites
 supabase db lint --local --level error --fail-on error
 ```
 
@@ -143,30 +161,46 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 
 ## Current Testing Baseline
 
-- 84 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, and domain validation.
-- 3 instrumentation tests covering login form interactions and encrypted remembered-session storage.
+- 249 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, breed catalog loading, suggestion filtering, field synchronization, chat suggestion-prompt visibility, dashboard load-start timing, and the home skeleton readiness/timeout predicate.
+- 98 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, breed autocomplete suggestions, AI chat suggestion visibility, the dashboard skeleton placeholders, the offline banner, and encrypted remembered-session storage.
+- `GoogleNetworkCheckInstrumentedTest` and `DashboardConnectivityInstrumentedTest` assert the device is offline, so they only pass when the device under test has no network. Run `connectedDebugAndroidTest` with the emulator/device in airplane mode (`adb shell svc wifi disable; adb shell svc data disable`) or those tests will fail with "Expected the device to be offline for this test" for environmental reasons. Filter single connectivity checks with `-Pandroid.testInstrumentationRunnerArguments.class=<fully-qualified-class-name>` (quoted, one class per run) instead of `--tests`, which newer AGP rejects for `connectedDebugAndroidTest`.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
-- The `vet-clinic-search` Edge Function has Geoapify response-mapping tests.
+- The `breed-catalog` Edge Function has provider response-mapping Deno tests.
 
 ## Security Requirements
 
 - `local.properties`, signing files, `.env` files, build outputs, and `supabase/.temp/` must remain untracked.
 - Android client configuration may be injected from `local.properties`; privileged provider credentials must remain in Supabase secrets.
-- New AI chats use the authenticated `pet-care-chat` Edge Function. Keep Hugging Face tokens in hosted Supabase secrets and never embed them in the app.
-- The Android app must call `vet-clinic-search` rather than the Places web service directly; `GEOAPIFY_API_KEY` belongs only in Supabase secrets.
-- Restrict the Android Google Maps key to the app package and signing certificates; keep the Geoapify Places key only in Supabase secrets.
-- Do not persist user search coordinates or clinic results; responses are transient and returned with `Cache-Control: no-store`.
-- Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read saved history but may not forge assistant messages.
+- The Android app must call the authenticated `pet-care-chat` Edge Function rather than the Phi provider directly.
+- The Android app must call `vet-clinic-search` rather than the Places provider directly; `GEOAPIFY_API_KEY` belongs only in Supabase secrets.
+- `THE_DOG_API_KEY` and `THE_CAT_API_KEY` belong only in Supabase secrets; never embed them in Android source, `BuildConfig`, resources, or the APK.
+- Keep `GOOGLE_MAPS_API_KEY` separate and restrict it to the Android package/signing certificates and Maps SDK for Android.
+- Do not persist user search coordinates or Geoapify place content; clinic results are transient and returned with `Cache-Control: no-store`.
+- Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read their history but may not forge assistant messages.
 - Do not include `medical_records`, attachment metadata, Storage paths, or medical files in AI context without a separately approved consent design.
 - Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
 - Keep Android cleartext traffic disabled.
 - Keep Android app backup disabled and preserve complete cloud-backup and device-transfer exclusions for every app-data domain.
 - Never persist access, refresh, or provider tokens in DataStore, ordinary SharedPreferences, databases, logs, or backup-eligible files.
 - Remembered Supabase sessions must use the custom Android Keystore AES-GCM `SessionStore` under `noBackupFilesDir`; non-remembered sessions remain memory-only.
+- Session persistence is opt-in. `rememberMe` is hoisted in `LoginScreen` (via `rememberSaveable`), starts `false`, and drives `LoginForm` through `RememberMeCheckbox`. `RegisterForm` has no checkbox and takes no `rememberMe` parameter: `LoginScreen` forwards the same hoisted value to `onRegister` and to the register screen's Google callback, so registration still honours a choice made on the login screen without asking twice. Every sign-in path must honour it: `AuthViewModel.signUp` records it in `_pendingRememberMe` so `verifyRegistrationOtp` persists only when the user opted in, and `verifyPasswordAndLinkGoogle` always persists `false` because that dialog offers no checkbox. Never hardcode `rememberMe = true` or seed the checkbox checked — writing an encrypted session file must be an explicit user choice on every path.
+- `LoginScreen` keeps its navigation state (`mode`, `sharedEmail`, `isLoginVerification`) in `rememberSaveable` so a rotation does not return the user to the login screen mid-flow. Never move OTP digits or password fields to `rememberSaveable`: the saved-instance-state bundle may be written to disk by the platform, and those are authentication secrets. Restoring the OTP screen after process death is safe only because `verifyRegistrationOtp` and `verifyPasswordResetOtp` report `MSG_NO_PENDING_REGISTRATION` / `MSG_NO_PENDING_RESET` instead of silently doing nothing.
 - Logout and password-recovery completion must clear the Supabase local session, encrypted session file, Google Credential Manager state, and every user-scoped in-memory cache even when remote revocation fails.
-- Keep hosted Auth password policy and Android validation aligned: at least 10 characters with lowercase, uppercase, digits, and symbols.
+- Keep hosted Auth password policy and Android validation aligned. Hosted Auth sets a minimum length of 8 and no character requirements, so `PasswordStrengthPolicy.meetsPolicy` — length >= `PasswordStrengthPolicy.MIN_LENGTH` — is the only rule permitted to block submission on `RegisterForm`, `ForgotPasswordResetForm`, and `PasswordEditorDialog`. The digit and complexity checklist entries stay advisory: they guide the user toward a stronger password without rejecting one the hosted backend accepts. Never gate submission on the checklist, or letter-only and digit-only 8-character passwords become unsubmittable even though the server permits them.
+- `supabase/config.toml` configures only the local `supabase start` stack and does not describe the hosted project. Its password settings are stale and must never be treated as hosted policy; do not run `supabase config push` (see the Auth redirect rule above).
+- Hosted secure-password-change enforcement must stay disabled. When enabled, GoTrue requires a reauthentication nonce for password reset too, because reset reuses the same `updateUser` call (supabase/supabase#15653); supabase-kt3.0.2 exposes neither `reauthenticate()` nor a `nonce` field, so `updatePasswordAfterReset` fails with "Password update requires reauthentication." and the reset flow dead-ends at the final step.
+- Auth transport failures must be classified by inspecting `io.github.jan.supabase.exceptions.HttpRequestException`, which supabase-kt 3.0.2 throws for every failed HTTP call. It extends `java.lang.Exception` and carries no nested cause, so an `IOException`-only check silently misses offline requests.
+- Credential Manager reports offline Google sign-in failures as a `GetCredentialException` subtype, which also extends plain `java.lang.Exception` and never carries an `IOException` cause; Play Services logs the real `net::ERR_INTERNET_DISCONNECTED` internally. `GoogleSignInManager.toCredentialFailure` must therefore convert such failures to `IOException` using a `ConnectivityManager` check so the shared `AuthFailure.NetworkUnavailable` mapping applies. Consult connectivity only after Credential Manager has failed, and never reclassify `CancellationException` or `GetCredentialCancellationException`, so dismissing the account picker is not misreported as a connectivity problem.
+- Registration must never surface `AuthFailure.EmailAlreadyRegistered` on this project. Measured against hosted GoTrue (logcat tag `FurSightSignupDiag`, 2026-10-05): registering an existing **confirmed** address returns HTTP **200** with a *sanitized fake user* (`identities` empty, `confirmed_at` null), not `email_exists`/`user_already_exists`. In `signup.go`, `ErrorCodeUserAlreadyExists` is returned **only** when `config.Mailer.Autoconfirm || config.Sms.Autoconfirm` is true; with email confirmation required, confirmed duplicates instead fall through to `sanitizeUser(...)` + `sendJSON(200, sanitizedUser)`. This is hardcoded, has no config flag, and is tracked upstream as supabase/auth#1517 (open, `Type: bug`).
+- Therefore the Android client **cannot** distinguish a confirmed duplicate from a new signup, and must not try. Two approaches are forbidden: (a) probing with a password sign-in — GoTrue returns `email_not_confirmed` for *every* unconfirmed account, including one the signup just created, so it proves nothing; (b) branching on the sanitized response's empty `identities` — that field is exactly the anti-enumeration signal GoTrue emits pre-authentication, so reading it turns registration into an account-existence oracle for anyone who types an address.
+- A successful signup is therefore always ambiguous, and the client must always show the OTP screen. `MSG_EMAIL_ALREADY_REGISTERED` and `AuthFailure.EmailAlreadyRegistered` are unreachable on this project; keep the mapping in `toAuthFailure()` only as defensive handling for a future tenant whose Auth config enables autoconfirm.
+- The OTP screen for a successful *registration* must carry the exact sign-in hint `Didn't get a code? Try logging in.`, shown unconditionally so its presence cannot be used to infer whether an account already exists. The sign-in-verification OTP screen must not show it. Keep the hint short and generic, and do not mention password reset, sign-in verification, or any other screen in the registration flow; `OtpVerifyFormTest` guards both the copy and its registration-only wiring.
+- With email confirmation enabled, signUp issues no session, so never treat the signup response's returned user as proof of authentication.
+- Generic invalid-credential and password-reset messaging must stay non-enumerating; never reveal whether an address is registered.
 - Require email confirmation, dual email-change confirmation, a 60-second email resend interval, and 15-minute email OTP expiry.
+- The 60-second resend interval is enforced client-side by `AuthViewModel.resendSecondsRemaining`, which starts on every successful send (sign-up, registration resend, and password-reset send) and blocks the resend paths while it runs. Hosted Auth remains the authority; the countdown only avoids a guaranteed rate-limit rejection. It is derived from local send time and never from the server response, so it must stay identical for a genuinely new signup and for an ambiguous duplicate signup.
+- Every primary auth button (Login, Create account, Send Reset Code, Reset Password) must use the shared `authButtonColors()`. A button that omits the disabled container colour falls back to the Material default and looks washed out next to the others.
 - Do not enable hosted secure-password-change enforcement until the Android client can submit `currentPassword` or a reauthentication nonce; supabase-kt 3.0.2 does not expose the required current-password field.
 - Do not enable Auth CAPTCHA until Android supplies CAPTCHA tokens for signup, verification, and recovery requests.
 - Do not add wildcard production Auth redirects; preserve only explicitly approved URLs and mobile schemes.
@@ -184,6 +218,9 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Reminder generation must remain server-controlled; clients may read notifications and update only `read_at` and `dismissed_at`.
 - FCM registration tokens are confidential server-side routing identifiers; never log them or expose push-delivery tables through client grants.
 - `dispatch-push-notifications` disables platform JWT verification only because Supabase Cron cannot provide a user JWT; the function must reject every request without the matching `PUSH_DISPATCH_SECRET`.
+- Account deletion must remain server-controlled. The Android app has only the anon key, so it can never delete an Auth user directly; it must call the authenticated `delete-account` Edge Function, which resolves the target user solely from the verified JWT and never from a request body.
+- `delete-account` must purge the caller's `avatars`, `pet-images`, and `medical-records` Storage objects before removing the Auth user. Postgres cascades do not clean `storage.objects`, and the row-level context needed to reach those objects is gone once the Auth row is deleted.
+- Account deletion is a hard delete and is unrecoverable. There is no grace period or tombstone.
 - Do not persist notification payloads containing medical notes, provider names, attachment filenames, or Storage paths.
 
 ## Current Product Limitations
@@ -192,14 +229,22 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - The medical-record backend and private attachment bucket are deployed. Android reads and adds vaccination and deworming records through the Care Passport; other medical record types and attachment editing do not yet have Android UI.
 - Durable chat tables and the server-owned Edge Function contract support saved conversations once the updated function and token secret are deployed.
 - Pet and profile data are durable in Supabase.
+- Pet breed suggestions come from TheDogAPI/TheCatAPI through the authenticated `breed-catalog` Edge Function, merged with the offline-safe local fallback list (`Aspin`, `Puspin`, and other local options); the breed field always accepts free text.
+- Profile settings auto-save and have no Save Changes button. Appearance and avatar persist immediately; the notification, reminder, and AI-suggestion toggles persist to DataStore on toggle; the display name commits to `public.user_profiles.display_name` on focus loss or back press. The display name is app-managed and is never mirrored into `auth.users.raw_user_meta_data`, so Authentication → Users does not reflect in-app name edits.
+- Notification and reminder toggles synchronize to `notification_preferences`; AI suggestions remain device-local.
+- Clearing the display name to blank does not erase the stored name: `user_profiles_display_name_nonblank_check` rejects blank values, so `updateDisplayName` treats blank as a no-op success.
 - Selected-pet state is process-local unless explicitly persisted in a future product change.
-- The dashboard reads `medical_records.next_due_on` for its Up next card. Care Passport can create dated vaccination and deworming records; other medical record types do not yet have Android editors.
-- Calendar shows saved health logs, notes, and medical due dates. It can add dated notes through health logs and schedule care or vet visits through medical records; scheduled care currently records a date but no time of day.
-- The vets feature requests live nearby clinics after location permission is granted and shows an empty or retry state when none are available; clinic photos and phone numbers are not in the current search response.
-- Durable in-app reminders are generated from `medical_records.next_due_on`, but the Android notification popup and profile toggles still use process-local presentation state.
-- The push-delivery backend is deployed, but Android does not yet register FCM tokens, request `POST_NOTIFICATIONS`, create the `medical_reminders` channel, or render received messages.
+- Calendar and dashboard do not currently need repositories or ViewModels; do not add placeholder layers.
+- The vets feature is wired end-to-end to `vet-clinic-search` (Geoapify-backed); `VetClinic.businessStatus` is always `null` because Geoapify does not expose an open/closed status field.
+- Durable in-app reminders from `medical_records.next_due_on` appear in the Android notification inbox, where users can read individual items or mark all as read.
+- Care reminders use pet names and varied friendly copy. After `2026100804_friendly_care_push_reminders.sql` is applied, each phone receives at most one ordinary care reminder per local day, between 09:00 and 19:00 in the saved time zone. Every due item remains in the inbox. Password alerts bypass the care quota and quiet hours, while respecting the global notification toggle.
+- Password changes create account notifications through the `2026100803_account_security_notifications.sql` trigger. Migrations `2026100803` and `2026100804` were deployed to the hosted FurSight project on 2026-10-08, following the existing hosted push-window and daily-log migrations at `2026100801` and `2026100802`.
+- Android registers FCM tokens after notification permission is granted and the four Firebase values are set in `local.properties`. It creates the `medical_reminders` channel and displays foreground push messages. The updated dispatcher was deployed on 2026-10-08 and accepts account notices without medical due dates. A live temporary-table trigger probe passed without changing an account password, and the scheduled dispatcher health check returned HTTP 200. Receipt on the user's phone still requires a device test.
+- Daily-log generation uses explicit morning/evening slots and correctly finds missing appetite, stool, and energy entries. Its deduplication index applies only to `DAILY_LOG`, so separate medical records due for the same pet can all appear in the inbox. Scheduled medical care takes priority over check-ins when selecting the one daily phone reminder.
 - The Storage buckets enforce a 2 MiB image limit while the Android client still advertises 5 MiB; frontend must align the client validation.
 - Avatar upload supports the current flat `<user-id>_<timestamp>.jpg` path, but Android avatar deletion still needs its object-path bug fixed by the frontend owner.
+- Account deletion is a hard delete. The confirmation gate is a typed `DELETE` phrase only; there is no password re-authentication, so it prevents accidents rather than a hostile attacker who already holds the session.
+- If account deletion fails offline, the local DataStore profile cache is retained until the user signs out; remote data is untouched.
 
 ## Change Policy
 

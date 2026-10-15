@@ -2,7 +2,7 @@ package com.thesis.fursight.feature.users.data.remote
 
 import android.content.Context
 import android.net.Uri
-import com.thesis.fursight.core.model.AuthProvider as DomainAuthProvider
+import com.thesis.fursight.feature.users.domain.model.AuthProvider as DomainAuthProvider
 import com.thesis.fursight.core.network.SupabaseClient
 import com.thesis.fursight.feature.users.domain.model.UserProfile as DomainUserProfile
 import io.github.jan.supabase.auth.Auth
@@ -137,6 +137,10 @@ class SupabaseUserProfileDataSource(
         userId: String,
         displayName: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (displayName.isBlank()) {
+            return@withContext Result.success(Unit)
+        }
+
         try {
             postgrest.from("user_profiles")
                 .update({

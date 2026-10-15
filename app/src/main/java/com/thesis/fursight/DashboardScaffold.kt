@@ -1,13 +1,37 @@
 package com.thesis.fursight
 
+import android.Manifest
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,8 +41,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.ui.components.AppBottomBar
 import com.thesis.fursight.core.ui.components.AppTopBar
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
@@ -35,6 +62,8 @@ import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsFo
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
+import com.thesis.fursight.feature.notifications.presentation.screen.NotificationsScreen
+import com.thesis.fursight.feature.notifications.presentation.viewmodel.NotificationsViewModel
 import com.thesis.fursight.feature.pets.presentation.screen.ManagePetsScreen
 import com.thesis.fursight.feature.pets.presentation.screen.VaccinationPassportScreen
 import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
@@ -44,11 +73,16 @@ import com.thesis.fursight.feature.users.presentation.viewmodel.ProfileViewModel
 import com.thesis.fursight.feature.vets.presentation.screen.VetMapScreen
 import java.time.LocalDate
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+
+/** Caps how long the dashboard may keep showing its skeleton before falling back to real UI. */
+private const val DASHBOARD_LOAD_TIMEOUT_MS = 10_000L
 
 private enum class DashboardRoute {
     Main,
     Profile,
+    Notifications,
     Ai,
     AllPets,
     Vaccinations
@@ -57,6 +91,8 @@ private enum class DashboardRoute {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DashboardScaffold(
+    openNotificationsOnLaunch: Boolean,
+    onNotificationsOpened: () -> Unit,
     petsVm: PetsViewModel,
     logsVm: LogsViewModel,
     authVm: AuthViewModel,
@@ -64,11 +100,94 @@ internal fun DashboardScaffold(
     themeVm: ThemeViewModel,
     onRequireLogin: () -> Unit
 ) {
+
     val context = LocalContext.current
+
+    // Live online/offline state. Drives the offline banner and the bounded load timeout so the
+    // dashboard never leaves the user staring at a skeleton with no explanation.
+    val isOffline by produceState(initialValue = false) {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        if (manager == null) {
+            value = false
+            return@produceState
+        }
+        fun evaluate(): Boolean {
+            val network = manager.activeNetwork ?: return true
+            val capabilities = manager.getNetworkCapabilities(network) ?: return true
+            return !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+        value = evaluate()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                value = evaluate()
+            }
+
+            override fun onLost(network: Network) {
+                value = evaluate()
+            }
+
+            override fun onUnavailable() {
+                value = true
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        try {
+            manager.registerNetworkCallback(request, callback)
+        } catch (e: SecurityException) {
+            // Missing ACCESS_NETWORK_STATE; stay optimistic rather than blocking the user.
+        }
+        awaitDispose {
+            runCatching { manager.unregisterNetworkCallback(callback) }
+        }
+    }
+
+    // Bounds how long the dashboard loads may stay pending before we abandon the skeleton and
+    // show the real empty/error UI. Offline is handled immediately by the banner, so this only
+    // guards a hung request on an apparently-online network.
+    var hasLoadTimedOut by remember { mutableStateOf(false) }
     val petsState by petsVm.state.collectAsState()
+    val breedCatalog by petsVm.breedCatalog.collectAsState()
     val logs by logsVm.logs.collectAsState()
-    val isLogSaving by logsVm.isLoading.collectAsState()
+    val isLogsListLoading by logsVm.isListLoading.collectAsState()
+    val isLogSaving by logsVm.isSaving.collectAsState()
     val careVm: HomeCareViewModel = koinViewModel()
+    val notificationsVm: NotificationsViewModel = koinViewModel()
+    val notifications by notificationsVm.items.collectAsState()
+    val notificationsLoading by notificationsVm.isLoading.collectAsState()
+    val notificationsError by notificationsVm.error.collectAsState()
+    val savedPreferences by profileVm.preferences.collectAsState()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && savedPreferences.notificationsEnabled) notificationsVm.registerPushIfAllowed()
+    }
+
+    LaunchedEffect(Unit) {
+        hasLoadTimedOut = false
+        launch {
+            petsVm.loadPets()
+            logsVm.loadLogs()
+            careVm.refresh()
+        }
+        launch {
+            delay(DASHBOARD_LOAD_TIMEOUT_MS)
+            hasLoadTimedOut = true
+        }
+    }
+
+    // Once connectivity returns, retry the dashboard loads and clear the timeout escape hatch.
+    LaunchedEffect(isOffline) {
+        if (!isOffline) {
+            hasLoadTimedOut = false
+            petsVm.loadPets()
+            logsVm.loadLogs()
+            careVm.refresh()
+        }
+    }
+
+
     val upcomingCare by careVm.items.collectAsState()
     val logsError by logsVm.errorMessage.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
@@ -98,17 +217,12 @@ internal fun DashboardScaffold(
     var openAddPetOnPetsTab by rememberSaveable { mutableStateOf(false) }
     var route by rememberSaveable { mutableStateOf(DashboardRoute.Main) }
     var aiPetId by rememberSaveable { mutableStateOf<String?>(null) }
-    var petToOpenFromGallery by rememberSaveable { mutableStateOf<String?>(null) }
+    var openPetLogsId by rememberSaveable { mutableStateOf<String?>(null) }
     var vaccinationPetId by rememberSaveable { mutableStateOf<String?>(null) }
     var vaccinationPendingPet by remember { mutableStateOf<Pet?>(null) }
     var vaccinationInitialNote by rememberSaveable { mutableStateOf("") }
     var vaccinationRespondsToId by rememberSaveable { mutableStateOf<String?>(null) }
     var passportLogType by rememberSaveable { mutableStateOf(LogType.VACCINE) }
-    var showNotifications by remember { mutableStateOf(false) }
-
-    var notificationsEnabled by rememberSaveable { mutableStateOf(true) }
-    var remindersEnabled by rememberSaveable { mutableStateOf(true) }
-    var aiSuggestionsEnabled by rememberSaveable { mutableStateOf(true) }
 
     val today by produceState(initialValue = LocalDate.now()) {
         while (true) {
@@ -126,6 +240,7 @@ internal fun DashboardScaffold(
     }
     LaunchedEffect(tab) {
         if (tab == BottomTab.Calendar) careVm.refresh()
+        notificationsVm.refresh()
     }
     LaunchedEffect(route) {
         if (route == DashboardRoute.Profile) {
@@ -133,8 +248,32 @@ internal fun DashboardScaffold(
             authVm.refreshPasswordStatus()
         }
     }
+    LaunchedEffect(savedPreferences.notificationsEnabled, savedPreferences.remindersEnabled) {
+        delay(300)
+        notificationsVm.updateDeliveryPreferences(
+            savedPreferences.notificationsEnabled,
+            savedPreferences.remindersEnabled
+        )
+    }
+    LaunchedEffect(openNotificationsOnLaunch) {
+        if (openNotificationsOnLaunch) {
+            notificationsVm.refresh()
+            route = DashboardRoute.Notifications
+            onNotificationsOpened()
+        }
+    }
 
     when (route) {
+        DashboardRoute.Notifications -> NotificationsScreen(
+            notifications = notifications,
+            isLoading = notificationsLoading,
+            error = notificationsError,
+            onBack = { route = DashboardRoute.Main },
+            onRefresh = notificationsVm::refresh,
+            onRead = notificationsVm::markRead,
+            onReadAll = notificationsVm::markAllRead
+        )
+
         DashboardRoute.Profile -> {
             val hasPassword by authVm.hasPassword.collectAsState()
             val hasGoogleIdentity = authVm.isGoogleUser()
@@ -142,25 +281,62 @@ internal fun DashboardScaffold(
             ProfileScreen(
                 userProfile = userProfile,
                 currentTheme = currentTheme,
-                notificationsEnabled = notificationsEnabled,
-                remindersEnabled = remindersEnabled,
-                aiSuggestionsEnabled = aiSuggestionsEnabled,
+                notificationsEnabled = savedPreferences.notificationsEnabled,
+                remindersEnabled = savedPreferences.remindersEnabled,
+                aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
+                errorMessage = profileState.errorMessage,
                 hasPassword = hasPassword,
                 hasGoogleIdentity = hasGoogleIdentity,
                 onBack = { route = DashboardRoute.Main },
-                onSaveProfile = { name ->
+                onDisplayNameCommit = { name ->
                     profileVm.updateDisplayName(name) { }
                 },
                 onUploadAvatar = { uri ->
                     profileVm.uploadAvatar(uri.toString()) { }
                 },
                 onThemeChange = { themeVm.setThemePreference(it) },
-                onNotificationsChange = { notificationsEnabled = it },
-                onRemindersChange = { remindersEnabled = it },
-                onAiSuggestionsChange = { aiSuggestionsEnabled = it },
+                onNotificationsChange = { enabled ->
+                    profileVm.updatePreferences(
+                        savedPreferences.copy(
+                            notificationsEnabled = enabled
+                        )
+                    )
+                    if (enabled && Build.VERSION.SDK_INT >= 33) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+                onRemindersChange = { enabled ->
+                    profileVm.updatePreferences(
+                        savedPreferences.copy(remindersEnabled = enabled)
+                    )
+                },
+                onAiSuggestionsChange = { enabled ->
+                    profileVm.updatePreferences(
+                        savedPreferences.copy(aiSuggestionsEnabled = enabled)
+                    )
+                },
+                onDeleteAccount = {
+                    profileVm.deleteAccount { success ->
+                        if (success) {
+                            petsVm.clearPets()
+                            logsVm.clearLogs()
+                            careVm.clearUpcomingCare()
+                            profileVm.clearUserProfile()
+                            authVm.logout {
+                                onRequireLogin()
+                            }
+                        }
+                    }
+                },
+                isDeletingAccount = profileState.isLoading,
                 onSignOut = {
-                    route = DashboardRoute.Main
-                    onRequireLogin()
+                    notificationsVm.unregisterPush {
+                        route = DashboardRoute.Main
+                        petsVm.clearPets()
+                        logsVm.clearLogs()
+                        careVm.clearUpcomingCare()
+                        onRequireLogin()
+                    }
                 },
                 onAddPassword = { currentPassword, newPassword, onSuccess ->
                     authVm.addPasswordToGoogleAccount(
@@ -193,6 +369,7 @@ internal fun DashboardScaffold(
         DashboardRoute.Ai -> {
             ChatbotScreen(
                 initialPetId = aiPetId,
+                aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
                 onBack = {
                     aiPetId = null
                     route = DashboardRoute.Main
@@ -206,7 +383,7 @@ internal fun DashboardScaffold(
                 onBack = { route = DashboardRoute.Main },
                 onPetSelected = { card ->
                     petsVm.selectPet(card.pet.id)
-                    petToOpenFromGallery = card.pet.id
+                    openPetLogsId = card.pet.id
                     route = DashboardRoute.Main
                 },
                 onAddPet = {
@@ -232,7 +409,6 @@ internal fun DashboardScaffold(
                     initialNote = vaccinationInitialNote,
                     startOnDeworming = passportLogType == LogType.DEWORM,
                     onBack = {
-                        if (tab == BottomTab.Home) petToOpenFromGallery = pet.id
                         vaccinationPetId = null
                         vaccinationPendingPet = null
                         vaccinationInitialNote = ""
@@ -270,21 +446,18 @@ internal fun DashboardScaffold(
                 topBar = {
                     AppTopBar(
                         title = tab.title,
-                        subtitle = if (tab == BottomTab.Home || tab == BottomTab.Calendar ||
-                            tab == BottomTab.Vets) "" else tab.subtitle,
-                        showNotificationsIcon = tab != BottomTab.Vets,
-                        notificationCount = 0,
-                        showNotifications = showNotifications,
-                        attentionCount = 0,
-                        vaccinesDue = 0,
+                        isHome = tab == BottomTab.Home,
+                        displayName = userProfile?.getDisplayNameOrDefault(),
+                        avatarUrl = userProfile?.avatarUrl,
+                        notificationCount = notifications.count { !it.isRead },
                         onNotificationsClick = {
-                            showNotifications = !showNotifications
-                        },
-                        onDismissNotifications = {
-                            showNotifications = false
+                            notificationsVm.refresh()
+                            route = DashboardRoute.Notifications
+                            if (Build.VERSION.SDK_INT >= 33 && savedPreferences.notificationsEnabled) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                         },
                         onProfileClick = {
-                            showNotifications = false
                             route = DashboardRoute.Profile
                         }
                     )
@@ -296,26 +469,41 @@ internal fun DashboardScaffold(
                     )
                 }
             ) { padding ->
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    when (tab) {
-                        BottomTab.Home -> HomeScreen(
-                            pets = petsState.pets,
-                            logs = logs,
-                            onSelectPet = petsVm::selectPet,
+                    AnimatedVisibility(
+                        visible = isOffline,
+                        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+                    ) {
+                        OfflineBanner()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .weight(1f)
+                    ) {
+                        when (tab) {
+                            BottomTab.Home -> HomeScreen(
+                                pets = petsState.pets,
+                                logs = logs,
+                                isPetsLoading = petsState.isLoading,
+                                isLogsLoading = isLogsListLoading,
+                                isLoadTimedOut = hasLoadTimedOut,
+                                onSelectPet = petsVm::selectPet,
                             onUpdatePet = petsVm::updatePet,
                             onAddLog = logsVm::addLog,
                             onUpdateLog = logsVm::updateLog,
                             onDeleteLog = logsVm::deleteLog,
+                            onLogsRefresh = logsVm::loadLogs,
                             onGoManage = {
                                 openAddPetOnPetsTab = true
                                 tab = BottomTab.Pets
                             },
                             onOpenAi = { petId ->
-                                showNotifications = false
                                 aiPetId = petId
                                 route = DashboardRoute.Ai
                             },
@@ -328,8 +516,9 @@ internal fun DashboardScaffold(
                                 route = DashboardRoute.Vaccinations
                             },
                             onViewAll = { route = DashboardRoute.AllPets },
-                            initialPetId = petToOpenFromGallery,
-                            onInitialPetOpened = { petToOpenFromGallery = null },
+                            openPetLogsId = openPetLogsId,
+                            onOpenPetLogs = { openPetLogsId = it },
+                            onClosePetLogs = { openPetLogsId = null },
                             today = today,
                             careVm = careVm
                         )
@@ -370,12 +559,51 @@ internal fun DashboardScaffold(
                                 route = DashboardRoute.Vaccinations
                             },
                             openAddPet = openAddPetOnPetsTab,
-                            onAddPetOpened = { openAddPetOnPetsTab = false }
+                            onAddPetOpened = { openAddPetOnPetsTab = false },
+                            breedCatalog = breedCatalog,
+                            onEnsureBreedCatalog = petsVm::ensureBreedCatalog
                         )
 
                         BottomTab.Vets -> VetMapScreen()
                     }
                 }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OfflineBanner(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = colors.errorContainer,
+        tonalElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.CloudOff,
+                contentDescription = null,
+                tint = colors.onErrorContainer,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "No internet connection",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onErrorContainer
+                )
+                Text(
+                    text = "Showing your last-known data until you're back online.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onErrorContainer.copy(alpha = 0.9f)
+                )
             }
         }
     }

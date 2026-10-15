@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -24,6 +25,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -35,7 +37,11 @@ fun OtpVerifyForm(
     onVerify: (otp: String) -> Unit,
     onResend: () -> Unit,
     onChangeEmail: () -> Unit,
-    onBackToLogin: () -> Unit
+    onBackToLogin: () -> Unit,
+    showSignInHint: Boolean = false,
+    authError: String? = null,
+    authNotice: String? = null,
+    resendSecondsRemaining: Int = 0
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -99,19 +105,59 @@ fun OtpVerifyForm(
             enabled = canVerify,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black
+                contentColor = Color.Black,
+                disabledContainerColor = Color(0xFF14B8A6).copy(alpha = 0.22f),
+                disabledContentColor = Color.White.copy(alpha = 0.70f)
             ),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Verify", fontWeight = FontWeight.ExtraBold)
         }
 
+        if (authNotice != null) {
+            AuthNoticeBanner(message = authNotice)
+        }
+
+        if (authError != null) {
+            AuthErrorBanner(message = authError)
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            TextButton(onClick = onResend) { Text("Resend code", color = Color.White) }
+            TextButton(
+                onClick = onResend,
+                enabled = resendSecondsRemaining == 0
+            ) {
+                Text(
+                    text = if (resendSecondsRemaining > 0) {
+                        "Resend in ${resendSecondsRemaining}s"
+                    } else {
+                        "Resend code"
+                    },
+                    color = if (resendSecondsRemaining > 0) {
+                        Color.White.copy(alpha = 0.70f)
+                    } else {
+                        Color.White
+                    }
+                )
+            }
             TextButton(onClick = onChangeEmail) { Text("Change email", color = Color.White) }
+        }
+
+        // Shown on every registration, including genuinely new signups, so the
+        // wording cannot be used to infer whether an account already exists.
+        if (showSignInHint) {
+            Text(
+                text = "Didn't get a code? Try logging in.",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
         }
 
         TextButton(

@@ -130,7 +130,8 @@ internal fun CalendarAddSheet(
             if (type == CalendarAddType.CARE) {
                 OutlinedTextField(value = title, onValueChange = { if (it.length <= 200) title = it },
                     label = { Text("What needs to happen?") }, placeholder = { Text("e.g. Vaccine booster") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                        .testTag("calendar_title_input"), shape = RoundedCornerShape(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     FilterChip(selected = !isVetVisit, onClick = { isVetVisit = false },
                         label = { Text("Care reminder") })

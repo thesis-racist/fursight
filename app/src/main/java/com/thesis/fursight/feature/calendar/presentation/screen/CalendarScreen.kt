@@ -46,6 +46,7 @@ import com.thesis.fursight.feature.calendar.presentation.components.CalendarAddS
 import com.thesis.fursight.feature.calendar.presentation.components.CalendarAgendaCard
 import com.thesis.fursight.feature.calendar.presentation.components.CalendarEmptyStateCard
 import com.thesis.fursight.feature.calendar.presentation.components.CalendarMonthCard
+import com.thesis.fursight.feature.calendar.presentation.components.CalendarSkeleton
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarCareItem
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarPetFilterType
 import com.thesis.fursight.feature.calendar.presentation.state.agendaForDate
@@ -101,6 +102,11 @@ internal fun CalendarScreen(
         CalendarPetFilterType.DOGS -> "Dogs"
         CalendarPetFilterType.CATS -> "Cats"
         CalendarPetFilterType.SINGLE -> petsById[selectedPetId]?.name ?: "All pets"
+    }
+    val isLoading = pets.isEmpty()
+    if (isLoading) {
+        CalendarSkeleton(modifier = Modifier.fillMaxSize())
+        return
     }
     fun moveMonth(offset: Long) {
         val next = month.plusMonths(offset)

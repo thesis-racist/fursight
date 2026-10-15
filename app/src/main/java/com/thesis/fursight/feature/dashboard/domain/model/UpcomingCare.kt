@@ -7,5 +7,6 @@ data class UpcomingCare(
     val petId: String,
     val title: String,
     val recordType: String,
-    val dueOn: LocalDate
+    val dueOn: LocalDate,
+    val notes: String = ""
 )

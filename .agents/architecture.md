@@ -270,6 +270,9 @@ The Android client may contain public client configuration required to connect t
   - `PHI_BASE_URL`
   - `PHI_MODEL`
   - `PHI_REQUESTS_PER_HOUR`
+- Breed provider configuration belongs in Supabase secrets:
+  - `THE_DOG_API_KEY`
+  - `THE_CAT_API_KEY`
 - Never log tokens, passwords, emails, health notes, provider responses, or personally identifiable information.
 - All durable Supabase tables and storage buckets must use reviewed RLS/storage policies.
 - Security-definer database functions must have explicit privileges and a controlled `search_path`.

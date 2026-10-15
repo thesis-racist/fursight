@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,7 +37,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,8 +57,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -86,12 +88,11 @@ internal fun AllPetCareScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf(PetGalleryFilter.ALL) }
     var priority by rememberSaveable { mutableStateOf<CarePriority?>(null) }
     var compactGrid by rememberSaveable { mutableStateOf(true) }
     var filterMenuOpen by remember { mutableStateOf(false) }
-    val visible = remember(cards, query, filter, priority) {
-        filterPetGallery(cards, query, filter, priority)
+    val visible = remember(cards, query, priority) {
+        filterPetGallery(cards, query, PetGalleryFilter.ALL, priority)
     }
     Scaffold(
         containerColor = colors.background,
@@ -124,38 +125,26 @@ internal fun AllPetCareScreen(
                     listOf(colors.background, colors.surfaceContainerLowest, colors.background)
                 ))
         ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                placeholder = { Text("Search pets") },
-                shape = RoundedCornerShape(20.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceContainerLow,
-                    unfocusedContainerColor = colors.surfaceContainerLow,
-                    focusedBorderColor = colors.primary,
-                    unfocusedBorderColor = colors.outlineVariant.copy(alpha = 0.5f)
-                )
-            )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PetGalleryFilter.entries.forEach { option ->
-                        FilterChip(
-                            selected = filter == option,
-                            onClick = { filter = option },
-                            label = { Text(option.label) }
-                        )
-                    }
-                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    placeholder = { Text("Search pets") },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerLow,
+                        unfocusedContainerColor = colors.surfaceContainerLow,
+                        focusedBorderColor = colors.primary,
+                        unfocusedBorderColor = colors.outlineVariant.copy(alpha = 0.5f)
+                    )
+                )
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = colors.surfaceContainerLow,
@@ -205,7 +194,7 @@ internal fun AllPetCareScreen(
                     }
                 }
             }
-            if (visible.isEmpty() && (query.isNotBlank() || filter != PetGalleryFilter.ALL || priority != null)) {
+            if (visible.isEmpty() && (query.isNotBlank() || priority != null)) {
                 Column(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -257,20 +246,31 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
         animationSpec = tween(140),
         label = "Pet gallery card press"
     )
-    val pulse = careHintPulse(card.priority != CarePriority.ON_TRACK)
-    val hintStrength = if (card.priority == CarePriority.ATTENTION) 1f else 0.55f
+    val hasCareCue = card.priority != CarePriority.ON_TRACK
+    val pulse = careHintPulseState(hasCareCue)
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier.fillMaxWidth().graphicsLayer {
-            scaleX = pressScale + pulse * hintStrength * 0.015f
-            scaleY = pressScale + pulse * hintStrength * 0.015f
-        },
+        modifier = Modifier.fillMaxWidth()
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .drawWithContent {
+                drawContent()
+                if (hasCareCue && pulse.value > 0f) {
+                    val inset = 2.dp.toPx()
+                    drawRoundRect(
+                        color = accent.copy(alpha = 0.30f * pulse.value),
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                        cornerRadius = CornerRadius(17.dp.toPx()),
+                        style = Stroke(width = 7.dp.toPx())
+                    )
+                }
+            },
         shape = RoundedCornerShape(18.dp),
         color = colors.surface,
         border = BorderStroke(
-            if (card.priority == CarePriority.ATTENTION) 2.dp else 1.dp,
-            accent.copy(alpha = 0.25f + pulse * hintStrength * 0.45f)
+            if (hasCareCue) 2.dp else 1.dp,
+            accent.copy(alpha = if (hasCareCue) 0.78f else 0.32f)
         ),
         shadowElevation = if (card.priority == CarePriority.ATTENTION) 5.dp else 2.dp
     ) {
@@ -305,7 +305,8 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
 private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val accent = careAccent(card.priority)
-    val pulse = careHintPulse(card.priority != CarePriority.ON_TRACK)
+    val hasCareCue = card.priority != CarePriority.ON_TRACK
+    val pulse = careHintPulseState(hasCareCue)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -316,13 +317,27 @@ private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier.fillMaxWidth().graphicsLayer {
-            scaleX = pressScale + pulse * 0.006f
-            scaleY = pressScale + pulse * 0.006f
-        },
+        modifier = Modifier.fillMaxWidth()
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .drawWithContent {
+                drawContent()
+                if (hasCareCue && pulse.value > 0f) {
+                    val inset = 2.dp.toPx()
+                    drawRoundRect(
+                        color = accent.copy(alpha = 0.26f * pulse.value),
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                        cornerRadius = CornerRadius(19.dp.toPx()),
+                        style = Stroke(width = 6.dp.toPx())
+                    )
+                }
+            },
         shape = RoundedCornerShape(20.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f + pulse * 0.38f)),
+        border = BorderStroke(
+            if (hasCareCue) 1.5.dp else 1.dp,
+            accent.copy(alpha = if (hasCareCue) 0.72f else 0.28f)
+        ),
         shadowElevation = 2.dp
     ) {
         Row(

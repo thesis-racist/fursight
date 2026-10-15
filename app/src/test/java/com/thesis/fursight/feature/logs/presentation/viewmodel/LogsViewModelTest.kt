@@ -88,6 +88,40 @@ class LogsViewModelTest {
         }
 
     @Test
+    fun `should expose initial list loading before first load`() =
+        runTest {
+            val viewModel =
+                LogsViewModel(repository)
+
+            assertTrue(viewModel.isListLoading.value)
+            assertFalse(viewModel.isSaving.value)
+        }
+
+    @Test
+    fun `should keep save operations off the list loading flag`() =
+        runTest {
+            coEvery {
+                repository.loadLogs()
+            } returns Result.success(emptyList())
+            coEvery {
+                repository.addLog(draft)
+            } returns Result.success(testLog())
+            val viewModel =
+                LogsViewModel(repository)
+
+            viewModel.loadLogs()
+            advanceUntilIdle()
+
+            viewModel.addLog(draft)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.isListLoading.value)
+            assertFalse(viewModel.isSaving.value)
+            assertNull(viewModel.errorMessage.value)
+        }
+
+
+    @Test
     fun `should expose and clear a safe load error`() =
         runTest {
             coEvery {
@@ -188,7 +222,7 @@ class LogsViewModelTest {
         }
 
     @Test
-    fun `should clear repository state on sign out`() {
+    fun `should reset to list loading on sign out`() {
         val viewModel =
             LogsViewModel(repository)
 
@@ -200,8 +234,11 @@ class LogsViewModelTest {
         assertNull(
             viewModel.errorMessage.value
         )
+        assertTrue(
+            viewModel.isListLoading.value
+        )
         assertFalse(
-            viewModel.isLoading.value
+            viewModel.isSaving.value
         )
     }
 }

@@ -1,9 +1,15 @@
 package com.thesis.fursight.feature.auth.data.repository
 
+import android.app.Activity
 import com.thesis.fursight.feature.auth.data.local.SessionStore
 import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
 import com.thesis.fursight.feature.auth.data.remote.SupabaseAuthDataSource
+import com.thesis.fursight.feature.auth.domain.model.AuthFailure
+import com.thesis.fursight.feature.auth.domain.model.GoogleSignInProfile
 import io.github.jan.supabase.auth.user.UserSession
+import io.github.jan.supabase.exceptions.HttpRequestException
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.http.HttpMethod
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -95,6 +101,115 @@ class DefaultAuthRepositoryTest {
         coVerify(exactly = 1) {
             sessionStore.setPersistence(true, session)
         }
+    }
+
+    private fun httpRequestException() = HttpRequestException(
+            "HTTP request to https://example.supabase.co/auth/v1/token " +
+                "(POST) failed with message: Unable to resolve host",
+            HttpRequestBuilder().apply {
+                method = HttpMethod.Post
+            }
+        )
+
+    @Test
+    fun `sign in reports no connection for supabase http request failure`() = runTest {
+        // This is the exact wrapper supabase-kt 3.0.2 throws when DNS resolution
+        // fails. It extends Exception (not IOException) and has no nested cause,
+        // so an IOException-only check silently misses it.
+        coEvery { authDataSource.signInWithEmail(any(), any()) } throws
+            httpRequestException()
+
+        val result = repository.signIn("user@example.com", "StrongPass9!")
+
+        assertTrue(result.exceptionOrNull() is AuthFailure.NetworkUnavailable)
+    }
+
+    @Test
+    fun `sign up reports no connection for supabase http request failure`() = runTest {
+        coEvery { authDataSource.signUpWithEmail(any(), any()) } throws
+            httpRequestException()
+
+        val result = repository.signUp("user@example.com", "StrongPass9!")
+
+        assertTrue(result.exceptionOrNull() is AuthFailure.NetworkUnavailable)
+    }
+
+    @Test
+    fun `sign in reports no connection when host lookup fails`() = runTest {
+        coEvery { authDataSource.signInWithEmail(any(), any()) } throws
+            java.net.UnknownHostException("api.supabase.co")
+
+        val result = repository.signIn("user@example.com", "StrongPass9!")
+
+        assertTrue(result.exceptionOrNull() is AuthFailure.NetworkUnavailable)
+    }
+
+    @Test
+    fun `sign in reports no connection when socket connect fails`() = runTest {
+        coEvery { authDataSource.signInWithEmail(any(), any()) } throws
+            java.net.ConnectException("Failed to connect to /10.0.2.16")
+
+        val result = repository.signIn("user@example.com", "StrongPass9!")
+
+        assertTrue(result.exceptionOrNull() is AuthFailure.NetworkUnavailable)
+    }
+
+    @Test
+    fun `sign in reports no connection when transport failure is nested`() = runTest {
+        val wrapped = IllegalStateException(
+            "supabase-kt request failed",
+            java.net.SocketTimeoutException("timeout")
+        )
+        coEvery { authDataSource.signInWithEmail(any(), any()) } throws wrapped
+
+        val result = repository.signIn("user@example.com", "StrongPass9!")
+
+        assertTrue(result.exceptionOrNull() is AuthFailure.NetworkUnavailable)
+    }
+
+    @Test
+    fun `sign up reports no connection when transport fails`() = runTest {
+        coEvery { authDataSource.signUpWithEmail(any(), any()) } throws
+            java.net.UnknownHostException("api.supabase.co")
+
+        val result = repository.signUp("user@example.com", "StrongPass9!")
+
+        assertTrue(result.exceptionOrNull() is AuthFailure.NetworkUnavailable)
+    }
+
+    @Test
+    fun `google sign in reports no connection when transport fails`() = runTest {
+        val activity = mockk<Activity>()
+        coEvery { googleSignInManager.signIn(activity) } returns Result.failure(
+            java.net.UnknownHostException("accounts.google.com")
+        )
+
+        val result = repository.signInWithGoogle(activity)
+
+        assertTrue(result.exceptionOrNull() is AuthFailure.NetworkUnavailable)
+    }
+
+    @Test
+    fun `google sign in keeps non network failures unmapped`() = runTest {
+        val activity = mockk<Activity>()
+        coEvery { googleSignInManager.signIn(activity) } returns Result.failure(
+            IllegalStateException("Received invalid credential type")
+        )
+
+        val result = repository.signInWithGoogle(activity)
+
+        assertTrue(result.isFailure)
+        assertFalse(result.exceptionOrNull() is AuthFailure)
+    }
+
+    @Test
+    fun `sign in keeps unmapped failures as the original exception`() = runTest {
+        coEvery { authDataSource.signInWithEmail(any(), any()) } throws
+            IllegalStateException("unexpected")
+
+        val result = repository.signIn("user@example.com", "StrongPass9!")
+
+        assertTrue(result.exceptionOrNull() is IllegalStateException)
     }
 
     @Test

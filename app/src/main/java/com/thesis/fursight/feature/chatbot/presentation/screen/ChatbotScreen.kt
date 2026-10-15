@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.chatbot.presentation.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +34,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,12 +46,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatComposer
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatHistoryScreen
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatMessageList
+import com.thesis.fursight.feature.chatbot.presentation.components.ChatSkeleton
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatbotTopBar
 import com.thesis.fursight.feature.chatbot.presentation.components.PetPickerBottomSheet
+import com.thesis.fursight.feature.chatbot.presentation.components.shouldShowChatbotSkeleton
+import com.thesis.fursight.feature.chatbot.presentation.components.shouldShowSuggestedPrompts
 import com.thesis.fursight.feature.chatbot.presentation.state.QuickScope
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
 import coil.compose.AsyncImage
@@ -57,12 +66,11 @@ import org.koin.androidx.compose.koinViewModel
 fun ChatbotScreen(
     onBack: () -> Unit,
     initialPetId: String? = null,
+    aiSuggestionsEnabled: Boolean = true,
     vm: ChatbotViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
     val pets by vm.pets.collectAsState()
-    val selectedPetId by vm.selectedPetId.collectAsState()
-    val lastActivePetId by vm.lastActivePetId.collectAsState()
     val messages by vm.messages.collectAsState()
     val conversations by vm.conversations.collectAsState()
     val activeConversationId by vm.activeConversationId.collectAsState()
@@ -79,18 +87,19 @@ fun ChatbotScreen(
     var quickScope by rememberSaveable { mutableStateOf(QuickScope.CUSTOM) }
     var showPetPicker by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var hasSubmittedMessage by rememberSaveable { mutableStateOf(false) }
     var initialSelectionApplied by rememberSaveable(initialPetId) { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
 
-    LaunchedEffect(pets, selectedPetId, lastActivePetId) {
+    BackHandler(enabled = !showPetPicker) {
+        if (showHistory) showHistory = false else onBack()
+    }
+
+    LaunchedEffect(pets, initialPetId) {
         if (!initialSelectionApplied && initialPetId != null && pets.any { it.id == initialPetId }) {
             selectedPetIds = setOf(initialPetId)
             initialSelectionApplied = true
-        }
-        if (selectedPetIds.isEmpty() && pets.isNotEmpty() && !initialSelectionApplied) {
-            val preselected = initialPetId ?: selectedPetId ?: lastActivePetId
-            if (preselected != null && pets.any { it.id == preselected }) {
-                selectedPetIds = setOf(preselected)
-            }
         }
         val validIds = pets.map { it.id }.toSet()
         selectedPetIds = selectedPetIds.filterTo(linkedSetOf()) { it in validIds }
@@ -108,12 +117,26 @@ fun ChatbotScreen(
 
     val applyScope: (QuickScope) -> Unit = { scope ->
         quickScope = scope
+        initialSelectionApplied = true
         selectedPetIds = when (scope) {
             QuickScope.ALL_PETS -> pets.map { it.id }.toSet()
             QuickScope.CATS -> pets.filter { it.species == Species.CAT }.map { it.id }.toSet()
             QuickScope.DOGS -> pets.filter { it.species == Species.DOG }.map { it.id }.toSet()
             QuickScope.CUSTOM -> selectedPetIds
         }
+    }
+
+    // Show ChatSkeleton when history loading and no conversations
+    val hasSelectedPets = selectedPetIds.isNotEmpty()
+    if (shouldShowChatbotSkeleton(
+        isHistoryLoading = isHistoryLoading,
+        hasConversations = conversations.isNotEmpty(),
+        isProfileOpen = showHistory,
+        hasSelectedPets = hasSelectedPets,
+        isLoadTimedOut = false,
+    )) {
+        ChatSkeleton(modifier = Modifier.fillMaxSize())
+        return
     }
 
     if (showHistory) {
@@ -124,6 +147,7 @@ fun ChatbotScreen(
             onNewChat = {
                 vm.newChat()
                 input = ""
+                hasSubmittedMessage = false
                 showHistory = false
             },
             onOpen = { id ->
@@ -132,6 +156,7 @@ fun ChatbotScreen(
                     initialSelectionApplied = true
                     quickScope = QuickScope.CUSTOM
                     input = ""
+                    hasSubmittedMessage = true
                     showHistory = false
                 }
             },
@@ -160,6 +185,7 @@ fun ChatbotScreen(
                     onNewChat = {
                         vm.newChat()
                         input = ""
+                        hasSubmittedMessage = false
                     }
                 )
             },
@@ -171,13 +197,15 @@ fun ChatbotScreen(
                     onSend = {
                         if (input.isNotBlank()) {
                             pendingDraft = input.trim()
+                            hasSubmittedMessage = true
                             vm.sendMessage(selectedPetIds, pendingDraft)
                             input = ""
                         }
                     },
                     isLoading = isAiLoading
                 )
-            }
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { padding ->
             Column(modifier = Modifier.fillMaxSize().padding(padding)) {
                 Row(
@@ -192,6 +220,7 @@ fun ChatbotScreen(
                     }
                     Surface(
                         onClick = { showPetPicker = true },
+                        enabled = !isAiLoading,
                         modifier = Modifier.weight(1f, fill = false),
                         shape = RoundedCornerShape(24.dp),
                         color = colors.primaryContainer.copy(alpha = 0.6f)
@@ -264,6 +293,16 @@ fun ChatbotScreen(
                     selectedPetIds = selectedPetIds,
                     messages = messages,
                     isAiLoading = isAiLoading,
+                    showSuggestedPrompts = shouldShowSuggestedPrompts(
+                        aiSuggestionsEnabled = aiSuggestionsEnabled,
+                        hasSubmittedMessage = hasSubmittedMessage,
+                        inputBlank = input.isBlank()
+                    ),
+                    onSuggestedPrompt = { input = it },
+                    onFeedback = vm::toggleFeedback,
+                    onCopied = {
+                        snackbarScope.launch { snackbarHostState.showSnackbar("Message copied") }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -279,9 +318,15 @@ fun ChatbotScreen(
                 onScopeSelected = applyScope,
                 onTogglePet = { petId ->
                     quickScope = QuickScope.CUSTOM
+                    initialSelectionApplied = true
                     selectedPetIds = if (petId in selectedPetIds) selectedPetIds - petId else selectedPetIds + petId
                 },
-                onClear = {
+                onGeneralSelected = {
+                    if (selectedPetIds.isNotEmpty()) {
+                        vm.newChat()
+                        input = ""
+                        hasSubmittedMessage = false
+                    }
                     quickScope = QuickScope.CUSTOM
                     selectedPetIds = emptySet()
                     initialSelectionApplied = true

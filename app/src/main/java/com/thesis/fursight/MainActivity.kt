@@ -1,6 +1,7 @@
 package com.thesis.fursight
 
 import android.os.Bundle
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +26,7 @@ import com.thesis.fursight.core.ui.theme.ThemeViewModel
 import com.thesis.fursight.feature.auth.presentation.screen.LoginScreen
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
+import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
 import com.thesis.fursight.feature.dashboard.presentation.screen.DashboardLoadingScreen
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
 import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
@@ -67,34 +69,53 @@ enum class BottomTab(
 private enum class LaunchState {
     SPLASH,
     LOGIN,
-    LOADING,
     DASHBOARD
 }
 
 class MainActivity : ComponentActivity() {
+    private var openNotifications by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openNotifications = intent?.getBooleanExtra("open_notifications", false) == true ||
+            intent?.hasExtra("notificationId") == true
         setContent {
-            AppRoot()
+            AppRoot(
+                openNotificationsOnLaunch = openNotifications,
+                onNotificationsOpened = { openNotifications = false }
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openNotifications = intent.getBooleanExtra("open_notifications", false) ||
+            intent.hasExtra("notificationId")
     }
 }
 
 @Composable
 fun AppRoot(
+    openNotificationsOnLaunch: Boolean = false,
+    onNotificationsOpened: () -> Unit = {},
     petsVm: PetsViewModel = koinViewModel(),
     logsVm: LogsViewModel = koinViewModel(),
     authVm: AuthViewModel = koinViewModel(),
     profileVm: ProfileViewModel = koinViewModel(),
-    themeVm: ThemeViewModel = koinViewModel()
+    themeVm: ThemeViewModel = koinViewModel(),
+    chatVm: ChatbotViewModel = koinViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val googleSignInActivity = context as? android.app.Activity
     val isLoggedIn = authVm.isLoggedIn.collectAsState().value
     val isSessionChecked =
         authVm.isSessionChecked.collectAsState().value
     val themePreference =
         themeVm.themePreference.collectAsState().value
     val authError = authVm.authError.collectAsState().value
+    val authNotice = authVm.authNotice.collectAsState().value
+    val resendSecondsRemaining =
+        authVm.resendSecondsRemaining.collectAsState().value
     val profileError =
         profileVm.state.collectAsState().value.errorMessage
     val isLoading = authVm.isLoading.collectAsState().value
@@ -106,10 +127,20 @@ fun AppRoot(
         authVm.pendingLinkingEmail.collectAsState().value
 
 
-    androidx.compose.runtime.LaunchedEffect(authError) {
+    var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
+    val splashStartTime = remember { System.currentTimeMillis() }
+    val minSplashDuration = 500L
+
+    // Auth errors are rendered inline by the login screen so they stay visible
+    // and are announced by TalkBack. Only surface them as a toast once the app
+    // has moved past the login screen (for example the dashboard password
+    // change, which has no inline form of its own).
+    LaunchedEffect(authError) {
         authError?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            authVm.clearError()
+            if (launchState != LaunchState.LOGIN) {
+                Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                authVm.clearError()
+            }
         }
     }
 
@@ -125,11 +156,6 @@ fun AppRoot(
     }
 
 
-    var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
-    val splashStartTime = remember { System.currentTimeMillis() }
-    val minSplashDuration = 500L
-
-
     LaunchedEffect(isSessionChecked, isLoggedIn) {
         if (launchState == LaunchState.SPLASH && isSessionChecked) {
 
@@ -139,7 +165,7 @@ fun AppRoot(
                 delay(remaining)
             }
 
-            launchState = if (isLoggedIn) LaunchState.LOADING else LaunchState.LOGIN
+            launchState = if (isLoggedIn) LaunchState.DASHBOARD else LaunchState.LOGIN
         }
     }
 
@@ -147,7 +173,7 @@ fun AppRoot(
     LaunchedEffect(emailAuthStep) {
         when (emailAuthStep) {
             EmailAuthStep.Complete -> {
-                launchState = LaunchState.LOADING
+                launchState = LaunchState.DASHBOARD
             }
             EmailAuthStep.LoginNeedsVerification -> {
 
@@ -179,16 +205,20 @@ fun AppRoot(
                                 onSuccess = {
                                     profileVm.refreshUserProfile {
                                         launchState =
-                                            LaunchState.LOADING
+                                            LaunchState.DASHBOARD
                                     }
                                 },
                                 onNeedsVerification = {}
                             )
                         }
                     },
-                    onRegister = { email, password ->
+                    onRegister = { email, password, rememberMe ->
                         if (!isLoading) {
-                            authVm.signUp(email, password) {}
+                            authVm.signUp(
+                                email = email,
+                                password = password,
+                                rememberMe = rememberMe
+                            ) {}
                         }
                     },
                     onVerifyOtp = { _, otp ->
@@ -196,7 +226,7 @@ fun AppRoot(
                             authVm.verifyRegistrationOtp(otp) {
                                 profileVm.refreshUserProfile {
                                     launchState =
-                                        LaunchState.LOADING
+                                        LaunchState.DASHBOARD
                                 }
                             }
                         }
@@ -205,8 +235,10 @@ fun AppRoot(
                         authVm.resendRegistrationOtp()
                     },
                     onGoogleSignIn = { rememberMe ->
-                        if (!isLoading) {
+                        val activity = googleSignInActivity
+                        if (!isLoading && activity != null) {
                             authVm.signInWithGoogle(
+                                activity = activity,
                                 rememberMe = rememberMe,
                                 onSuccess = {
                                         displayName,
@@ -215,7 +247,7 @@ fun AppRoot(
                                         displayName = displayName,
                                         avatarUrl = avatarUrl
                                     ) {
-                                        launchState = LaunchState.LOADING
+                                        launchState = LaunchState.DASHBOARD
                                     }
                                 }
                             )
@@ -248,32 +280,25 @@ fun AppRoot(
                     pendingRegistrationEmail = pendingEmailForOtp ?: "",
                     onVerifyPasswordAndLink = { email, password ->
                         authVm.verifyPasswordAndLinkGoogle(email, password) { success, _ ->
-                            if (success) launchState = LaunchState.LOADING
+                            if (success) launchState = LaunchState.DASHBOARD
                         }
                     },
                     pendingLinkingEmail = pendingLinkingEmail,
                     onCancelLinking = { authVm.cancelAccountLinking() },
-                    onBackToLoginFromOtp = { authVm.resetEmailAuth() }
-                )
-            }
-
-            LaunchState.LOADING -> {
-
-                DashboardLoadingScreen(
-                    onFinished = {
-                        launchState = LaunchState.DASHBOARD
-                    }
+                    onBackToLoginFromOtp = { authVm.resetEmailAuth() },
+                    authError = authError,
+                    authNotice = authNotice,
+                    resendSecondsRemaining = resendSecondsRemaining,
+                    isLoading = isLoading,
+                    onClearAuthError = { authVm.clearError() }
                 )
             }
 
             LaunchState.DASHBOARD -> {
 
-                LaunchedEffect(Unit) {
-                    petsVm.loadPets()
-                    logsVm.loadLogs()
-                }
-
                 DashboardScaffold(
+                    openNotificationsOnLaunch = openNotificationsOnLaunch,
+                    onNotificationsOpened = onNotificationsOpened,
                     petsVm = petsVm,
                     logsVm = logsVm,
                     authVm = authVm,
@@ -283,6 +308,7 @@ fun AppRoot(
                         petsVm.clearPets()
                         logsVm.clearLogs()
                         profileVm.clearUserProfile()
+                        chatVm.clearChat()
                         authVm.logout {
                             launchState = LaunchState.LOGIN
                         }

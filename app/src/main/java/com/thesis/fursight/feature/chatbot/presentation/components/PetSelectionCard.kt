@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,13 +55,12 @@ fun PetSelectionCard(
     val containerColor = if (selected) colors.primaryContainer else colors.surface
     val borderColor = if (selected) colors.primary else colors.outlineVariant
     val titleColor = if (selected) colors.onPrimaryContainer else colors.onSurface
-    val subtitleColor = if (selected) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant
-
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = Modifier
             .width(150.dp)
+            .semantics { stateDescription = if (selected) "Selected" else "Not selected" }
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -71,7 +72,7 @@ fun PetSelectionCard(
         shadowElevation = if (selected) 2.dp else 0.dp
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -79,22 +80,21 @@ fun PetSelectionCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) colors.primary.copy(alpha = 0.16f) else colors.surfaceContainerHigh
+                    color = if (selected) colors.primary.copy(alpha = 0.16f) else colors.surfaceContainerHigh,
+                    modifier = Modifier.size(72.dp)
                 ) {
                     if (pet.imageUri.isNullOrBlank()) {
                         Icon(
                             imageVector = Icons.Default.Pets,
                             contentDescription = null,
                             tint = if (selected) colors.primary else colors.onSurfaceVariant,
-                            modifier = Modifier.padding(14.dp)
+                            modifier = Modifier.padding(18.dp)
                         )
                     } else {
                         AsyncImage(
                             model = pet.imageUri,
-                            contentDescription = "Pet photo",
-                            modifier = Modifier
-                                .size(52.dp)
-                                .padding(2.dp),
+                            contentDescription = "${pet.name} photo",
+                            modifier = Modifier.size(72.dp),
                             contentScale = ContentScale.Crop
                         )
                     }
@@ -117,39 +117,13 @@ fun PetSelectionCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text(
                 text = pet.name.ifBlank { "Unnamed Pet" },
                 style = MaterialTheme.typography.titleSmall,
                 color = titleColor,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = pet.species.name.lowercase().replaceFirstChar { it.uppercase() },
-                style = MaterialTheme.typography.bodySmall,
-                color = subtitleColor
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            val details = buildString {
-                if (pet.breed.isNotBlank()) append(pet.breed)
-                if (pet.birthDateMillis > 0) {
-                    if (isNotBlank()) append(" • ")
-                    append("${pet.birthDateMillis}y")
-                }
-            }
-
-            Text(
-                text = if (details.isBlank()) "Tap to select" else details,
-                style = MaterialTheme.typography.labelSmall,
-                color = subtitleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

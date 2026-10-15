@@ -3,7 +3,9 @@ package com.thesis.fursight.feature.users.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.core.domain.CurrentUserProvider
-import com.thesis.fursight.core.model.AuthProvider
+import com.thesis.fursight.feature.users.data.local.UserPreferencesStore
+import com.thesis.fursight.feature.users.domain.model.AuthProvider
+import com.thesis.fursight.feature.users.domain.model.UserPreferences
 import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
 import com.thesis.fursight.feature.users.presentation.state.ProfileUiState
@@ -16,10 +18,18 @@ import kotlinx.coroutines.launch
 
 class ProfileViewModel(
     private val currentUserProvider: CurrentUserProvider,
-    private val profileRepository: UserProfileRepository
+    private val profileRepository: UserProfileRepository,
+    private val preferencesStore: UserPreferencesStore
 ) : ViewModel() {
     private val isLoading = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
+
+    val preferences: StateFlow<UserPreferences> = preferencesStore.preferences
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = UserPreferences()
+        )
 
     val state: StateFlow<ProfileUiState> = combine(
         profileRepository.profile,
@@ -96,6 +106,12 @@ class ProfileViewModel(
         }
     }
 
+    fun updatePreferences(preferences: UserPreferences) {
+        viewModelScope.launch {
+            preferencesStore.save(preferences)
+        }
+    }
+
     fun uploadAvatar(imageUri: String, onComplete: (String?) -> Unit = {}) {
         viewModelScope.launch {
             val user = currentUserProvider.getCurrentUser()
@@ -124,6 +140,30 @@ class ProfileViewModel(
                     isLoading.value = false
                     errorMessage.value = error.message ?: "Failed to upload image."
                     onComplete(null)
+                }
+        }
+    }
+
+    fun deleteAccount(onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val user = currentUserProvider.getCurrentUser()
+            if (user == null) {
+                errorMessage.value = "No authenticated user."
+                onComplete(false)
+                return@launch
+            }
+            isLoading.value = true
+            profileRepository.deleteAccount()
+                .onSuccess {
+                    profileRepository.clearCachedProfile()
+                    isLoading.value = false
+                    onComplete(true)
+                }
+                .onFailure {
+                    isLoading.value = false
+                    errorMessage.value =
+                        "Your account could not be deleted. Please try again."
+                    onComplete(false)
                 }
         }
     }

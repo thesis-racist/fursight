@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.dashboard.presentation.screen
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,38 +19,46 @@ import com.thesis.fursight.core.ui.logging.quicklog.PremiumQuickLogSheet
 import com.thesis.fursight.core.ui.logging.quicklog.VaccineLogAction
 import com.thesis.fursight.feature.dashboard.presentation.components.FullScreenPetProfile
 import com.thesis.fursight.feature.dashboard.presentation.components.HomeContent
+import com.thesis.fursight.feature.dashboard.presentation.components.HomeSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
+import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpAction
 import org.koin.androidx.compose.koinViewModel
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.buildCareQuests
+import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowHomeSkeleton
 import java.time.LocalDate
 
 @Composable
 internal fun HomeScreen(
     pets: List<Pet>,
     logs: List<LogEntry>,
+    isPetsLoading: Boolean = false,
+    isLogsLoading: Boolean = false,
+    isLoadTimedOut: Boolean = false,
     onSelectPet: (String) -> Unit,
     onUpdatePet: (Pet) -> Unit,
     onAddLog: (LogDraft, () -> Unit) -> Unit,
     onUpdateLog: (LogEntry, () -> Unit) -> Unit,
     onDeleteLog: (String) -> Unit,
+    onLogsRefresh: () -> Unit,
     onGoManage: () -> Unit,
     onOpenAi: (String?) -> Unit,
     onOpenVaccination: (Pet, String, String?, LogType) -> Unit,
     onViewAll: () -> Unit,
-    initialPetId: String? = null,
-    onInitialPetOpened: () -> Unit = {},
+    openPetLogsId: String?,
+    onOpenPetLogs: (String) -> Unit,
+    onClosePetLogs: () -> Unit,
     today: LocalDate = LocalDate.now(),
     careVm: HomeCareViewModel = koinViewModel()
 ) {
     val upcomingCare by careVm.items.collectAsState()
     val isCareLoading by careVm.isLoading.collectAsState()
     val hasCareError by careVm.hasError.collectAsState()
+    val isSavingFollowUp by careVm.isSavingFollowUp.collectAsState()
+    val followUpError by careVm.followUpError.collectAsState()
     LaunchedEffect(today) { careVm.refresh() }
-    var selectedPet by remember {
-        mutableStateOf<Pet?>(null)
-    }
+    val selectedPet = pets.firstOrNull { it.id == openPetLogsId }
     var quickLogPet by remember {
         mutableStateOf<Pet?>(null)
     }
@@ -68,27 +77,38 @@ internal fun HomeScreen(
         buildCareQuests(careCards, upcomingCare, today)
     }
 
-    LaunchedEffect(initialPetId, pets) {
-        if (initialPetId != null) {
-            selectedPet = pets.firstOrNull { it.id == initialPetId }
-            onInitialPetOpened()
+    if (selectedPet == null) {
+        val showSkeleton = shouldShowHomeSkeleton(
+            isPetsLoading = isPetsLoading,
+            isLogsLoading = isLogsLoading,
+            isCareLoading = isCareLoading,
+            hasPets = pets.isNotEmpty(),
+            hasLogs = logs.isNotEmpty(),
+            hasUpcomingCare = upcomingCare.isNotEmpty(),
+            isProfileOpen = false,
+            isLoadTimedOut = isLoadTimedOut,
+        )
+        Crossfade(targetState = showSkeleton, label = "Home skeleton") { loading ->
+            if (loading) {
+                HomeSkeleton()
+            } else {
+                HomeContent(
+                    cards = careCards,
+                    quests = quests,
+                    today = today,
+                    isCareLoading = isCareLoading,
+                    hasCareError = hasCareError,
+                    onGoManage = onGoManage,
+                    onOpenAi = { onOpenAi(null) },
+                    onViewAll = onViewAll,
+                    onPetSelected = { card ->
+                        onSelectPet(card.pet.id)
+                        onOpenPetLogs(card.pet.id)
+                    },
+                )
+            }
         }
     }
-
-    HomeContent(
-        cards = careCards,
-        quests = quests,
-        today = today,
-        isCareLoading = isCareLoading,
-        hasCareError = hasCareError,
-        onGoManage = onGoManage,
-        onOpenAi = { onOpenAi(null) },
-        onViewAll = onViewAll,
-        onPetSelected = { card ->
-            onSelectPet(card.pet.id)
-            selectedPet = card.pet
-        }
-    )
 
     selectedPet?.let { pet ->
         val latestPet =
@@ -98,22 +118,23 @@ internal fun HomeScreen(
             pet = latestPet,
             pets = pets,
             logs = logs,
+            upcomingCare = upcomingCare,
             careCard = careCards.firstOrNull { it.pet.id == latestPet.id },
             today = today,
             savedMessage = savedMessage,
+            isSavingFollowUp = isSavingFollowUp,
+            followUpError = followUpError,
             onSavedMessageShown = { savedMessage = null },
             onClose = {
-                selectedPet = null
+                onClosePetLogs()
                 savedMessage = null
             },
             onAskAi = {
                 onSelectPet(latestPet.id)
-                selectedPet = null
                 onOpenAi(latestPet.id)
             },
             onOpenVaccinations = {
                 onSelectPet(latestPet.id)
-                selectedPet = null
                 onOpenVaccination(latestPet, "", null, LogType.VACCINE)
             },
             onEditLog = {
@@ -122,7 +143,6 @@ internal fun HomeScreen(
             onReviewLog = { log ->
                 if (log.type == LogType.VACCINE || log.type == LogType.DEWORM) {
                     onSelectPet(latestPet.id)
-                    selectedPet = null
                     onOpenVaccination(latestPet, "", log.id, log.type)
                 } else {
                     quickLogPet = latestPet
@@ -140,10 +160,19 @@ internal fun HomeScreen(
             onDeleteLog = {
                 onDeleteLog(it.id)
             },
+            onOpenFollowUp = careVm::clearFollowUpError,
+            onSaveFollowUp = { update, onSaved ->
+                careVm.recordFollowUp(update) {
+                    onLogsRefresh()
+                    savedMessage = if (update.action == CareFollowUpAction.COMPLETED)
+                        "Care follow-up saved for ${latestPet.name}"
+                    else "New care date saved for ${latestPet.name}"
+                    onSaved()
+                }
+            },
             onLogClick = { logType ->
                 if (logType == ProfileQuickLogType.VaccineDeworm) {
                     onSelectPet(latestPet.id)
-                    selectedPet = null
                     onOpenVaccination(latestPet, "", null, LogType.VACCINE)
                 } else {
                     quickLogPet = latestPet

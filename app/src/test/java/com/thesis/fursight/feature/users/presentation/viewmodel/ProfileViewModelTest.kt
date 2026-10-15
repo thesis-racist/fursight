@@ -1,8 +1,10 @@
 package com.thesis.fursight.feature.users.presentation.viewmodel
 
 import com.thesis.fursight.core.domain.CurrentUserProvider
-import com.thesis.fursight.core.model.AuthProvider
 import com.thesis.fursight.core.model.AuthenticatedUser
+import com.thesis.fursight.feature.users.data.local.UserPreferencesStore
+import com.thesis.fursight.feature.users.domain.model.AuthProvider
+import com.thesis.fursight.feature.users.domain.model.UserPreferences
 import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
 import com.thesis.fursight.test.MainDispatcherRule
@@ -35,13 +37,19 @@ class ProfileViewModelTest {
     private val repository = mockk<UserProfileRepository>().also { repository ->
         every { repository.profile } returns profileFlow
     }
+    private val preferencesStore = mockk<UserPreferencesStore>().also { store ->
+        every { store.preferences } returns MutableStateFlow(UserPreferences())
+    }
+
+    private fun viewModel() =
+        ProfileViewModel(currentUserProvider, repository, preferencesStore)
 
     @Test
     fun `should expose cached profile`() = runTest {
         val profile = testProfile()
         profileFlow.value = profile
         every { currentUserProvider.getCurrentUser() } returns null
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = viewModel()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect()
         }
@@ -54,7 +62,7 @@ class ProfileViewModelTest {
     fun `should complete refresh without repository call when no user exists`() = runTest {
         every { currentUserProvider.getCurrentUser() } returns null
         var completed = false
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = viewModel()
 
         viewModel.refreshUserProfile { completed = true }
         advanceUntilIdle()
@@ -70,7 +78,7 @@ class ProfileViewModelTest {
         coEvery { repository.cacheUserProfile(any()) } returns Unit
         coEvery { repository.upsertUserProfile(any()) } returns Result.success(Unit)
         var completed = false
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = viewModel()
 
         viewModel.saveGoogleUserProfile(
             displayName = "Google User",
@@ -97,7 +105,7 @@ class ProfileViewModelTest {
         coEvery { repository.updateDisplayName("user-1", "New Name") } returns
             Result.failure(IllegalStateException("offline"))
         var succeeded: Boolean? = null
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = viewModel()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect()
         }
@@ -107,6 +115,27 @@ class ProfileViewModelTest {
 
         assertFalse(succeeded ?: true)
         assertEquals("Failed to update display name.", viewModel.state.value.errorMessage)
+        assertFalse(viewModel.state.value.isLoading)
+    }
+
+    @Test
+    fun `should complete blank display name update without failure`() = runTest {
+        every { currentUserProvider.getCurrentUser() } returns
+            AuthenticatedUser("user-1", "user@example.com")
+        coEvery { repository.updateDisplayName("user-1", "   ") } returns
+            Result.success(Unit)
+        coEvery { repository.getUserProfile("user-1") } returns Result.success(testProfile())
+        var succeeded: Boolean? = null
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect()
+        }
+
+        viewModel.updateDisplayName("   ") { succeeded = it }
+        advanceUntilIdle()
+
+        assertTrue(succeeded ?: false)
+        assertNull(viewModel.state.value.errorMessage)
         assertFalse(viewModel.state.value.isLoading)
     }
 
@@ -121,7 +150,7 @@ class ProfileViewModelTest {
         } returns Result.success(Unit)
         coEvery { repository.getUserProfile("user-1") } returns Result.success(testProfile())
         var result: String? = null
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = viewModel()
 
         viewModel.uploadAvatar("content://image") { result = it }
         advanceUntilIdle()
@@ -131,10 +160,93 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun `should clear cached profile after successful account deletion`() = runTest {
+        every { currentUserProvider.getCurrentUser() } returns
+            AuthenticatedUser("user-1", "user@example.com")
+        coEvery { repository.deleteAccount() } returns Result.success(Unit)
+        coEvery { repository.clearCachedProfile() } returns Unit
+        var succeeded: Boolean? = null
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect()
+        }
+
+        viewModel.deleteAccount { succeeded = it }
+        advanceUntilIdle()
+
+        assertTrue(succeeded ?: false)
+        assertNull(viewModel.state.value.errorMessage)
+        assertFalse(viewModel.state.value.isLoading)
+        coVerify(exactly = 1) { repository.deleteAccount() }
+        coVerify(exactly = 1) { repository.clearCachedProfile() }
+    }
+
+    @Test
+    fun `should keep profile and expose error when account deletion fails`() = runTest {
+        every { currentUserProvider.getCurrentUser() } returns
+            AuthenticatedUser("user-1", "user@example.com")
+        coEvery { repository.deleteAccount() } returns
+            Result.failure(IllegalStateException("offline"))
+        var succeeded: Boolean? = null
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.collect()
+        }
+
+        viewModel.deleteAccount { succeeded = it }
+        advanceUntilIdle()
+
+        assertFalse(succeeded ?: true)
+        assertEquals(
+            "Your account could not be deleted. Please try again.",
+            viewModel.state.value.errorMessage
+        )
+        assertFalse(viewModel.state.value.isLoading)
+        coVerify(exactly = 0) { repository.clearCachedProfile() }
+    }
+
+    @Test
+    fun `should persist updated preferences`() = runTest {
+        coEvery { preferencesStore.save(any()) } returns Unit
+        val viewModel = viewModel()
+
+        viewModel.updatePreferences(
+            UserPreferences(
+                notificationsEnabled = false,
+                remindersEnabled = true,
+                aiSuggestionsEnabled = false
+            )
+        )
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            preferencesStore.save(
+                UserPreferences(
+                    notificationsEnabled = false,
+                    remindersEnabled = true,
+                    aiSuggestionsEnabled = false
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `should expose stored preferences as defaults`() = runTest {
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.preferences.collect()
+        }
+
+        assertTrue(viewModel.preferences.value.notificationsEnabled)
+        assertTrue(viewModel.preferences.value.remindersEnabled)
+        assertTrue(viewModel.preferences.value.aiSuggestionsEnabled)
+    }
+
+    @Test
     fun `should clear profile and error`() = runTest {
         every { currentUserProvider.getCurrentUser() } returns null
         coEvery { repository.clearCachedProfile() } returns Unit
-        val viewModel = ProfileViewModel(currentUserProvider, repository)
+        val viewModel = viewModel()
 
         viewModel.clearUserProfile()
         viewModel.clearError()

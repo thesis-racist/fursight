@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,32 +19,51 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.core.security.PasswordPolicy
+import com.thesis.fursight.core.security.EmailPolicy
+import com.thesis.fursight.core.security.PasswordStrengthPolicy
 
 @Composable
 fun RegisterForm(
     onCreateAccount: (String, String) -> Unit,
-    onGoogleSignIn: (Boolean) -> Unit,
-    onBackToLogin: () -> Unit
+    onGoogleSignIn: () -> Unit,
+    onBackToLogin: () -> Unit,
+    authError: String? = null,
+    authNotice: String? = null
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
+    var isEmailFocused by remember { mutableStateOf(false) }
+    var emailWasFocused by remember { mutableStateOf(false) }
 
-    val passwordError = PasswordPolicy.validationError(password)
+    val emailError = EmailPolicy.validationError(email)
+    val showEmailError =
+        !isEmailFocused && emailWasFocused &&
+            email.isNotBlank() && emailError != null
     val canRegister =
         email.isNotBlank() &&
-            passwordError == null &&
-            password == confirm
+            emailError == null &&
+            password.isNotBlank() &&
+            password == confirm &&
+            PasswordStrengthPolicy.meetsPolicy(password)
+    val passwordsMismatch = confirm.isNotBlank() && password != confirm
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AuthTextField(
             value = email,
             onValueChange = { email = it },
             label = "Email",
-            keyboardType = KeyboardType.Email
+            keyboardType = KeyboardType.Email,
+            isError = showEmailError,
+            supportingText = if (showEmailError) emailError else null,
+            onFocusChanged = { focused ->
+                isEmailFocused = focused
+                if (focused) {
+                    emailWasFocused = true
+                }
+            }
         )
 
         AuthTextField(
@@ -58,6 +76,8 @@ fun RegisterForm(
             onTogglePassword = { showPassword = !showPassword }
         )
 
+        PasswordStrengthMeter(password = password)
+
         AuthTextField(
             value = confirm,
             onValueChange = { confirm = it },
@@ -65,37 +85,30 @@ fun RegisterForm(
             keyboardType = KeyboardType.Password,
             isPassword = true,
             showPassword = showConfirm,
-            onTogglePassword = { showConfirm = !showConfirm }
+            onTogglePassword = { showConfirm = !showConfirm },
+            isError = passwordsMismatch,
+            supportingText = if (passwordsMismatch) "Passwords do not match" else null
         )
 
-        if (password.isNotBlank() && passwordError != null) {
-            Text(
-                text = passwordError,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        } else if (confirm.isNotBlank() && password != confirm) {
-            Text(
-                text = "Passwords do not match",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
+        if (authNotice != null) {
+            AuthNoticeBanner(message = authNotice)
+        }
+
+        if (authError != null) {
+            AuthErrorBanner(message = authError)
         }
 
         Button(
             onClick = { onCreateAccount(email.trim(), password) },
             modifier = Modifier.fillMaxWidth(),
             enabled = canRegister,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF14B8A6),
-                contentColor = Color.Black
-            ),
+            colors = authButtonColors(),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("Create account", fontWeight = FontWeight.ExtraBold)
         }
 
-        GoogleButton(onClick = { onGoogleSignIn(true) })
+        GoogleButton(onClick = onGoogleSignIn)
 
         TextButton(
             onClick = onBackToLogin,

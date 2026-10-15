@@ -1,9 +1,11 @@
 package com.thesis.fursight.feature.pets.di
 
 import com.thesis.fursight.feature.pets.data.local.PetLocalCache
+import com.thesis.fursight.feature.pets.data.remote.SupabaseBreedDataSource
 import com.thesis.fursight.feature.pets.data.remote.SupabasePetDataSource
 import com.thesis.fursight.feature.pets.data.remote.SupabaseVaccinationDataSource
 import com.thesis.fursight.feature.pets.data.repository.DefaultPetRepository
+import com.thesis.fursight.feature.pets.domain.repository.BreedCatalogRepository
 import com.thesis.fursight.feature.pets.domain.repository.PetRepository
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
@@ -27,9 +29,11 @@ val petModule = module {
             context = get()
         )
     }
+    single<BreedCatalogRepository> { SupabaseBreedDataSource(auth = get(), client = get()) }
     viewModel {
         PetsViewModel(
-            petRepository = get()
+            petRepository = get(),
+            breedCatalogRepository = get()
         )
     }
     single<VaccinationRepository> { SupabaseVaccinationDataSource(auth = get(), postgrest = get()) }

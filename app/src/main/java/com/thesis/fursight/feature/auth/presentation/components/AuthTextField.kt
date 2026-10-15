@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -26,7 +27,10 @@ fun AuthTextField(
     keyboardType: KeyboardType,
     isPassword: Boolean = false,
     showPassword: Boolean = false,
-    onTogglePassword: (() -> Unit)? = null
+    onTogglePassword: (() -> Unit)? = null,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    onFocusChanged: ((Boolean) -> Unit)? = null
 ) {
     OutlinedTextField(
         value = value,
@@ -46,7 +50,20 @@ fun AuthTextField(
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth(),
+        isError = isError,
+        supportingText = {
+            if (supportingText != null) {
+                Text(
+                    supportingText,
+                    color = if (isError) AUTH_ERROR_COLOR else Color.White.copy(alpha = 0.75f)
+                )
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focus ->
+                onFocusChanged?.invoke(focus.isFocused)
+            },
         shape = RoundedCornerShape(14.dp),
         colors = authFieldColors()
     )

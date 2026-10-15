@@ -1,7 +1,8 @@
 package com.thesis.fursight.feature.auth.domain.repository
 
+import android.app.Activity
 import com.thesis.fursight.core.domain.CurrentUserProvider
-import com.thesis.fursight.core.model.GoogleSignInProfile
+import com.thesis.fursight.feature.auth.domain.model.GoogleSignInProfile
 
 interface AuthRepository : CurrentUserProvider {
     suspend fun signIn(email: String, password: String): Result<Unit>
@@ -15,7 +16,7 @@ interface AuthRepository : CurrentUserProvider {
     suspend fun updatePasswordWithMetadata(newPassword: String): Result<Unit>
     suspend fun verifyOtp(email: String, otp: String): Result<Unit>
     suspend fun resendConfirmationEmail(email: String): Result<Unit>
-    suspend fun signInWithGoogle(): Result<GoogleSignInProfile>
+    suspend fun signInWithGoogle(activity: Activity): Result<GoogleSignInProfile>
     suspend fun linkGoogleIdentity(): Result<Unit>
     fun isGoogleUser(): Boolean
     fun hasPassword(): Boolean

@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.users.presentation.screen
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -13,15 +14,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.ui.theme.ThemePreference
 import com.thesis.fursight.feature.users.domain.model.UserProfile
+import com.thesis.fursight.feature.users.presentation.components.DeleteAccountDialog
 import com.thesis.fursight.feature.users.presentation.components.PasswordEditorDialog
 import com.thesis.fursight.feature.users.presentation.components.ProfileAccountSection
 import com.thesis.fursight.feature.users.presentation.components.ProfileActionsSection
@@ -38,16 +44,19 @@ internal fun ProfileScreen(
     notificationsEnabled: Boolean,
     remindersEnabled: Boolean,
     aiSuggestionsEnabled: Boolean,
+    errorMessage: String? = null,
     hasPassword: Boolean = false,
     hasGoogleIdentity: Boolean = false,
     onBack: () -> Unit,
-    onSaveProfile: (String) -> Unit,
+    onDisplayNameCommit: (String) -> Unit,
     onUploadAvatar: (Uri) -> Unit,
     onThemeChange: (ThemePreference) -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
     onRemindersChange: (Boolean) -> Unit,
     onAiSuggestionsChange: (Boolean) -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit = {},
+    isDeletingAccount: Boolean = false,
     onAddPassword: (
         currentPassword: String?,
         newPassword: String,
@@ -56,9 +65,10 @@ internal fun ProfileScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
+    val focusManager = LocalFocusManager.current
 
     val displayName =
-        userProfile?.getDisplayNameOrDefault() ?: "Pet Owner"
+        userProfile?.getDisplayNameOrDefault().orEmpty()
     val email = userProfile?.email ?: ""
     val avatarUrl = userProfile?.avatarUrl
 
@@ -66,7 +76,30 @@ internal fun ProfileScreen(
         mutableStateOf(displayName)
     }
 
+    var committedName by remember(displayName) {
+        mutableStateOf(displayName)
+    }
+
+    fun commitDisplayName() {
+        val trimmed = editedName.trim()
+        if (trimmed == committedName) {
+            return
+        }
+        committedName = trimmed
+        onDisplayNameCommit(trimmed)
+    }
+
+    fun handleDisplayNameFocusChange(focused: Boolean) {
+        if (!focused) {
+            commitDisplayName()
+        }
+    }
+
     var showPasswordDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var showDeleteDialog by remember {
         mutableStateOf(false)
     }
 
@@ -76,6 +109,18 @@ internal fun ProfileScreen(
         uri?.let(onUploadAvatar)
     }
 
+    BackHandler(enabled = editedName.trim() != committedName) {
+        commitDisplayName()
+        onBack()
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(errorMessage) {
+        val message = errorMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = colors.background,
@@ -83,6 +128,9 @@ internal fun ProfileScreen(
             ProfileTopBar(
                 onBack = onBack
             )
+        },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState)
         }
     ) { padding ->
         Column(
@@ -108,6 +156,11 @@ internal fun ProfileScreen(
                 displayName = editedName,
                 onDisplayNameChange = {
                     editedName = it
+                },
+                onDisplayNameFocusChange = ::handleDisplayNameFocusChange,
+                onDisplayNameDone = {
+                    commitDisplayName()
+                    focusManager.clearFocus()
                 },
                 email = email,
                 hasPassword = hasPassword,
@@ -138,16 +191,27 @@ internal fun ProfileScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             ProfileActionsSection(
-                onSave = {
-                    onSaveProfile(
-                        editedName.trim().ifBlank { displayName }
-                    )
-                },
-                onSignOut = onSignOut
+                onSignOut = onSignOut,
+                onDeleteAccount = {
+                    showDeleteDialog = true
+                }
             )
 
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showDeleteDialog) {
+        DeleteAccountDialog(
+            isDeleting = isDeletingAccount,
+            onDismiss = {
+                showDeleteDialog = false
+            },
+            onConfirm = {
+                showDeleteDialog = false
+                onDeleteAccount()
+            }
+        )
     }
 
     if (showPasswordDialog) {

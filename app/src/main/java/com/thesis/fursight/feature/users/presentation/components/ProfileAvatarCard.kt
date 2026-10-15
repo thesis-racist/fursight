@@ -121,7 +121,7 @@ internal fun ProfileAvatarCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = displayName.ifBlank { "Pet Owner" },
+                text = displayName,
                 color = colors.onSurface,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
