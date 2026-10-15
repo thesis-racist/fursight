@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import com.thesis.fursight.feature.chatbot.presentation.components.ChatSkeleton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -124,15 +125,7 @@ internal fun ChatHistoryScreen(
                 )
             )
             when {
-                isLoading -> Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                    Text("Loading conversations…", modifier = Modifier.padding(top = 14.dp),
-                        color = colors.onSurfaceVariant)
-                }
+                isLoading -> ChatSkeleton(modifier = Modifier.fillMaxWidth())
                 visible.isEmpty() -> Column(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

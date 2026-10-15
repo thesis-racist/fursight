@@ -28,7 +28,7 @@ class PasswordEditorDialogTest {
     private fun setContent(hasPassword: Boolean = false) {
         composeRule.setContent {
             AppTheme {
-                PasswordEditorDialog(
+                PasswordEditorForm(
                     hasPassword = hasPassword,
                     onDismiss = {},
                     onSubmit = { _, _, _ -> }

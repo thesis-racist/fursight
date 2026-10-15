@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +72,30 @@ class PetsViewModelTest {
 
         assertNull(viewModel.state.value.errorMessage)
     }
+
+    @Test
+    fun `should expose initial loading before first load`() = runTest {
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
+        runCurrent()
+
+        assertTrue(viewModel.state.value.isLoading)
+    }
+
+    @Test
+    fun `should not start a duplicate pet load while one is active`() = runTest {
+        coEvery { repository.getPetsForCurrentUser() } coAnswers {
+            delay(500)
+            Result.success(emptyList())
+        }
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
+
+        viewModel.loadPets()
+        viewModel.loadPets()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.getPetsForCurrentUser() }
+    }
+
 
     @Test
     fun `should create pet when upsert id does not exist`() = runTest {
@@ -153,6 +178,7 @@ class PetsViewModelTest {
 
         verify(exactly = 1) { repository.clearPets() }
         assertNull(viewModel.state.value.errorMessage)
+        assertTrue(viewModel.state.value.isLoading)
     }
 
     @Test

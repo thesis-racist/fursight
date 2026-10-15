@@ -51,8 +51,10 @@ import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatComposer
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatHistoryScreen
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatMessageList
+import com.thesis.fursight.feature.chatbot.presentation.components.ChatSkeleton
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatbotTopBar
 import com.thesis.fursight.feature.chatbot.presentation.components.PetPickerBottomSheet
+import com.thesis.fursight.feature.chatbot.presentation.components.shouldShowChatbotSkeleton
 import com.thesis.fursight.feature.chatbot.presentation.components.shouldShowSuggestedPrompts
 import com.thesis.fursight.feature.chatbot.presentation.state.QuickScope
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
@@ -122,6 +124,19 @@ fun ChatbotScreen(
             QuickScope.DOGS -> pets.filter { it.species == Species.DOG }.map { it.id }.toSet()
             QuickScope.CUSTOM -> selectedPetIds
         }
+    }
+
+    // Show ChatSkeleton when history loading and no conversations
+    val hasSelectedPets = selectedPetIds.isNotEmpty()
+    if (shouldShowChatbotSkeleton(
+        isHistoryLoading = isHistoryLoading,
+        hasConversations = conversations.isNotEmpty(),
+        isProfileOpen = showHistory,
+        hasSelectedPets = hasSelectedPets,
+        isLoadTimedOut = false,
+    )) {
+        ChatSkeleton(modifier = Modifier.fillMaxSize())
+        return
     }
 
     if (showHistory) {

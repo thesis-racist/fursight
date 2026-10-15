@@ -39,6 +39,7 @@ import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
 import com.thesis.fursight.feature.pets.presentation.components.ManagePetsCollection
 import com.thesis.fursight.feature.pets.presentation.components.PetEditorBottomSheet
+import com.thesis.fursight.feature.pets.presentation.components.PetsSkeleton
 import com.thesis.fursight.feature.pets.presentation.components.SearchAndViewBar
 import com.thesis.fursight.feature.pets.presentation.state.ManagePetsViewMode
 
@@ -58,6 +59,7 @@ fun ManagePetsScreen(
     onAddPetOpened: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
+    val isLoading = pets.isEmpty()
 
     var editorOpen by remember { mutableStateOf(false) }
     var editingPet by remember { mutableStateOf<Pet?>(null) }
@@ -87,6 +89,11 @@ fun ManagePetsScreen(
                     pet.name.contains(query, ignoreCase = true) ||
                     pet.breed.contains(query, ignoreCase = true))
         }
+    }
+
+    if (isLoading) {
+        PetsSkeleton(modifier = Modifier.fillMaxSize())
+        return
     }
 
     Scaffold(

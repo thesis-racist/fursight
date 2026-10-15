@@ -69,7 +69,6 @@ enum class BottomTab(
 private enum class LaunchState {
     SPLASH,
     LOGIN,
-    LOADING,
     DASHBOARD
 }
 
@@ -166,7 +165,7 @@ fun AppRoot(
                 delay(remaining)
             }
 
-            launchState = if (isLoggedIn) LaunchState.LOADING else LaunchState.LOGIN
+            launchState = if (isLoggedIn) LaunchState.DASHBOARD else LaunchState.LOGIN
         }
     }
 
@@ -174,7 +173,7 @@ fun AppRoot(
     LaunchedEffect(emailAuthStep) {
         when (emailAuthStep) {
             EmailAuthStep.Complete -> {
-                launchState = LaunchState.LOADING
+                launchState = LaunchState.DASHBOARD
             }
             EmailAuthStep.LoginNeedsVerification -> {
 
@@ -206,7 +205,7 @@ fun AppRoot(
                                 onSuccess = {
                                     profileVm.refreshUserProfile {
                                         launchState =
-                                            LaunchState.LOADING
+                                            LaunchState.DASHBOARD
                                     }
                                 },
                                 onNeedsVerification = {}
@@ -227,7 +226,7 @@ fun AppRoot(
                             authVm.verifyRegistrationOtp(otp) {
                                 profileVm.refreshUserProfile {
                                     launchState =
-                                        LaunchState.LOADING
+                                        LaunchState.DASHBOARD
                                 }
                             }
                         }
@@ -248,7 +247,7 @@ fun AppRoot(
                                         displayName = displayName,
                                         avatarUrl = avatarUrl
                                     ) {
-                                        launchState = LaunchState.LOADING
+                                        launchState = LaunchState.DASHBOARD
                                     }
                                 }
                             )
@@ -281,7 +280,7 @@ fun AppRoot(
                     pendingRegistrationEmail = pendingEmailForOtp ?: "",
                     onVerifyPasswordAndLink = { email, password ->
                         authVm.verifyPasswordAndLinkGoogle(email, password) { success, _ ->
-                            if (success) launchState = LaunchState.LOADING
+                            if (success) launchState = LaunchState.DASHBOARD
                         }
                     },
                     pendingLinkingEmail = pendingLinkingEmail,
@@ -295,21 +294,7 @@ fun AppRoot(
                 )
             }
 
-            LaunchState.LOADING -> {
-
-                DashboardLoadingScreen(
-                    onFinished = {
-                        launchState = LaunchState.DASHBOARD
-                    }
-                )
-            }
-
             LaunchState.DASHBOARD -> {
-
-                LaunchedEffect(Unit) {
-                    petsVm.loadPets()
-                    logsVm.loadLogs()
-                }
 
                 DashboardScaffold(
                     openNotificationsOnLaunch = openNotificationsOnLaunch,

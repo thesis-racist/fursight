@@ -31,6 +31,24 @@ class HomeCareViewModelTest {
     )
 
     @Test
+    fun `initial care load starts in loading state`() = runTest {
+        val viewModel = HomeCareViewModel(FakeUpcomingCareRepository())
+
+        assertTrue(viewModel.isLoading.value)
+    }
+
+    @Test
+    fun `clearing care resets to loading for next sign in`() = runTest {
+        val viewModel = HomeCareViewModel(FakeUpcomingCareRepository())
+        advanceUntilIdle()
+
+        viewModel.clearUpcomingCare()
+
+        assertTrue(viewModel.items.value.isEmpty())
+        assertTrue(viewModel.isLoading.value)
+    }
+
+    @Test
     fun `saving follow up refreshes care and notifies the log screen`() = runTest {
         val repository = FakeUpcomingCareRepository()
         val viewModel = HomeCareViewModel(repository)
