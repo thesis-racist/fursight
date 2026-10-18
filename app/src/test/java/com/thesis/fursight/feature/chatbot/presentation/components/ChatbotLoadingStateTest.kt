@@ -121,4 +121,16 @@ class ChatbotLoadingStateTest {
         )
     }
 
+    @Test
+    fun `should hide skeleton on settled empty refresh even while reloading`() {
+        assertFalse(
+            shouldShowChatbotSkeleton(
+                isHistoryLoading = true,
+                hasConversations = false,
+                isProfileOpen = false,
+                hasLoadedHistory = true,
+            ),
+        )
+    }
+
 }

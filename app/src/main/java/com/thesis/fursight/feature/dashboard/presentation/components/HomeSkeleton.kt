@@ -1,11 +1,5 @@
 package com.thesis.fursight.feature.dashboard.presentation.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import com.thesis.fursight.core.ui.components.skeletonShimmer
 
 @Composable
 internal fun HomeSkeleton() {
@@ -94,7 +88,7 @@ private fun SkeletonPetCard() {
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .shimmerBars(),
+                        .skeletonShimmer(),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
@@ -102,14 +96,14 @@ private fun SkeletonPetCard() {
                             .width(140.dp)
                             .height(18.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .shimmerBars(),
+                            .skeletonShimmer(),
                     )
                     Box(
                         modifier = Modifier
                             .width(96.dp)
                             .height(13.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .shimmerBars(),
+                            .skeletonShimmer(),
                     )
                 }
             }
@@ -119,14 +113,14 @@ private fun SkeletonPetCard() {
                         .fillMaxWidth(0.7f)
                         .height(20.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .shimmerBars(),
+                        .skeletonShimmer(),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.9f)
                         .height(14.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .shimmerBars(),
+                        .skeletonShimmer(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
@@ -134,14 +128,14 @@ private fun SkeletonPetCard() {
                             .width(92.dp)
                             .height(32.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .shimmerBars(),
+                            .skeletonShimmer(),
                     )
                     Box(
                         modifier = Modifier
                             .width(72.dp)
                             .height(32.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .shimmerBars(),
+                            .skeletonShimmer(),
                     )
                 }
             }
@@ -169,14 +163,14 @@ private fun SkeletonQuestCard() {
                         .width(130.dp)
                         .height(22.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .shimmerBars(),
+                        .skeletonShimmer(),
                 )
                 Box(
                     modifier = Modifier
                         .width(90.dp)
                         .height(14.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .shimmerBars(),
+                        .skeletonShimmer(),
                 )
             }
             repeat(3) {
@@ -188,7 +182,7 @@ private fun SkeletonQuestCard() {
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .shimmerBars(),
+                            .skeletonShimmer(),
                     )
                     Column(
                         modifier = Modifier.weight(1f),
@@ -199,14 +193,14 @@ private fun SkeletonQuestCard() {
                                 .fillMaxWidth(0.85f)
                                 .height(15.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .shimmerBars(),
+                                .skeletonShimmer(),
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.55f)
                                 .height(12.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .shimmerBars(),
+                                .skeletonShimmer(),
                         )
                     }
                 }
@@ -235,33 +229,5 @@ private fun SkeletonAiDock(modifier: Modifier = Modifier) {
                 .height(44.dp),
         )
     }
-}
-
-@Composable
-private fun Modifier.shimmerBars(): Modifier {
-    val colors = MaterialTheme.colorScheme
-    val base = colors.surfaceVariant
-    val highlight = colors.surfaceContainerHighest
-    if (!rememberAmbientMotionEnabled()) {
-        return this.background(base)
-    }
-    val transition = rememberInfiniteTransition(label = "Home skeleton shimmer")
-    val shift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "Skeleton sweep",
-    )
-    val sweep = shift * 900f - 200f
-    return this.background(
-        Brush.linearGradient(
-            colors = listOf(base, highlight, base),
-            start = Offset(sweep - 220f, 0f),
-            end = Offset(sweep, 0f),
-        ),
-    )
 }
 

@@ -27,7 +27,6 @@ import com.thesis.fursight.feature.auth.presentation.screen.LoginScreen
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
-import com.thesis.fursight.feature.dashboard.presentation.screen.DashboardLoadingScreen
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
 import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
 import com.thesis.fursight.feature.users.presentation.viewmodel.ProfileViewModel

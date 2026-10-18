@@ -76,6 +76,7 @@ fun ChatbotScreen(
     val activeConversationId by vm.activeConversationId.collectAsState()
     val isAiLoading by vm.isLoading.collectAsState()
     val isHistoryLoading by vm.isHistoryLoading.collectAsState()
+    val hasLoadedHistory by vm.hasLoadedHistory.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
     val listState = rememberLazyListState()
     val pickerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -126,14 +127,14 @@ fun ChatbotScreen(
         }
     }
 
-    // Show ChatSkeleton when history loading and no conversations
+    // Show ChatSkeleton only before the first history load completes.
     val hasSelectedPets = selectedPetIds.isNotEmpty()
     if (shouldShowChatbotSkeleton(
         isHistoryLoading = isHistoryLoading,
         hasConversations = conversations.isNotEmpty(),
         isProfileOpen = showHistory,
         hasSelectedPets = hasSelectedPets,
-        isLoadTimedOut = false,
+        hasLoadedHistory = hasLoadedHistory,
     )) {
         ChatSkeleton(modifier = Modifier.fillMaxSize())
         return
@@ -142,7 +143,7 @@ fun ChatbotScreen(
     if (showHistory) {
         ChatHistoryScreen(
             conversations = conversations,
-            isLoading = isHistoryLoading,
+            isLoading = isHistoryLoading && !hasLoadedHistory,
             onBack = { showHistory = false },
             onNewChat = {
                 vm.newChat()

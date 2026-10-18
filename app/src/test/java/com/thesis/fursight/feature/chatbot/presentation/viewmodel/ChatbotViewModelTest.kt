@@ -149,6 +149,19 @@ class ChatbotViewModelTest {
         assertNull(viewModel.errorMessage.value)
         assertFalse(viewModel.isLoading.value)
         assertFalse(viewModel.isHistoryLoading.value)
+        assertFalse(viewModel.hasLoadedHistory.value)
+    }
+
+    @Test fun `refresh history latches loaded state`() = runTest {
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+
+        assertFalse(viewModel.hasLoadedHistory.value)
+
+        viewModel.refreshHistory()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.isHistoryLoading.value)
+        assertTrue(viewModel.hasLoadedHistory.value)
     }
 
     @Test fun `clear chat cancels an in-flight reply so it cannot leak into the next session`() = runTest {

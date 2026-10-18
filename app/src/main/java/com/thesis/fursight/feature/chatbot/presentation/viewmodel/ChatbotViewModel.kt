@@ -39,6 +39,9 @@ class ChatbotViewModel(
     private val _isHistoryLoading = MutableStateFlow(false)
     val isHistoryLoading: StateFlow<Boolean> = _isHistoryLoading.asStateFlow()
 
+    private val _hasLoadedHistory = MutableStateFlow(false)
+    val hasLoadedHistory: StateFlow<Boolean> = _hasLoadedHistory.asStateFlow()
+
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
@@ -105,6 +108,7 @@ class ChatbotViewModel(
                     }
             } finally {
                 _isHistoryLoading.value = false
+                _hasLoadedHistory.value = true
             }
         }
     }
@@ -124,6 +128,7 @@ class ChatbotViewModel(
                     .onFailure { _errorMessage.value = "Could not open that conversation." }
             } finally {
                 _isHistoryLoading.value = false
+                _hasLoadedHistory.value = true
             }
         }
     }
@@ -198,5 +203,6 @@ class ChatbotViewModel(
         _errorMessage.value = null
         _isLoading.value = false
         _isHistoryLoading.value = false
+        _hasLoadedHistory.value = false
     }
 }

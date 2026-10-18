@@ -6,10 +6,12 @@ internal fun shouldShowChatbotSkeleton(
     isProfileOpen: Boolean,
     hasSelectedPets: Boolean = false,
     isLoadTimedOut: Boolean = false,
+    hasLoadedHistory: Boolean = false,
 ): Boolean {
     if (isProfileOpen) return false
     if (isLoadTimedOut) return false
     if (hasConversations) return false
     if (hasSelectedPets) return false
+    if (hasLoadedHistory) return false
     return isHistoryLoading
 }
