@@ -15,9 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -128,10 +128,10 @@ internal fun CalendarAddSheet(
                     }
                 }.show()
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
                 Text(date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())),
                     modifier = Modifier.padding(start = 8.dp))
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null,
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null,
                     modifier = Modifier.padding(start = 8.dp))
             }
             OutlinedButton(onClick = {
@@ -140,7 +140,7 @@ internal fun CalendarAddSheet(
                 }, time.hour, time.minute, DateFormat.is24HourFormat(context)).show()
             }, modifier = Modifier.fillMaxWidth().testTag("calendar_time_button"),
                 shape = RoundedCornerShape(16.dp)) {
-                Icon(Icons.Default.AccessTime, contentDescription = null)
+                Icon(Icons.Rounded.AccessTime, contentDescription = null)
                 Text(time.format(CalendarTimeFormatter), modifier = Modifier.padding(start = 8.dp))
             }
             if (type == CalendarAddType.CARE) {

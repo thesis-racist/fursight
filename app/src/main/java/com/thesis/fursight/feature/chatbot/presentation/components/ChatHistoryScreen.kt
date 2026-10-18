@@ -16,11 +16,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatSkeleton
@@ -44,8 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -93,13 +91,13 @@ internal fun ChatHistoryScreen(
                 title = { Text("Your conversations", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to chat")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to chat")
                     }
                 },
                 actions = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         IconButton(onClick = onNewChat, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Default.EditNote, contentDescription = "New chat")
+                            Icon(Icons.Rounded.EditNote, contentDescription = "New chat")
                         }
                         Text("New chat", style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant)
@@ -114,7 +112,7 @@ internal fun ChatHistoryScreen(
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 placeholder = { Text("Search conversations") },
                 shape = RoundedCornerShape(20.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -132,7 +130,7 @@ internal fun ChatHistoryScreen(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Surface(shape = CircleShape, color = colors.primaryContainer.copy(alpha = 0.55f)) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null,
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null,
                             tint = colors.primary, modifier = Modifier.padding(16.dp).size(26.dp))
                     }
                     Spacer(Modifier.height(16.dp))
@@ -181,12 +179,10 @@ internal fun ChatHistoryScreen(
                                 ) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (colors.background.luminance() < 0.5f)
-                                            colors.secondaryContainer else Color(0xFFE9E3FF)
+                                        color = colors.tertiaryContainer
                                     ) {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null,
-                                            tint = if (colors.background.luminance() < 0.5f)
-                                                colors.onSecondaryContainer else Color(0xFF7665C8),
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null,
+                                            tint = colors.onTertiaryContainer,
                                             modifier = Modifier.padding(11.dp).size(20.dp))
                                     }
                                     Spacer(Modifier.width(12.dp))
@@ -210,7 +206,7 @@ internal fun ChatHistoryScreen(
                                         maxLines = 1
                                     )
                                     IconButton(onClick = { menuOpen = true }) {
-                                        Icon(Icons.Default.MoreVert, contentDescription = "Options for ${conversation.title}")
+                                        Icon(Icons.Rounded.MoreVert, contentDescription = "Options for ${conversation.title}")
                                     }
                                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                         DropdownMenuItem(text = { Text("Rename") }, onClick = {

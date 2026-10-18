@@ -14,11 +14,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -140,11 +140,11 @@ internal fun CalendarScreen(
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Icon(Icons.Default.Pets, contentDescription = null,
+                            Icon(Icons.Rounded.Pets, contentDescription = null,
                                 tint = colors.onSurfaceVariant, modifier = Modifier.size(19.dp))
                             Text(filterLabel, style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium)
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null,
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null,
                                 modifier = Modifier.size(18.dp))
                         }
                     }
@@ -192,7 +192,7 @@ internal fun CalendarScreen(
                         TextButton(onClick = { historyExpanded = !historyExpanded },
                             modifier = Modifier.fillMaxWidth()) {
                             Text(if (historyExpanded) "See less" else "See more")
-                            Icon(if (historyExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            Icon(if (historyExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                 contentDescription = null)
                         }
                     }
@@ -205,7 +205,7 @@ internal fun CalendarScreen(
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp),
             shape = RoundedCornerShape(20.dp), containerColor = colors.primary,
             contentColor = colors.onPrimary) {
-            Icon(Icons.Default.Add, contentDescription = "Add care date or note",
+            Icon(Icons.Rounded.Add, contentDescription = "Add care date or note",
                 modifier = Modifier.size(30.dp))
         }
 

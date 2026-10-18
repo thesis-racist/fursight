@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,7 +50,7 @@ internal fun AuthNoticeBanner(
             verticalAlignment = Alignment.Top
         ) {
             Icon(
-                imageVector = Icons.Filled.Info,
+                imageVector = Icons.Rounded.Info,
                 contentDescription = "Notice",
                 tint = AUTH_NOTICE_COLOR
             )

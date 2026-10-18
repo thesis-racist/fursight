@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Icon
@@ -45,7 +45,7 @@ fun AiFeedbackRow(
         ) {
             Icon(
                 imageVector = if (feedback == ChatFeedback.POSITIVE) {
-                    Icons.Filled.ThumbUp
+                    Icons.Rounded.ThumbUp
                 } else {
                     Icons.Outlined.ThumbUp
                 },
@@ -67,7 +67,7 @@ fun AiFeedbackRow(
         ) {
             Icon(
                 imageVector = if (feedback == ChatFeedback.NEGATIVE) {
-                    Icons.Filled.ThumbDown
+                    Icons.Rounded.ThumbDown
                 } else {
                     Icons.Outlined.ThumbDown
                 },
@@ -87,7 +87,7 @@ fun AiFeedbackRow(
                 .testTag("ai_copy"),
         ) {
             Icon(
-                imageVector = Icons.Outlined.ContentCopy,
+                imageVector = Icons.Rounded.ContentCopy,
                 contentDescription = "Copy response",
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),

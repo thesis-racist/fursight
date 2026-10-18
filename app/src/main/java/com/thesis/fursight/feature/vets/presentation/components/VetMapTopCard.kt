@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationSearching
+import androidx.compose.material.icons.rounded.LocationSearching
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,7 +40,7 @@ internal fun VetMapTopCard(clinicCount: Int) {
                 color = colors.primary.copy(alpha = 0.14f)
             ) {
                 Icon(
-                    imageVector = Icons.Default.LocationSearching,
+                    imageVector = Icons.Rounded.LocationSearching,
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.padding(8.dp)

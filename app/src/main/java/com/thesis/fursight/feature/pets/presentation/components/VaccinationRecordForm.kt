@@ -20,11 +20,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocalHospital
-import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -143,7 +143,7 @@ internal fun VaccinationRecordForm(
                 Box(Modifier.size(94.dp).clip(CircleShape)
                     .background(Brush.radialGradient(listOf(colors.primary.copy(alpha = 0.26f),
                         colors.primary.copy(alpha = 0.05f)))), contentAlignment = Alignment.Center) {
-                    Icon(if (isDeworming) Icons.Default.LocalHospital else Icons.Default.Shield,
+                    Icon(if (isDeworming) Icons.Rounded.LocalHospital else Icons.Rounded.Shield,
                         contentDescription = null,
                         modifier = Modifier.size(54.dp), tint = colors.primary)
                 }
@@ -227,7 +227,7 @@ internal fun VaccinationRecordForm(
                     value = provider,
                     onValueChange = { if (it.length <= 200) provider = it },
                     placeholder = { Text("Optional") },
-                    leadingIcon = { Icon(Icons.Default.LocalHospital, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.LocalHospital, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp)
@@ -254,7 +254,7 @@ internal fun VaccinationRecordForm(
                     value = notes,
                     onValueChange = { if (it.length <= 5000) notes = it },
                     placeholder = { Text("Optional details") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Notes, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 4,
@@ -265,7 +265,7 @@ internal fun VaccinationRecordForm(
             Surface(shape = RoundedCornerShape(17.dp), color = colors.surfaceVariant.copy(alpha = 0.6f)) {
                 Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Info, contentDescription = null,
+                    Icon(Icons.Rounded.Info, contentDescription = null,
                         tint = colors.primary, modifier = Modifier.size(18.dp))
                     Text("Set the next date from your vet's advice. FurSight won't guess a schedule.",
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -317,7 +317,7 @@ private fun DateField(value: String, onClick: () -> Unit) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = colors.primary)
+            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = colors.primary)
             Text(value, modifier = Modifier.weight(1f),
                 color = if (value == "Select date") colors.onSurfaceVariant else colors.onSurface)
         }

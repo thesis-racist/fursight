@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 
@@ -108,7 +108,7 @@ internal fun PetCareCarousel(
                     modifier = Modifier.align(Alignment.CenterEnd)
                 ) {
                     Text("View all")
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null,
                         modifier = Modifier.size(17.dp))
                 }
             }
@@ -135,11 +135,10 @@ internal fun PetCareCard(
     val colors = MaterialTheme.colorScheme
     val accent = careAccent(card.priority)
     val hasPhoto = !card.pet.imageUri.isNullOrBlank()
-    val headlineColor = if (hasPhoto) Color.White else colors.onSurface
-    val detailColor = if (hasPhoto) Color.White.copy(alpha = 0.9f) else colors.onSurfaceVariant
+    val headlineColor = if (hasPhoto) FursightTheme.colors.onImage else colors.onSurface
+    val detailColor = if (hasPhoto) FursightTheme.colors.onImage.copy(alpha = 0.9f) else colors.onSurfaceVariant
     val isAttentionCue = card.priority != CarePriority.ON_TRACK
     val pulse = careHintPulseState(enabled && isAttentionCue)
-    val isDark = colors.background.luminance() < 0.5f
 
     Surface(
         onClick = onClick,
@@ -185,7 +184,7 @@ internal fun PetCareCard(
                             listOf(
                                 Color.Black.copy(alpha = 0.08f),
                                 Color.Black.copy(alpha = 0.04f),
-                                Color(0xFF0B2030).copy(alpha = 0.88f)
+                                FursightTheme.colors.imageScrim.copy(alpha = 0.88f)
                             )
                         )
                     )
@@ -200,7 +199,7 @@ internal fun PetCareCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.Pets,
+                        Icons.Rounded.Pets,
                         contentDescription = null,
                         tint = accent.copy(alpha = 0.16f),
                         modifier = Modifier.size(150.dp)
@@ -224,8 +223,7 @@ internal fun PetCareCard(
                     },
                     shape = RoundedCornerShape(18.dp),
                     color = when {
-                        hasPhoto && isDark -> Color(0xFF172536).copy(alpha = 0.94f)
-                        hasPhoto -> Color.White.copy(alpha = 0.95f)
+                        hasPhoto -> colors.surface.copy(alpha = 0.94f)
                         else -> accent.copy(alpha = 0.17f)
                     }
                 ) {
@@ -235,7 +233,7 @@ internal fun PetCareCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            Icons.Default.Pets,
+                            Icons.Rounded.Pets,
                             contentDescription = null,
                             tint = accent,
                             modifier = Modifier.size(17.dp)
@@ -295,7 +293,7 @@ internal fun PetCareCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
                     }
                 }
             }
@@ -325,7 +323,7 @@ private fun EmptyPetCareCard(onAddPet: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.Pets,
+                imageVector = Icons.Rounded.Pets,
                 contentDescription = null,
                 tint = colors.primary,
                 modifier = Modifier.size(32.dp)
@@ -351,12 +349,11 @@ private fun EmptyPetCareCard(onAddPet: () -> Unit) {
 
 @Composable
 internal fun careAccent(priority: CarePriority): Color {
-    val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < 0.5f
+    val status = FursightTheme.colors
     return when (priority) {
-        CarePriority.ATTENTION -> if (dark) Color(0xFFFF8A75) else Color(0xFFB94F3D)
-        CarePriority.FOLLOW_UP -> if (dark) Color(0xFFFFC46A) else Color(0xFFA76100)
-        CarePriority.CHECK_IN -> if (dark) Color(0xFFB5ADFF) else Color(0xFF596ACB)
-        CarePriority.ON_TRACK -> colors.primary
+        CarePriority.ATTENTION -> status.attention
+        CarePriority.FOLLOW_UP -> status.warning
+        CarePriority.CHECK_IN -> status.info
+        CarePriority.ON_TRACK -> MaterialTheme.colorScheme.primary
     }
 }

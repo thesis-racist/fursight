@@ -24,9 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -142,7 +142,7 @@ internal fun AddEditPetSheet(
                         pendingCameraPath = capture.file.absolutePath
                         cameraLauncher.launch(capture.uri)
                     }) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null)
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("Take photo")
                     }
@@ -150,7 +150,7 @@ internal fun AddEditPetSheet(
                         showPhotoSource = false
                         imagePickerLauncher.launch("image/*")
                     }) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null)
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("Choose from gallery")
                     }
@@ -275,7 +275,7 @@ internal fun AddEditPetSheet(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onDismiss, enabled = !isSaving) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -308,7 +308,7 @@ internal fun AddEditPetSheet(
                 ) {
                     if (imageUri.isNullOrBlank()) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = "Add pet photo", tint = colors.onSurfaceVariant)
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = "Add pet photo", tint = colors.onSurfaceVariant)
                         }
                     } else {
                         AsyncImage(
@@ -325,7 +325,7 @@ internal fun AddEditPetSheet(
                     color = colors.primary
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = "Change pet photo", tint = colors.onPrimary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = "Change pet photo", tint = colors.onPrimary, modifier = Modifier.size(20.dp))
                     }
                 }
             }

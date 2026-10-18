@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -249,7 +249,7 @@ internal fun FullScreenPetProfile(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Pets, contentDescription = null,
+                            Icon(Icons.Rounded.Pets, contentDescription = null,
                                 tint = colors.primary)
                             Text(if (petLogs.isEmpty()) "No updates yet" else "No logs match this view",
                                 style = MaterialTheme.typography.titleMedium)

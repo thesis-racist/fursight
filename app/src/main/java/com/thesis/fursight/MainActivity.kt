@@ -8,10 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,25 +42,25 @@ enum class BottomTab(
 ) {
     Home(
         label = "Home",
-        icon = Icons.Filled.Home,
+        icon = Icons.Rounded.Home,
         title = "Home",
         subtitle = "Pet care at a glance"
     ),
     Calendar(
         label = "Calendar",
-        icon = Icons.Filled.DateRange,
+        icon = Icons.Rounded.DateRange,
         title = "Calendar",
         subtitle = "Logs and care history"
     ),
     Pets(
         label = "Pets",
-        icon = Icons.Filled.Pets,
+        icon = Icons.Rounded.Pets,
         title = "Pets",
         subtitle = "Manage pet profiles"
     ),
     Vets(
         label = "Vets",
-        icon = Icons.Filled.LocationOn,
+        icon = Icons.Rounded.LocationOn,
         title = "Vets",
         subtitle = "Nearby clinics"
     );
@@ -187,7 +187,10 @@ fun AppRoot(
         }
     }
 
-    AppTheme(themePreference = themePreference) {
+    AppTheme(
+        themePreference = themePreference,
+        systemBarsOverDarkContent = launchState != LaunchState.DASHBOARD
+    ) {
         when (launchState) {
             LaunchState.SPLASH -> {
 

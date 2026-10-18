@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,8 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
@@ -41,12 +39,7 @@ fun ChatBubble(
     val colors = MaterialTheme.colorScheme
     val isUser = message.role == ChatRole.USER
 
-    val isDark = colors.background.luminance() < 0.5f
-    val bubbleColor = when {
-        isUser -> if (isDark) colors.primaryContainer else Color(0xFFE5F5F1)
-        isDark -> colors.surfaceContainerHigh
-        else -> Color(0xFFF1EEFF)
-    }
+    val bubbleColor = if (isUser) colors.secondaryContainer else colors.surfaceContainerHigh
 
     AnimatedVisibility(
         visible = true,
@@ -66,13 +59,13 @@ fun ChatBubble(
                 if (!isUser) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isDark) colors.secondaryContainer else Color(0xFFE9E3FF),
+                        color = colors.tertiaryContainer,
                         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.3f))
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AutoAwesome,
+                            imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = if (isDark) colors.onSecondaryContainer else Color(0xFF7665C8),
+                            tint = colors.onTertiaryContainer,
                             modifier = Modifier
                                 .size(34.dp)
                                 .padding(7.dp)

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,7 +51,7 @@ internal fun VetClinicCard(
                 color = colors.primary.copy(alpha = 0.14f)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Pets,
+                    imageVector = Icons.Rounded.Pets,
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.padding(10.dp)

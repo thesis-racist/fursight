@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +38,7 @@ internal fun PetProfileTopBar(
             shadowElevation = 4.dp
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
+                Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "Back to Home",
                 modifier = Modifier.padding(12.dp)
             )
@@ -53,7 +53,7 @@ internal fun PetProfileTopBar(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = colors.primary)
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.primary)
                 Text("Ask AI", modifier = Modifier.padding(start = 5.dp), color = colors.primary)
             }
         }

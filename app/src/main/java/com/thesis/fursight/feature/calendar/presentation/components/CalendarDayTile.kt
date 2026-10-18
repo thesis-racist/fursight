@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,13 +27,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarMarker
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val Coral = Color(0xFFEF655B)
-private val Violet = Color(0xFF9A73E6)
+private val Coral: Color @Composable @ReadOnlyComposable get() = FursightTheme.colors.attention
+private val Violet: Color @Composable @ReadOnlyComposable get() = FursightTheme.colors.info
 private val SpokenDate = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())
 
 @Composable

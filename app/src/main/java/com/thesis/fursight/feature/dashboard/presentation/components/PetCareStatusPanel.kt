@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,10 +61,10 @@ internal fun PetCareStatusPanel(
         else -> null
     }
     val icon = when (card.priority) {
-        CarePriority.ATTENTION -> Icons.Default.PriorityHigh
-        CarePriority.FOLLOW_UP -> Icons.Default.Event
-        CarePriority.CHECK_IN -> Icons.Default.Event
-        CarePriority.ON_TRACK -> Icons.Default.Check
+        CarePriority.ATTENTION -> Icons.Rounded.PriorityHigh
+        CarePriority.FOLLOW_UP -> Icons.Rounded.Event
+        CarePriority.CHECK_IN -> Icons.Rounded.Event
+        CarePriority.ON_TRACK -> Icons.Rounded.Check
     }
 
     Surface(
@@ -94,7 +93,7 @@ internal fun PetCareStatusPanel(
                     modifier = Modifier.size(39.dp).background(accent, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = Color.White,
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.size(23.dp))
                 }
             }
@@ -134,7 +133,7 @@ internal fun PetCareStatusPanel(
             if (actionLabel != null) {
                 TextButton(onClick = onAction) {
                     Text(actionLabel, maxLines = 1)
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null,
                         modifier = Modifier.size(16.dp))
                 }
             }

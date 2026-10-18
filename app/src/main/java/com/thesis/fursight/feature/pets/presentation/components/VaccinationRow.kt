@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,7 +42,7 @@ fun VaccinationRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Shield, contentDescription = null, tint = colors.primary)
+            Icon(Icons.Rounded.Shield, contentDescription = null, tint = colors.primary)
 
             Spacer(modifier = Modifier.width(8.dp))
 
@@ -60,7 +60,7 @@ fun VaccinationRow(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            if (isAvailable) Icon(Icons.Default.ChevronRight, contentDescription = null,
+            if (isAvailable) Icon(Icons.Rounded.ChevronRight, contentDescription = null,
                 tint = colors.onSurfaceVariant)
         }
     }

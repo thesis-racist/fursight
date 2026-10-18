@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,9 +48,9 @@ internal fun PetLogCard(
     val noteText = log.note.ifBlank { "No details provided." }
 
     val logIconVector: ImageVector? = when (log.type) {
-        DataLogType.WEIGHT -> Icons.Default.ShowChart
-        DataLogType.VACCINE -> Icons.Default.Vaccines
-        DataLogType.DEWORM -> Icons.Default.Vaccines
+        DataLogType.WEIGHT -> Icons.Rounded.ShowChart
+        DataLogType.VACCINE -> Icons.Rounded.Vaccines
+        DataLogType.DEWORM -> Icons.Rounded.Vaccines
         else -> null
     }
 
@@ -114,7 +114,7 @@ internal fun PetLogCard(
                                 }
                                 else -> {
                                     Icon(
-                                        imageVector = Icons.Default.Pets,
+                                        imageVector = Icons.Rounded.Pets,
                                         contentDescription = typeText,
                                         tint = colors.primary,
                                         modifier = Modifier.size(24.dp)
