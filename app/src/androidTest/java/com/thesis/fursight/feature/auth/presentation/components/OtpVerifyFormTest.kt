@@ -1,6 +1,17 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -156,5 +167,93 @@ class OtpVerifyFormTest {
         setContentWithCooldown(30)
 
         composeRule.onNodeWithText("Change email").assertIsEnabled()
+    }
+
+    private fun setContentCapturing(
+        captured: MutableList<String>,
+        fontScale: Float = 1f,
+        widthDp: Int = 360
+    ) {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale)
+            ) {
+                AppTheme {
+                    Box(Modifier.width(widthDp.dp)) {
+                        OtpVerifyForm(
+                            email = "owner@example.com",
+                            isSixDigit = true,
+                            onVerify = { captured += it },
+                            onResend = {},
+                            onChangeEmail = {},
+                            onBackToLogin = {}
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private val codeField get() = composeRule.onNode(hasSetTextAction())
+
+    @Test
+    fun test_otp_typing_six_digits_verifies_once() {
+        val captured = mutableListOf<String>()
+        setContentCapturing(captured)
+
+        codeField.performTextInput("123456")
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("123456"), captured)
+    }
+
+    @Test
+    fun test_otp_pasting_a_code_fills_every_box() {
+        val captured = mutableListOf<String>()
+        setContentCapturing(captured)
+
+        codeField.performTextInput("482913")
+
+        listOf("4", "8", "2", "9", "1", "3").forEach {
+            composeRule.onNodeWithText(it).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun test_otp_ignores_non_digits_and_extra_characters() {
+        val captured = mutableListOf<String>()
+        setContentCapturing(captured)
+
+        codeField.performTextInput("12ab34-5678")
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("123456"), captured)
+    }
+
+    @Test
+    fun test_otp_backspace_removes_the_last_digit() {
+        val captured = mutableListOf<String>()
+        setContentCapturing(captured)
+
+        codeField.performTextInput("12345")
+        codeField.performTextReplacement("1234")
+
+        composeRule.onNodeWithText("5").assertDoesNotExist()
+        composeRule.onNodeWithText("4").assertIsDisplayed()
+        composeRule.onNodeWithText("Verify").assertIsNotEnabled()
+        assertEquals(emptyList<String>(), captured)
+    }
+
+    @Test
+    fun test_otp_all_six_digits_visible_on_narrow_width_with_large_font() {
+        val captured = mutableListOf<String>()
+        setContentCapturing(captured, fontScale = 1.5f, widthDp = 300)
+
+        codeField.performTextInput("987654")
+
+        listOf("9", "8", "7", "6", "5", "4").forEach {
+            composeRule.onNodeWithText(it).assertIsDisplayed()
+        }
     }
 }

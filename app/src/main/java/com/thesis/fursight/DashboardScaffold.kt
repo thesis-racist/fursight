@@ -125,7 +125,8 @@ internal fun DashboardScaffold(
     authVm: AuthViewModel,
     profileVm: ProfileViewModel,
     themeVm: ThemeViewModel,
-    onRequireLogin: () -> Unit
+    onRequireLogin: () -> Unit,
+    onAccountDeleted: () -> Unit = {}
 ) {
 
     val context = LocalContext.current
@@ -354,6 +355,7 @@ internal fun DashboardScaffold(
                 onDeleteAccount = {
                     profileVm.deleteAccount { success ->
                         if (success) {
+                            onAccountDeleted()
                             petsVm.clearPets()
                             logsVm.clearLogs()
                             careVm.clearUpcomingCare()

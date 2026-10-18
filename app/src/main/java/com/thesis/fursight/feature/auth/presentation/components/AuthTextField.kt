@@ -13,7 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -45,7 +45,7 @@ fun AuthTextField(
                     Icon(
                         imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         contentDescription = "Toggle password",
-                        tint = Color.White.copy(alpha = 0.85f)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -55,7 +55,7 @@ fun AuthTextField(
             if (supportingText != null) {
                 Text(
                     supportingText,
-                    color = if (isError) AUTH_ERROR_COLOR else Color.White.copy(alpha = 0.75f)
+                    color = if (isError) authErrorColor() else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },

@@ -15,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -38,8 +37,8 @@ internal fun AuthErrorBanner(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = AUTH_ERROR_COLOR.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, AUTH_ERROR_COLOR.copy(alpha = 0.55f)),
+        color = authErrorColor().copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, authErrorColor().copy(alpha = 0.55f)),
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Assertive }
@@ -52,11 +51,11 @@ internal fun AuthErrorBanner(
             Icon(
                 imageVector = Icons.Rounded.Warning,
                 contentDescription = "Error",
-                tint = AUTH_ERROR_COLOR
+                tint = authErrorColor()
             )
             Text(
                 text = message,
-                color = Color.White.copy(alpha = 0.96f),
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium
             )
         }

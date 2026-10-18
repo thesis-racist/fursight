@@ -6,7 +6,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
 
 /**
  * The opt-in "Remember me" control on the login form.
@@ -26,11 +26,11 @@ internal fun RememberMeCheckbox(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = CheckboxDefaults.colors(
-                checkedColor = Color(0xFF14B8A6),
-                uncheckedColor = Color.White.copy(alpha = 0.70f),
-                checkmarkColor = Color.Black
+                checkedColor = MaterialTheme.colorScheme.primary,
+                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                checkmarkColor = MaterialTheme.colorScheme.onPrimary
             )
         )
-        Text("Remember me", color = Color.White.copy(alpha = 0.90f))
+        Text("Remember me", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
