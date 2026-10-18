@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -36,7 +35,6 @@ import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.core.util.PetWeightAssessment
 import com.thesis.fursight.core.util.PetWeightStatus
-import java.util.Locale
 
 @Composable
 internal fun PetCareStatusPanel(
@@ -68,6 +66,8 @@ internal fun PetCareStatusPanel(
     }
 
     Surface(
+        onClick = onAction,
+        enabled = actionLabel != null,
         modifier = modifier.fillMaxWidth().graphicsLayer {
             scaleX = 1f + pulse * 0.005f
             scaleY = 1f + pulse * 0.005f
@@ -117,7 +117,7 @@ internal fun PetCareStatusPanel(
                     ?.takeUnless { it.status == PetWeightStatus.NO_REFERENCE }
                     ?.let { assessment ->
                         Text(
-                            weightAssessmentLabel(assessment, card.pet.species.name.lowercase()),
+                            weightAssessmentLabel(assessment),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (assessment.status == PetWeightStatus.ABOVE_EXPECTED_RANGE ||
                                 assessment.status == PetWeightStatus.BELOW_EXPECTED_RANGE) {
@@ -129,30 +129,43 @@ internal fun PetCareStatusPanel(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-            }
-            if (actionLabel != null) {
-                TextButton(onClick = onAction) {
-                    Text(actionLabel, maxLines = 1)
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null,
-                        modifier = Modifier.size(16.dp))
+                if (actionLabel != null) {
+                    Surface(
+                        modifier = Modifier.padding(top = 8.dp),
+                        shape = CircleShape,
+                        color = accent
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                actionLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.surface,
+                                maxLines = 1
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = colors.surface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-private fun weightAssessmentLabel(assessment: PetWeightAssessment, species: String): String {
-    val status = when (assessment.status) {
-        PetWeightStatus.BELOW_EXPECTED_RANGE -> "Weight is below the typical breed range"
-        PetWeightStatus.WITHIN_EXPECTED_RANGE -> "Weight is within the typical breed range"
-        PetWeightStatus.ABOVE_EXPECTED_RANGE -> if (assessment.expectedRange == null) {
-            "Weight is unusually high for a $species"
-        } else {
-            "Weight is above the typical breed range"
-        }
-        PetWeightStatus.GROWING -> "Still growing; adult breed range not applied"
-        PetWeightStatus.NO_REFERENCE -> "No breed weight range available"
+private fun weightAssessmentLabel(assessment: PetWeightAssessment): String =
+    when (assessment.status) {
+        PetWeightStatus.BELOW_EXPECTED_RANGE -> "Weight is low"
+        PetWeightStatus.WITHIN_EXPECTED_RANGE -> "Weight looks good"
+        PetWeightStatus.ABOVE_EXPECTED_RANGE -> "Weight is high"
+        PetWeightStatus.GROWING -> "Still growing"
+        PetWeightStatus.NO_REFERENCE -> ""
     }
-    val range = assessment.expectedRange ?: return status
-    return "$status (${String.format(Locale.US, "%.1f–%.1f kg", range.minimumKg, range.maximumKg)})"
-}

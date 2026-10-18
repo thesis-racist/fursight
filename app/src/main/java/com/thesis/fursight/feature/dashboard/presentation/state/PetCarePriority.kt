@@ -96,15 +96,15 @@ internal fun prioritizePetsForCare(
             when (assessment.status) {
                 PetWeightStatus.BELOW_EXPECTED_RANGE -> CareSignal(
                     70,
-                    "${pet.name}'s recorded weight is below the typical range for this breed and age.",
+                    "${pet.name}'s weight looks low for this breed.",
                     latestWeightLog?.id
                 )
                 PetWeightStatus.ABOVE_EXPECTED_RANGE -> CareSignal(
                     70,
                     if (assessment.expectedRange == null) {
-                        "${pet.name}'s recorded weight is unusually high for a ${pet.species.name.lowercase()}."
+                        "${pet.name}'s weight looks unusually high."
                     } else {
-                        "${pet.name}'s recorded weight is above the typical range for this breed and age."
+                        "${pet.name}'s weight looks high for this breed."
                     },
                     latestWeightLog?.id
                 )

@@ -61,8 +61,6 @@ import coil.compose.AsyncImage
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.media.createCameraCapture
-import com.thesis.fursight.core.util.PetWeightStatus
-import com.thesis.fursight.core.util.assessPetWeight
 import com.thesis.fursight.core.util.formatPetAge
 import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
 import java.util.Calendar
@@ -161,25 +159,6 @@ internal fun AddEditPetSheet(
     }
 
     val weightValue: Double? = weightText.toDoubleOrNull()
-    val weightAssessment = remember(species, breed, birthDateMillis, weightValue, breedCatalog) {
-        if (weightValue == null || !weightValue.isFinite() || weightValue <= 0) {
-            null
-        } else {
-            assessPetWeight(
-                pet = Pet(
-                    id = initialPet?.id.orEmpty(),
-                    species = species,
-                    name = name,
-                    breed = breed,
-                    sex = sex,
-                    birthDateMillis = birthDateMillis,
-                    weightKg = weightValue
-                ),
-                expectedRange = breedCatalog?.weightRangeFor(species, breed),
-                today = java.time.LocalDate.now()
-            )
-        }
-    }
     val hasUnsavedChanges = initialPet?.let { pet ->
         species != pet.species || name != pet.name || breed != pet.breed ||
             sex != pet.sex || birthDateMillis != pet.birthDateMillis ||
@@ -413,17 +392,13 @@ internal fun AddEditPetSheet(
                     label = "Weight (kg) · optional",
                     keyboardType = KeyboardType.Decimal,
                     isError = weightText.isNotBlank() && (weightValue == null || !weightValue.isFinite() || weightValue <= 0),
-                    supportingText = when {
-                        weightText.isNotBlank() && (weightValue == null || !weightValue.isFinite() || weightValue <= 0) ->
-                            "Enter a weight above zero"
-                        else -> when (weightAssessment?.status) {
-                            PetWeightStatus.BELOW_EXPECTED_RANGE -> "Below the typical adult range for this breed and age"
-                            PetWeightStatus.WITHIN_EXPECTED_RANGE -> "Within the typical adult range for this breed and age"
-                            PetWeightStatus.ABOVE_EXPECTED_RANGE -> "Above the typical range; consider a veterinary check"
-                            PetWeightStatus.GROWING -> "Still growing; adult breed range is not applied"
-                            PetWeightStatus.NO_REFERENCE -> "No breed range available; only extreme weights can be flagged"
-                            null -> null
-                        }
+                    supportingText = if (
+                        weightText.isNotBlank() &&
+                        (weightValue == null || !weightValue.isFinite() || weightValue <= 0)
+                    ) {
+                        "Enter a weight above zero"
+                    } else {
+                        null
                     }
                 )
 
