@@ -38,6 +38,41 @@ class SupabaseVaccinationDataSource(
             Unit
         }
     }
+
+    override suspend fun updateRecord(record: VaccinationRecord): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val userId = auth.currentUserOrNull()?.id ?: error("User is not signed in")
+            val updatedRows = postgrest.from("medical_records")
+                .update(record.toRow(userId)) {
+                    select()
+                    filter {
+                        eq("id", record.id)
+                        eq("user_id", userId)
+                        eq("pet_id", record.petId)
+                    }
+                }
+                .decodeList<VaccinationRow>()
+            check(updatedRows.size == 1) { "Care record was not found." }
+            Unit
+        }
+    }
+
+    override suspend fun deleteRecord(recordId: String, petId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val userId = auth.currentUserOrNull()?.id ?: error("User is not signed in")
+                val deletedRows = postgrest.from("medical_records").delete {
+                    select()
+                    filter {
+                        eq("id", recordId)
+                        eq("user_id", userId)
+                        eq("pet_id", petId)
+                    }
+                }.decodeList<VaccinationRow>()
+                check(deletedRows.size == 1) { "Care record was not found." }
+                Unit
+            }
+        }
 }
 
 @Serializable

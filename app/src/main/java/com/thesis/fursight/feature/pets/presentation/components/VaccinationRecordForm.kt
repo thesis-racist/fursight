@@ -69,6 +69,7 @@ internal fun VaccinationRecordForm(
     vaccine: VaccineOption?,
     availableVaccines: List<VaccineOption>,
     recordType: PassportRecordType,
+    record: VaccinationRecord? = null,
     formSession: Int,
     initialNote: String,
     isSaving: Boolean,
@@ -78,16 +79,30 @@ internal fun VaccinationRecordForm(
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val isDeworming = recordType == PassportRecordType.DEWORMING
-    val formKey = vaccine?.name ?: recordType.name
-    var dateGiven by rememberSaveable(pet.id, formKey, formSession) { mutableStateOf(LocalDate.now().toString()) }
-    var nextDue by rememberSaveable(pet.id, formKey, formSession) { mutableStateOf<String?>(null) }
-    var provider by rememberSaveable(pet.id, formKey, formSession) { mutableStateOf("") }
-    var notes by rememberSaveable(pet.id, formKey, formSession) { mutableStateOf(initialNote) }
+    val isCustomVaccine = !isDeworming && record?.let { savedRecord ->
+        availableVaccines.none { it.name == savedRecord.vaccineName }
+    } == true
+    val formKey = record?.id ?: vaccine?.name ?: recordType.name
+    var dateGiven by rememberSaveable(pet.id, formKey, formSession) {
+        mutableStateOf(record?.dateGiven?.toString() ?: LocalDate.now().toString())
+    }
+    var nextDue by rememberSaveable(pet.id, formKey, formSession) {
+        mutableStateOf(record?.nextDueOn?.toString())
+    }
+    var provider by rememberSaveable(pet.id, formKey, formSession) {
+        mutableStateOf(record?.providerName.orEmpty())
+    }
+    var notes by rememberSaveable(pet.id, formKey, formSession) {
+        mutableStateOf(record?.notes ?: initialNote)
+    }
     var vaccineName by rememberSaveable(pet.id, formKey, formSession) {
-        mutableStateOf(if (isDeworming || vaccine?.name == "Other vaccine") "" else vaccine?.name.orEmpty())
+        mutableStateOf(
+            record?.vaccineName?.takeIf { isDeworming && it != "Deworming" || isCustomVaccine }
+                .orEmpty()
+        )
     }
     var chosenVaccine by rememberSaveable(pet.id, formKey, formSession) {
-        mutableStateOf(vaccine?.name.orEmpty())
+        mutableStateOf(if (isCustomVaccine) "Other vaccine" else record?.vaccineName ?: vaccine?.name.orEmpty())
     }
     var vaccineMenuExpanded by rememberSaveable(pet.id, formKey, formSession) { mutableStateOf(false) }
     val resolvedName = when {
@@ -132,7 +147,11 @@ internal fun VaccinationRecordForm(
                         contentDescription = null,
                         modifier = Modifier.size(54.dp), tint = colors.primary)
                 }
-                Text(if (isDeworming) "Deworming record" else vaccine?.name ?: "Vaccine record",
+                Text(when {
+                    record != null -> "Edit ${if (isDeworming) "deworming" else "vaccine"} record"
+                    isDeworming -> "Deworming record"
+                    else -> vaccine?.name ?: "Vaccine record"
+                },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
                 Text(pet.name + " · " + if (isDeworming) "Keep treatment and due dates together"
@@ -140,7 +159,7 @@ internal fun VaccinationRecordForm(
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
 
-            if (!isDeworming && vaccine == null) {
+            if (!isDeworming && (vaccine == null || record != null)) {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("Vaccine", fontWeight = FontWeight.SemiBold)
                     ExposedDropdownMenuBox(
@@ -262,14 +281,14 @@ internal fun VaccinationRecordForm(
             Button(
                 onClick = {
                     onSave(VaccinationRecord(
-                        id = UUID.randomUUID().toString(),
-                        petId = pet.id,
+                        id = record?.id ?: UUID.randomUUID().toString(),
+                        petId = record?.petId ?: pet.id,
                         vaccineName = resolvedName,
                         dateGiven = given,
                         providerName = provider.trim().ifBlank { null },
                         nextDueOn = due,
                         notes = notes.trim(),
-                        recordType = recordType
+                        recordType = record?.recordType ?: recordType
                     ))
                 },
                 enabled = isDateValid && !isSaving,
@@ -279,7 +298,7 @@ internal fun VaccinationRecordForm(
             ) {
                 if (isSaving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp,
                     color = colors.onPrimary)
-                else Text("Save record", fontWeight = FontWeight.Bold)
+                else Text(if (record == null) "Save record" else "Save changes", fontWeight = FontWeight.Bold)
             }
         }
     }

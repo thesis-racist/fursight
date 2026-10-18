@@ -10,7 +10,8 @@ data class LogDraft(
     val numericValue: Double? = null,
     val unit: String? = null,
     val note: String = "",
-    val respondsToLogId: String? = null
+    val respondsToLogId: String? = null,
+    val medicalRecordId: String? = null
 ) {
     init {
         require(petId.isNotBlank()) {
@@ -21,6 +22,12 @@ data class LogDraft(
         }
         require(respondsToLogId == null || respondsToLogId.isNotBlank()) {
             "The reviewed log identifier is invalid."
+        }
+        require(medicalRecordId == null || medicalRecordId.isNotBlank()) {
+            "The medical record identifier is invalid."
+        }
+        require(medicalRecordId == null || type == LogType.VACCINE || type == LogType.DEWORM) {
+            "Only vaccine and deworming logs can reference medical records."
         }
 
         when (type) {

@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.pets.presentation.screen
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -17,6 +18,7 @@ import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import com.thesis.fursight.feature.pets.presentation.viewmodel.VaccinationViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -133,6 +135,70 @@ class VaccinationPassportScreenTest {
     }
 
     @Test
+    fun test_vaccine_record_can_be_edited_from_history() {
+        val repository = MemoryVaccinationRepository()
+        val viewModel = VaccinationViewModel(repository)
+        var updated: VaccinationRecord? = null
+
+        composeRule.setContent {
+            AppTheme {
+                VaccinationPassportScreen(
+                    pet = pet,
+                    onBack = {},
+                    onRecordSaved = {},
+                    onRecordUpdated = { updated = it },
+                    viewModel = viewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Rabies").performClick()
+        composeRule.onNodeWithText("Add record").performClick()
+        composeRule.onNodeWithText("Save record").performClick()
+        composeRule.waitUntil(5_000) { repository.records.size == 1 }
+        composeRule.onNodeWithContentDescription("Edit Rabies record").performClick()
+        composeRule.onNodeWithText("Save changes").performClick()
+        composeRule.waitUntil(5_000) { updated != null }
+
+        composeRule.runOnIdle {
+            assertEquals(repository.records.single(), updated)
+            assertEquals(1, repository.records.size)
+        }
+    }
+
+    @Test
+    fun test_deworming_record_can_be_deleted_from_history() {
+        val repository = MemoryVaccinationRepository()
+        val viewModel = VaccinationViewModel(repository)
+        var deleted: VaccinationRecord? = null
+
+        composeRule.setContent {
+            AppTheme {
+                VaccinationPassportScreen(
+                    pet = pet,
+                    onBack = {},
+                    onRecordSaved = {},
+                    onRecordDeleted = { deleted = it },
+                    viewModel = viewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("care_passport_pages").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithText("Add deworming record").performClick()
+        composeRule.onNodeWithText("Save record").performClick()
+        composeRule.waitUntil(5_000) { repository.records.size == 1 }
+        composeRule.onNodeWithContentDescription("Delete deworming record").performClick()
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.waitUntil(5_000) { deleted != null }
+
+        composeRule.runOnIdle {
+            assertEquals(PassportRecordType.DEWORMING, deleted?.recordType)
+            assertTrue(repository.records.isEmpty())
+        }
+    }
+
+    @Test
     fun test_earlier_deworming_quick_log_is_visible_in_passport() {
         val viewModel = VaccinationViewModel(MemoryVaccinationRepository())
         val earlier = LogEntry(
@@ -165,6 +231,17 @@ private class MemoryVaccinationRepository : VaccinationRepository {
 
     override suspend fun addRecord(record: VaccinationRecord): Result<Unit> {
         records += record
+        return Result.success(Unit)
+    }
+
+    override suspend fun updateRecord(record: VaccinationRecord): Result<Unit> {
+        val index = records.indexOfFirst { it.id == record.id }
+        if (index >= 0) records[index] = record
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteRecord(recordId: String, petId: String): Result<Unit> {
+        records.removeAll { it.id == recordId && it.petId == petId }
         return Result.success(Unit)
     }
 }

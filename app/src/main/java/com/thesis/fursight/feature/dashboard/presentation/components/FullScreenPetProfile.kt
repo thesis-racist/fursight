@@ -46,6 +46,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.util.PetWeightStatus
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
@@ -178,6 +179,11 @@ internal fun FullScreenPetProfile(
                         onAction = {
                             if (sourceLog != null) {
                                 onReviewLog(sourceLog)
+                            } else if (currentCare.weightAssessment?.status in setOf(
+                                    PetWeightStatus.ABOVE_EXPECTED_RANGE,
+                                    PetWeightStatus.BELOW_EXPECTED_RANGE
+                                )) {
+                                onLogClick(ProfileQuickLogType.Weight)
                             } else if (currentCare.hasScheduledDueCare) {
                                 val due = scheduledCare.firstOrNull { !it.dueOn.isAfter(today) }
                                 if (due != null) {

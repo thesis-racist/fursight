@@ -52,7 +52,7 @@ The architecture migration and production hardening are complete. New and change
 - Medical-record backend: `medical_records`, attachment metadata, and a private `medical-records` bucket are owner-protected
 - Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
-- Breed catalog backend: authenticated `breed-catalog` proxies TheDogAPI and TheCatAPI `/v1/breeds` with a 24-hour server-side cache and returns name-only lists; `THE_DOG_API_KEY` and `THE_CAT_API_KEY` stay in Supabase secrets
+- Breed catalog backend: authenticated `breed-catalog` proxies TheDogAPI and TheCatAPI `/v1/breeds` with a 24-hour server-side cache and returns breed names with metric weight ranges where providers supply them; `THE_DOG_API_KEY` and `THE_CAT_API_KEY` stay in Supabase secrets
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
 - Account deletion: authenticated `delete-account` purges the caller's Storage objects and removes the Supabase Auth user, cascading every durable table

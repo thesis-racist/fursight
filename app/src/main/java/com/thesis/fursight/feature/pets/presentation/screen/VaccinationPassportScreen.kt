@@ -35,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.Pets
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -103,6 +107,8 @@ fun VaccinationPassportScreen(
     earlierDewormLogs: List<LogEntry> = emptyList(),
     initialNote: String = "",
     startOnDeworming: Boolean = false,
+    onRecordUpdated: (VaccinationRecord) -> Unit = {},
+    onRecordDeleted: (VaccinationRecord) -> Unit = {},
     viewModel: VaccinationViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
@@ -112,6 +118,8 @@ fun VaccinationPassportScreen(
     val error by viewModel.errorMessage.collectAsState()
     var selectedVaccine by remember(pet.id) { mutableStateOf<VaccineOption?>(null) }
     var isAdding by remember(pet.id) { mutableStateOf(false) }
+    var editingRecord by remember(pet.id) { mutableStateOf<VaccinationRecord?>(null) }
+    var deletingRecord by remember(pet.id) { mutableStateOf<VaccinationRecord?>(null) }
     var filter by rememberSaveable(pet.id) { mutableStateOf(PassportFilter.ALL) }
     val pagerState = rememberPagerState(
         initialPage = if (startOnDeworming) 1 else 0,
@@ -135,6 +143,8 @@ fun VaccinationPassportScreen(
     fun goBack() {
         if (isSaving) return
         when {
+            deletingRecord != null -> deletingRecord = null
+            editingRecord != null -> editingRecord = null
             isAdding -> isAdding = false
             selectedVaccine != null -> selectedVaccine = null
             else -> {
@@ -159,6 +169,8 @@ fun VaccinationPassportScreen(
             }
             Text(
                 text = when {
+                    editingRecord != null -> if (editingRecord?.recordType == PassportRecordType.DEWORMING)
+                        "Edit deworming record" else "Edit vaccine record"
                     isAdding -> if (activeFormSection == PassportSection.DEWORMING)
                         "Add deworming record" else "Add vaccine record"
                     selectedVaccine != null -> selectedVaccine!!.name
@@ -172,29 +184,52 @@ fun VaccinationPassportScreen(
         }
 
         when {
-            isAdding -> Box(Modifier.weight(1f)) {
+            editingRecord != null || isAdding -> Box(Modifier.weight(1f)) {
+                val record = editingRecord
+                val recordType = record?.recordType ?: if (activeFormSection == PassportSection.DEWORMING)
+                    PassportRecordType.DEWORMING else PassportRecordType.VACCINATION
+                val formVaccine = when {
+                    recordType == PassportRecordType.DEWORMING -> null
+                    record != null -> vaccines.firstOrNull { it.name == record.vaccineName }
+                        ?: vaccines.lastOrNull()
+                    else -> selectedVaccine
+                }
                 VaccinationRecordForm(
                     pet = pet,
-                    vaccine = selectedVaccine,
+                    vaccine = formVaccine,
                     availableVaccines = vaccines,
-                    recordType = if (activeFormSection == PassportSection.DEWORMING)
-                        PassportRecordType.DEWORMING else PassportRecordType.VACCINATION,
+                    recordType = recordType,
+                    record = record,
                     formSession = formSession,
                     initialNote = if (activeFormSection == draftNoteSection) draftNote else "",
                     isSaving = isSaving,
                     errorMessage = error,
                     onSave = { record ->
-                        viewModel.add(record) { saved ->
-                            isAdding = false
-                            showSavedEffect = true
-                            draftNote = ""
-                            formSession += 1
-                            if (activeFormSection == PassportSection.VACCINES &&
-                                selectedVaccine?.name == "Other vaccine") {
-                                selectedVaccine = VaccineOption(saved.vaccineName,
-                                    "Vaccine recorded from your vet's card", "spark", discussWithVet = true)
+                        val previousRecord = editingRecord
+                        if (previousRecord == null) {
+                            viewModel.add(record) { saved ->
+                                isAdding = false
+                                showSavedEffect = true
+                                draftNote = ""
+                                formSession += 1
+                                if (activeFormSection == PassportSection.VACCINES &&
+                                    selectedVaccine?.name == "Other vaccine") {
+                                    selectedVaccine = VaccineOption(saved.vaccineName,
+                                        "Vaccine recorded from your vet's card", "spark", discussWithVet = true)
+                                }
+                                onRecordSaved(saved)
                             }
-                            onRecordSaved(saved)
+                        } else {
+                            viewModel.update(record) { saved ->
+                                editingRecord = null
+                                showSavedEffect = true
+                                if (saved.recordType == PassportRecordType.VACCINATION) {
+                                    selectedVaccine = vaccines.firstOrNull { it.name == saved.vaccineName }
+                                        ?: VaccineOption(saved.vaccineName,
+                                            "Vaccine recorded from your vet's card", "spark", discussWithVet = true)
+                                }
+                                onRecordUpdated(saved)
+                            }
                         }
                     }
                 )
@@ -208,6 +243,8 @@ fun VaccinationPassportScreen(
                             it.recordType == PassportRecordType.VACCINATION && it.vaccineName == vaccine.name
                         },
                         showSavedEffect = showSavedEffect,
+                        onEditRecord = { editingRecord = it },
+                        onDeleteRecord = { deletingRecord = it },
                         onAddRecord = {
                             activeFormSection = PassportSection.VACCINES
                             isAdding = true
@@ -247,6 +284,8 @@ fun VaccinationPassportScreen(
                             hasError = error != null,
                             showSavedEffect = showSavedEffect,
                             onRetry = { viewModel.load(pet.id) },
+                            onEditRecord = { editingRecord = it },
+                            onDeleteRecord = { deletingRecord = it },
                             onAddRecord = {
                                 activeFormSection = PassportSection.DEWORMING
                                 isAdding = true
@@ -256,6 +295,37 @@ fun VaccinationPassportScreen(
                 }
             }
         }
+    }
+
+    deletingRecord?.let { record ->
+        AlertDialog(
+            onDismissRequest = { if (!isSaving) deletingRecord = null },
+            title = { Text("Delete ${if (record.recordType == PassportRecordType.DEWORMING) "deworming" else "vaccine"} record?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${record.vaccineName} · ${record.dateGiven.format(DateFormat)}")
+                    Text("The linked pet log will also be deleted.")
+                    error?.let { Text(it, color = colors.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.delete(record) { deleted ->
+                            deletingRecord = null
+                            showSavedEffect = true
+                            onRecordDeleted(deleted)
+                        }
+                    },
+                    enabled = !isSaving
+                ) { Text("Delete", color = colors.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingRecord = null }, enabled = !isSaving) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -318,6 +388,8 @@ private fun DewormingOverview(
     hasError: Boolean,
     showSavedEffect: Boolean,
     onRetry: () -> Unit,
+    onEditRecord: (VaccinationRecord) -> Unit,
+    onDeleteRecord: (VaccinationRecord) -> Unit,
     onAddRecord: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -421,7 +493,12 @@ private fun DewormingOverview(
                     items(history, key = { it.key }) { entry ->
                         when (entry) {
                             is DewormingHistoryItem.Medical ->
-                                DewormingRecordCard(record = entry.record, accent = accent)
+                                DewormingRecordCard(
+                                    record = entry.record,
+                                    accent = accent,
+                                    onEdit = { onEditRecord(entry.record) },
+                                    onDelete = { onDeleteRecord(entry.record) }
+                                )
                             is DewormingHistoryItem.QuickLog ->
                                 DewormingQuickLogCard(log = entry.log)
                         }
@@ -454,7 +531,12 @@ private fun DewormingOverview(
 }
 
 @Composable
-private fun DewormingRecordCard(record: VaccinationRecord, accent: Color) {
+private fun DewormingRecordCard(
+    record: VaccinationRecord,
+    accent: Color,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
     Surface(
@@ -473,6 +555,13 @@ private fun DewormingRecordCard(record: VaccinationRecord, accent: Color) {
                         fontWeight = FontWeight.SemiBold)
                     Text(record.dateGiven.format(DateFormat),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit deworming record")
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete deworming record",
+                        tint = colors.error)
                 }
                 Icon(Icons.Default.ChevronRight,
                     contentDescription = if (expanded) "Hide treatment details" else "Show treatment details",
@@ -753,6 +842,8 @@ private fun VaccineDetail(
     vaccine: VaccineOption,
     records: List<VaccinationRecord>,
     showSavedEffect: Boolean,
+    onEditRecord: (VaccinationRecord) -> Unit,
+    onDeleteRecord: (VaccinationRecord) -> Unit,
     onAddRecord: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -863,6 +954,13 @@ private fun VaccineDetail(
                                 Text(record.providerName ?: "Provider not entered",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { onEditRecord(record) }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit ${record.vaccineName} record")
+                            }
+                            IconButton(onClick = { onDeleteRecord(record) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete ${record.vaccineName} record",
+                                    tint = colors.error)
                             }
                         }
                     }

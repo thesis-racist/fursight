@@ -29,9 +29,8 @@ internal fun dewormingHistory(
     val treatments = records.filter { it.recordType == PassportRecordType.DEWORMING }
     val earlierLogs = quickLogs.filter { log ->
         log.type == LogType.DEWORM && treatments.none { record ->
-            val mirroredNote = if (record.vaccineName == "Deworming")
-                "Deworming recorded" else "Deworming recorded: ${record.vaccineName}"
-            log.date == record.dateGiven && log.note.trim() == mirroredNote
+            log.medicalRecordId == record.id ||
+                (log.date == record.dateGiven && log.note.trim() == dewormingMirrorNote(record))
         }
     }
     return buildList<DewormingHistoryItem> {
@@ -40,6 +39,13 @@ internal fun dewormingHistory(
     }.sortedWith(compareByDescending<DewormingHistoryItem> { it.date }
             .thenBy { if (it is DewormingHistoryItem.Medical) 0 else 1 })
 }
+
+private fun dewormingMirrorNote(record: VaccinationRecord): String =
+    if (record.vaccineName == "Deworming") {
+        "Deworming recorded"
+    } else {
+        "Deworming recorded: ${record.vaccineName}"
+    }
 
 internal enum class PassportFilter(val label: String) {
     ALL("All"), REVIEW("To review"), RECORDED("Recorded")

@@ -36,15 +36,7 @@ class VaccinationViewModel(private val repository: VaccinationRepository) : View
 
     fun add(record: VaccinationRecord, onSuccess: (VaccinationRecord) -> Unit) {
         if (_isSaving.value) return
-        val today = LocalDate.now()
-        if (record.dateGiven.isAfter(today) ||
-            record.nextDueOn?.isBefore(record.dateGiven) == true ||
-            record.vaccineName.isBlank() || record.vaccineName.length > 200 ||
-            record.providerName.orEmpty().length > 200 || record.notes.length > 5000
-        ) {
-            _errorMessage.value = "Check the record dates and details."
-            return
-        }
+        if (!isValid(record)) return
         viewModelScope.launch {
             _isSaving.value = true
             _errorMessage.value = null
@@ -57,6 +49,48 @@ class VaccinationViewModel(private val repository: VaccinationRepository) : View
                 .onFailure { _errorMessage.value = "Could not save the record. Try again." }
             _isSaving.value = false
         }
+    }
+
+    fun update(record: VaccinationRecord, onSuccess: (VaccinationRecord) -> Unit) {
+        if (_isSaving.value) return
+        if (!isValid(record)) return
+        viewModelScope.launch {
+            _isSaving.value = true
+            _errorMessage.value = null
+            repository.updateRecord(record)
+                .onSuccess {
+                    _records.value = _records.value
+                        .map { existing -> if (existing.id == record.id) record else existing }
+                        .sortedByDescending { it.dateGiven }
+                    onSuccess(record)
+                }
+                .onFailure { _errorMessage.value = "Could not update the record. Try again." }
+            _isSaving.value = false
+        }
+    }
+
+    fun delete(record: VaccinationRecord, onSuccess: (VaccinationRecord) -> Unit) {
+        if (_isSaving.value) return
+        viewModelScope.launch {
+            _isSaving.value = true
+            _errorMessage.value = null
+            repository.deleteRecord(record.id, record.petId)
+                .onSuccess {
+                    _records.value = _records.value.filterNot { it.id == record.id }
+                    onSuccess(record)
+                }
+                .onFailure { _errorMessage.value = "Could not delete the record. Try again." }
+            _isSaving.value = false
+        }
+    }
+
+    private fun isValid(record: VaccinationRecord): Boolean {
+        val isValid = !record.dateGiven.isAfter(LocalDate.now()) &&
+            record.nextDueOn?.isBefore(record.dateGiven) != true &&
+            record.vaccineName.isNotBlank() && record.vaccineName.length <= 200 &&
+            record.providerName.orEmpty().length <= 200 && record.notes.length <= 5000
+        if (!isValid) _errorMessage.value = "Check the record dates and details."
+        return isValid
     }
 
     fun clearError() {

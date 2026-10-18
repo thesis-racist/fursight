@@ -28,6 +28,8 @@ internal data class HealthLogRow(
     val note: String = "",
     @SerialName("responds_to_log_id")
     val respondsToLogId: String? = null,
+    @SerialName("medical_record_id")
+    val medicalRecordId: String? = null,
     @SerialName("created_at")
     val createdAt: String,
     @SerialName("updated_at")
@@ -52,7 +54,9 @@ internal data class HealthLogInsertRow(
     val unit: String? = null,
     val note: String,
     @SerialName("responds_to_log_id")
-    val respondsToLogId: String? = null
+    val respondsToLogId: String? = null,
+    @SerialName("medical_record_id")
+    val medicalRecordId: String? = null
 )
 
 internal fun HealthLogRow.toLogEntry(): LogEntry {
@@ -66,7 +70,8 @@ internal fun HealthLogRow.toLogEntry(): LogEntry {
         unit = unit,
         note = note,
         createdAtMillis = createdAt.toEpochMillis(),
-        respondsToLogId = respondsToLogId
+        respondsToLogId = respondsToLogId,
+        medicalRecordId = medicalRecordId
     )
 }
 
@@ -84,7 +89,8 @@ internal fun LogDraft.toInsertRow(
         numericValue = numericValue,
         unit = unit,
         note = note.trim(),
-        respondsToLogId = respondsToLogId
+        respondsToLogId = respondsToLogId,
+        medicalRecordId = medicalRecordId
     )
 }
 

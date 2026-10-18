@@ -1,6 +1,5 @@
 package com.thesis.fursight.core.model
 
-
 data class Pet(
     val id: String,
     val species: Species,

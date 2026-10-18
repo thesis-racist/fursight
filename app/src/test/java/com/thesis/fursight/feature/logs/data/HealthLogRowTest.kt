@@ -49,10 +49,9 @@ class HealthLogRowTest {
         val row = LogDraft(
             petId = "pet-1",
             date = LocalDate.of(2026, 7, 16),
-            type = LogType.WEIGHT,
-            numericValue = 8.5,
-            unit = "kg",
-            note = "  8.5 kg  "
+            type = LogType.VACCINE,
+            note = "  Rabies given  ",
+            medicalRecordId = "medical-1"
         ).toInsertRow(
             id = "log-1",
             userId = "user-1"
@@ -62,9 +61,8 @@ class HealthLogRowTest {
         assertEquals("user-1", row.userId)
         assertEquals("pet-1", row.petId)
         assertEquals("2026-07-16", row.loggedOn)
-        assertEquals("WEIGHT", row.logType)
-        assertEquals(8.5, row.numericValue)
-        assertEquals("kg", row.unit)
-        assertEquals("8.5 kg", row.note)
+        assertEquals("VACCINE", row.logType)
+        assertEquals("Rabies given", row.note)
+        assertEquals("medical-1", row.medicalRecordId)
     }
 }

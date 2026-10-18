@@ -23,6 +23,17 @@ class LogMemoryStore {
         }
     }
 
+    fun upsert(entry: LogEntry) {
+        mutableLogs.update { current ->
+            if (current.any { it.id == entry.id }) {
+                current.map { existing -> if (existing.id == entry.id) entry else existing }
+                    .sortedForDisplay()
+            } else {
+                (current + entry).sortedForDisplay()
+            }
+        }
+    }
+
     fun updateNote(
         logId: String,
         note: String

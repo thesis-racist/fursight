@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.pets.data.remote
 
 import com.thesis.fursight.BuildConfig
+import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
 import com.thesis.fursight.feature.pets.domain.repository.BreedCatalogRepository
 import io.github.jan.supabase.auth.Auth
@@ -10,13 +11,24 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
 private data class BreedCatalogPayload(
     val dogs: List<String>? = null,
-    val cats: List<String>? = null
+    val cats: List<String>? = null,
+    @SerialName("dog_weight_ranges")
+    val dogWeightRanges: Map<String, BreedWeightRangePayload> = emptyMap(),
+    @SerialName("cat_weight_ranges")
+    val catWeightRanges: Map<String, BreedWeightRangePayload> = emptyMap()
+)
+
+@Serializable
+private data class BreedWeightRangePayload(
+    @SerialName("minimum_kg") val minimumKg: Double,
+    @SerialName("maximum_kg") val maximumKg: Double
 )
 
 class SupabaseBreedDataSource(
@@ -59,7 +71,16 @@ class SupabaseBreedDataSource(
 
 internal fun parseBreedCatalog(payload: String): BreedCatalog {
     val parsed = json.decodeFromString<BreedCatalogPayload>(payload)
-    return BreedCatalog(dogs = parsed.dogs, cats = parsed.cats)
+    return BreedCatalog(
+        dogs = parsed.dogs,
+        cats = parsed.cats,
+        dogWeightRanges = parsed.dogWeightRanges.mapValues { (_, range) ->
+            BreedWeightRange(range.minimumKg, range.maximumKg)
+        },
+        catWeightRanges = parsed.catWeightRanges.mapValues { (_, range) ->
+            BreedWeightRange(range.minimumKg, range.maximumKg)
+        }
+    )
 }
 
 private val json = Json { ignoreUnknownKeys = true }
