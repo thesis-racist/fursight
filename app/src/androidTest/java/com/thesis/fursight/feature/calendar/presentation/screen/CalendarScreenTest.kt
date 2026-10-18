@@ -105,6 +105,28 @@ class CalendarScreenTest {
     }
 }
 
+class CalendarEmptyAccountTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    @Test
+    fun new_account_with_finished_load_shows_add_a_pet_first() {
+        val viewModel = CalendarCareViewModel(MemoryCalendarRepository())
+        composeRule.setContent {
+            AppTheme {
+                CalendarScreen(
+                    pets = emptyList(), logs = emptyList(), care = emptyList(),
+                    isNoteSaving = false, noteError = null,
+                    onAddNote = { _, _ -> }, onCareSaved = {}, onGoManage = {},
+                    isLoading = false,
+                    careViewModel = viewModel
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Add a pet first").assertExists()
+    }
+}
+
 private class MemoryCalendarRepository : CalendarCareRepository {
     var saved: CalendarCareDraft? = null
     override suspend fun scheduleCare(draft: CalendarCareDraft): Result<Unit> {

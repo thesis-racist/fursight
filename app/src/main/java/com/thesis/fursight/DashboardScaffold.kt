@@ -61,6 +61,7 @@ import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
 import com.thesis.fursight.feature.dashboard.presentation.components.AllPetCareScreen
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
+import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowPetsSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
 import com.thesis.fursight.feature.notifications.presentation.screen.NotificationsScreen
@@ -260,6 +261,11 @@ internal fun DashboardScaffold(
     val weightRangeForPet: (Pet) -> BreedWeightRange? = remember(breedCatalog) {
         { pet -> breedCatalog?.weightRangeFor(pet.species, pet.breed) }
     }
+    val showPetsSkeleton = shouldShowPetsSkeleton(
+        isPetsLoading = petsState.isLoading,
+        hasPets = petsState.pets.isNotEmpty(),
+        isLoadTimedOut = hasLoadTimedOut
+    )
     val careCards = remember(petsState.pets, logs, upcomingCare, today, weightRangeForPet) {
         prioritizePetsForCare(petsState.pets, logs, today, upcomingCare, weightRangeForPet)
     }
@@ -565,7 +571,8 @@ internal fun DashboardScaffold(
                             noteError = logsError,
                             onAddNote = logsVm::addLog,
                             onCareSaved = careVm::refresh,
-                            onGoManage = { tab = BottomTab.Pets }
+                            onGoManage = { tab = BottomTab.Pets },
+                            isLoading = showPetsSkeleton
                         )
 
                         BottomTab.Pets -> ManagePetsScreen(
@@ -595,7 +602,8 @@ internal fun DashboardScaffold(
                             openAddPet = openAddPetOnPetsTab,
                             onAddPetOpened = { openAddPetOnPetsTab = false },
                             breedCatalog = breedCatalog,
-                            onEnsureBreedCatalog = petsVm::ensureBreedCatalog
+                            onEnsureBreedCatalog = petsVm::ensureBreedCatalog,
+                            isLoading = showPetsSkeleton
                         )
 
                         BottomTab.Vets -> VetMapScreen()

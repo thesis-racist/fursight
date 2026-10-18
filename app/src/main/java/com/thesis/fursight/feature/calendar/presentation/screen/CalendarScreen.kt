@@ -74,6 +74,7 @@ internal fun CalendarScreen(
     onAddNote: (LogDraft, () -> Unit) -> Unit,
     onCareSaved: () -> Unit,
     onGoManage: () -> Unit,
+    isLoading: Boolean = false,
     careViewModel: CalendarCareViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
@@ -107,7 +108,6 @@ internal fun CalendarScreen(
         CalendarPetFilterType.CATS -> "Cats"
         CalendarPetFilterType.SINGLE -> petsById[selectedPetId]?.name ?: "All pets"
     }
-    val isLoading = pets.isEmpty()
     if (isLoading) {
         CalendarSkeleton(modifier = Modifier.fillMaxSize())
         return
