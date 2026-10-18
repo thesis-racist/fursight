@@ -5,6 +5,7 @@ import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.test.testLog
 import com.thesis.fursight.test.testPet
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -21,12 +22,15 @@ class CareQuestTest {
                 type = LogType.STOOL, categoryCode = "DIARRHEA")),
             today
         )
-        val care = UpcomingCare("vaccine", pet.id, "Vaccine review", "VACCINE", today.plusDays(14))
+        val dueTime = LocalTime.of(15, 30)
+        val care = UpcomingCare("vaccine", pet.id, "Vaccine review", "VACCINE",
+            today.plusDays(14), dueTime = dueTime)
 
         val quests = buildCareQuests(cards, listOf(care), today)
 
         assertEquals(listOf(CareQuestStage.REVIEW, CareQuestStage.UPCOMING), quests.map { it.stage })
         assertEquals(listOf(false, true), quests.map { it.isScheduled })
+        assertEquals(dueTime, quests.last().dueTime)
     }
 
     @Test

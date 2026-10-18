@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.dashboard.presentation.state
 
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import java.time.LocalDate
+import java.time.LocalTime
 
 internal enum class CareQuestStage {
     REVIEW,
@@ -18,7 +19,8 @@ internal data class CareQuest(
     val detail: String,
     val stage: CareQuestStage,
     val dueOn: LocalDate? = null,
-    val isScheduled: Boolean
+    val isScheduled: Boolean,
+    val dueTime: LocalTime? = null
 )
 
 internal fun buildCareQuests(
@@ -42,7 +44,8 @@ internal fun buildCareQuests(
             detail = if (care.dueOn.isBefore(today)) "Overdue care date" else "Scheduled care date",
             stage = stage,
             dueOn = care.dueOn,
-            isScheduled = true
+            isScheduled = true,
+            dueTime = care.dueTime
         )
     }
     val suggested = cards.mapNotNull { card ->

@@ -226,7 +226,7 @@ internal fun PetLogTimelineCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text((if (isScheduledCareOutcome(log)) "Care follow-up" else log.type.displayName()) +
-                        " · " + formatLogTime(log.createdAtMillis),
+                        " · " + formatLogTime(log),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,

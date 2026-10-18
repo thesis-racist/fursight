@@ -265,7 +265,7 @@ internal fun DashboardScaffold(
     }
     val calendarCare = remember(upcomingCare) {
         upcomingCare.map { item ->
-            CalendarCareItem(item.id, item.petId, item.title, item.recordType, item.dueOn)
+            CalendarCareItem(item.id, item.petId, item.title, item.recordType, item.dueOn, item.dueTime)
         }
     }
     LaunchedEffect(tab) {

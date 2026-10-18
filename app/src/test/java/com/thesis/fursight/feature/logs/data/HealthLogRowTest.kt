@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
 class HealthLogRowTest {
     @Test
@@ -64,5 +65,31 @@ class HealthLogRowTest {
         assertEquals("VACCINE", row.logType)
         assertEquals("Rabies given", row.note)
         assertEquals("medical-1", row.medicalRecordId)
+    }
+
+    @Test
+    fun `should persist and restore a custom note time`() {
+        val row = LogDraft(
+            petId = "pet-1",
+            date = LocalDate.of(2026, 7, 16),
+            type = LogType.NOTES,
+            note = "Ask the vet about diet",
+            loggedAtTime = LocalTime.of(15, 30)
+        ).toInsertRow(id = "log-2", userId = "user-1")
+
+        assertEquals("15:30", row.loggedAtTime)
+        val loaded = HealthLogRow(
+            id = "log-2",
+            userId = "user-1",
+            petId = "pet-1",
+            loggedOn = "2026-07-16",
+            logType = "NOTES",
+            note = "Ask the vet about diet",
+            createdAt = "2026-07-16T08:30:00Z",
+            updatedAt = "2026-07-16T08:30:00Z",
+            loggedAtTime = row.loggedAtTime
+        ).toLogEntry()
+
+        assertEquals(LocalTime.of(15, 30), loaded.loggedAtTime)
     }
 }

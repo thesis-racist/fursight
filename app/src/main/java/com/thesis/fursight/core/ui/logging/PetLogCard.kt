@@ -147,7 +147,7 @@ internal fun PetLogCard(
                                 color = colors.primary.copy(alpha = 0.10f)
                             ) {
                                 Text(
-                                    text = formatLogTime(log.createdAtMillis),
+                                    text = formatLogTime(log),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primary,
@@ -156,7 +156,7 @@ internal fun PetLogCard(
                             }
 
                             Text(
-                                text = formatLogDate(log.createdAtMillis),
+                                text = formatLogDate(log),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant
                             )

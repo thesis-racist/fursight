@@ -1,6 +1,7 @@
 package com.thesis.fursight.core.model
 
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class LogDraft(
     val petId: String,
@@ -11,7 +12,8 @@ data class LogDraft(
     val unit: String? = null,
     val note: String = "",
     val respondsToLogId: String? = null,
-    val medicalRecordId: String? = null
+    val medicalRecordId: String? = null,
+    val loggedAtTime: LocalTime? = null
 ) {
     init {
         require(petId.isNotBlank()) {
@@ -19,6 +21,9 @@ data class LogDraft(
         }
         require(note.length <= MAX_NOTE_LENGTH) {
             "Log note is too long."
+        }
+        require(loggedAtTime == null || type == LogType.NOTES) {
+            "Only notes can use a custom log time."
         }
         require(respondsToLogId == null || respondsToLogId.isNotBlank()) {
             "The reviewed log identifier is invalid."

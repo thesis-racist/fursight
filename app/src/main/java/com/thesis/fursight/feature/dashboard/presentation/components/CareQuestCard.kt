@@ -57,6 +57,8 @@ import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestStage
 import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 @Composable
 internal fun CareQuestCard(
@@ -300,14 +302,21 @@ private fun QuestInfoRow(quest: CareQuest, photoUri: String?, today: LocalDate) 
     }
 }
 
-private fun questStatus(quest: CareQuest, today: LocalDate): String = when {
-    !quest.isScheduled -> when (quest.stage) {
-        CareQuestStage.REVIEW -> "Suggested review"
-        CareQuestStage.CHECK_IN -> "Suggested check-in"
-        else -> "Care suggestion"
+private fun questStatus(quest: CareQuest, today: LocalDate): String {
+    val status = when {
+        !quest.isScheduled -> when (quest.stage) {
+            CareQuestStage.REVIEW -> "Suggested review"
+            CareQuestStage.CHECK_IN -> "Suggested check-in"
+            else -> "Care suggestion"
+        }
+        quest.dueOn == null -> "Scheduled care"
+        quest.dueOn.isBefore(today) -> "Overdue · " + quest.dueOn.format(DateTimeFormatter.ofPattern("MMM d"))
+        quest.dueOn == today -> "Due today"
+        else -> quest.dueOn.format(DateTimeFormatter.ofPattern("MMM d")) + " · Coming up"
     }
-    quest.dueOn == null -> "Scheduled care"
-    quest.dueOn.isBefore(today) -> "Overdue · " + quest.dueOn.format(DateTimeFormatter.ofPattern("MMM d"))
-    quest.dueOn == today -> "Due today"
-    else -> quest.dueOn.format(DateTimeFormatter.ofPattern("MMM d")) + " · Coming up"
+    return status + (quest.dueTime?.let {
+        " · " + it.format(
+            DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault())
+        )
+    } ?: "")
 }

@@ -1,8 +1,10 @@
 package com.thesis.fursight.core.ui.logging
 
 import com.thesis.fursight.R
+import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.Species
-import java.time.Instant import java.time.ZoneId
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal fun formatLogType(raw: String): String {
@@ -25,6 +27,17 @@ internal fun formatLogTime(createdAtMillis: Long): String {
         .toLocalDateTime()
     return dateTime.format(DateTimeFormatter.ofPattern("h:mm a"))
 }
+
+internal fun formatLogTime(log: LogEntry): String =
+    log.loggedAtTime?.format(DateTimeFormatter.ofPattern("h:mm a"))
+        ?: formatLogTime(log.createdAtMillis)
+
+internal fun formatLogDate(log: LogEntry): String =
+    if (log.loggedAtTime == null) {
+        formatLogDate(log.createdAtMillis)
+    } else {
+        log.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
+    }
 
 internal fun appetiteIconFromNote(note: String): Int {
     val value = note.lowercase()

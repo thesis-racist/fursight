@@ -35,9 +35,12 @@ import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarAgendaItem
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarMarker
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val Coral = Color(0xFFED6359)
 private val Violet = Color(0xFF9B74E7)
+private val AgendaTimeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
 @Composable
 internal fun CalendarAgendaCard(item: CalendarAgendaItem, pet: Pet?, date: LocalDate) {
@@ -90,6 +93,7 @@ internal fun CalendarAgendaCard(item: CalendarAgendaItem, pet: Pet?, date: Local
                             else -> item.detail
                         }
                     } else item.detail)
+                    item.scheduledTime?.let { append(" · "); append(it.format(AgendaTimeFormat)) }
                 }, style = MaterialTheme.typography.bodySmall,
                     color = if (item.marker == CalendarMarker.CARE && !date.isAfter(LocalDate.now()))
                         accent else colors.onSurfaceVariant,

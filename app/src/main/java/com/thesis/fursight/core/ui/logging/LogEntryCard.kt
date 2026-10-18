@@ -148,7 +148,7 @@ internal fun LogEntryCard(
                                 color = colors.primary.copy(alpha = 0.10f)
                             ) {
                                 Text(
-                                    text = formatLogTime(entry.createdAtMillis),
+                                    text = formatLogTime(entry),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primary,
@@ -157,7 +157,7 @@ internal fun LogEntryCard(
                             }
 
                             Text(
-                                text = formatLogDate(entry.createdAtMillis),
+                                text = formatLogDate(entry),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 1,

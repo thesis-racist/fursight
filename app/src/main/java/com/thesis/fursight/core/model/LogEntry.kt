@@ -1,6 +1,7 @@
 package com.thesis.fursight.core.model
 
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class LogEntry(
     val id: String,
@@ -13,5 +14,6 @@ data class LogEntry(
     val note: String,
     val createdAtMillis: Long,
     val respondsToLogId: String? = null,
-    val medicalRecordId: String? = null
+    val medicalRecordId: String? = null,
+    val loggedAtTime: LocalTime? = null
 )

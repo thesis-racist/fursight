@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.calendar.presentation.state
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -44,5 +45,19 @@ class CalendarAgendaTest {
         assertEquals("Vet visit", agendaForDate(due, setOf("pet-1"), emptyList(), care).single().title)
         assertEquals(setOf(CalendarMarker.CARE),
             markersByDate(setOf("pet-1"), emptyList(), care)[due])
+    }
+
+    @Test
+    fun `scheduled care appears before other logs in chosen time order`() {
+        val earlier = CalendarCareItem("care-early", "pet-1", "Morning care", "OTHER",
+            today, LocalTime.of(8, 30))
+        val later = CalendarCareItem("care-late", "pet-1", "Evening care", "VET_VISIT",
+            today, LocalTime.of(16, 0))
+
+        val agenda = agendaForDate(today, setOf("pet-1"), emptyList(), listOf(later, earlier))
+
+        assertEquals(listOf("Morning care", "Evening care"), agenda.map { it.title })
+        assertEquals(listOf(LocalTime.of(8, 30), LocalTime.of(16, 0)),
+            agenda.map { it.scheduledTime })
     }
 }

@@ -51,9 +51,13 @@ import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 private val CareDateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+private val CareTimeFormat = DateTimeFormatter
+    .ofLocalizedTime(FormatStyle.SHORT)
+    .withLocale(Locale.getDefault())
 
 @Composable
 internal fun ScheduledCareFollowUpSection(
@@ -89,7 +93,7 @@ internal fun ScheduledCareFollowUpSection(
                 care.dueOn.isBefore(today) -> "Past due · ${care.dueOn.format(CareDateFormat)}"
                 care.dueOn == today -> "Due today"
                 else -> care.dueOn.format(CareDateFormat)
-            }
+            } + (care.dueTime?.let { " · ${it.format(CareTimeFormat)}" } ?: "")
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = colors.surface,
@@ -165,7 +169,8 @@ internal fun ScheduledCareOutcomeSheet(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(care.title, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold)
-                Text("Scheduled ${care.dueOn.format(CareDateFormat)}",
+                Text("Scheduled ${care.dueOn.format(CareDateFormat)}" +
+                    (care.dueTime?.let { " · ${it.format(CareTimeFormat)}" } ?: ""),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 if (care.notes.isNotBlank()) {
                     Text(care.notes, style = MaterialTheme.typography.bodyMedium,
