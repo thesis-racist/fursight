@@ -74,6 +74,19 @@ class PetsViewModelTest {
     }
 
     @Test
+    fun `should clear loading when pets load succeeds empty`() = runTest {
+        coEvery { repository.getPetsForCurrentUser() } returns
+            Result.success(emptyList())
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
+
+        viewModel.loadPets()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isLoading)
+        assertTrue(viewModel.state.value.pets.isEmpty())
+    }
+
+    @Test
     fun `should expose initial loading before first load`() = runTest {
         val viewModel = PetsViewModel(repository, breedCatalogRepository)
         runCurrent()

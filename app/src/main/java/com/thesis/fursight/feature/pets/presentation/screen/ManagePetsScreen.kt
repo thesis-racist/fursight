@@ -56,10 +56,12 @@ fun ManagePetsScreen(
     breedCatalog: BreedCatalog? = null,
     onEnsureBreedCatalog: () -> Unit = {},
     openAddPet: Boolean = false,
-    onAddPetOpened: () -> Unit = {}
+    onAddPetOpened: () -> Unit = {},
+    isLoading: Boolean = false,
+    isLoadTimedOut: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val isLoading = pets.isEmpty()
+    val showSkeleton = isLoading && !isLoadTimedOut && pets.isEmpty()
 
     var editorOpen by remember { mutableStateOf(false) }
     var editingPet by remember { mutableStateOf<Pet?>(null) }
@@ -91,7 +93,7 @@ fun ManagePetsScreen(
         }
     }
 
-    if (isLoading) {
+    if (showSkeleton) {
         PetsSkeleton(modifier = Modifier.fillMaxSize())
         return
     }

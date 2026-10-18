@@ -189,6 +189,7 @@ internal fun DashboardScaffold(
 
 
     val upcomingCare by careVm.items.collectAsState()
+    val isCareLoading by careVm.isLoading.collectAsState()
     val logsError by logsVm.errorMessage.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
     val colors = MaterialTheme.colorScheme
@@ -531,7 +532,11 @@ internal fun DashboardScaffold(
                             noteError = logsError,
                             onAddNote = logsVm::addLog,
                             onCareSaved = careVm::refresh,
-                            onGoManage = { tab = BottomTab.Pets }
+                            onGoManage = { tab = BottomTab.Pets },
+                            isPetsLoading = petsState.isLoading,
+                            isLogsLoading = isLogsListLoading,
+                            isCareLoading = isCareLoading,
+                            isLoadTimedOut = hasLoadTimedOut,
                         )
 
                         BottomTab.Pets -> ManagePetsScreen(
@@ -561,7 +566,9 @@ internal fun DashboardScaffold(
                             openAddPet = openAddPetOnPetsTab,
                             onAddPetOpened = { openAddPetOnPetsTab = false },
                             breedCatalog = breedCatalog,
-                            onEnsureBreedCatalog = petsVm::ensureBreedCatalog
+                            onEnsureBreedCatalog = petsVm::ensureBreedCatalog,
+                            isLoading = petsState.isLoading,
+                            isLoadTimedOut = hasLoadTimedOut,
                         )
 
                         BottomTab.Vets -> VetMapScreen()

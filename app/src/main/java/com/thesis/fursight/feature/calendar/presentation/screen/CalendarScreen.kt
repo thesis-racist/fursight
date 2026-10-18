@@ -51,6 +51,7 @@ import com.thesis.fursight.feature.calendar.presentation.state.CalendarCareItem
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarPetFilterType
 import com.thesis.fursight.feature.calendar.presentation.state.agendaForDate
 import com.thesis.fursight.feature.calendar.presentation.state.markersByDate
+import com.thesis.fursight.feature.calendar.presentation.state.shouldShowCalendarSkeleton
 import com.thesis.fursight.feature.calendar.presentation.viewmodel.CalendarCareViewModel
 import java.time.LocalDate
 import java.time.YearMonth
@@ -71,6 +72,10 @@ internal fun CalendarScreen(
     onAddNote: (LogDraft, () -> Unit) -> Unit,
     onCareSaved: () -> Unit,
     onGoManage: () -> Unit,
+    isPetsLoading: Boolean = false,
+    isLogsLoading: Boolean = false,
+    isCareLoading: Boolean = false,
+    isLoadTimedOut: Boolean = false,
     careViewModel: CalendarCareViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
@@ -103,8 +108,16 @@ internal fun CalendarScreen(
         CalendarPetFilterType.CATS -> "Cats"
         CalendarPetFilterType.SINGLE -> petsById[selectedPetId]?.name ?: "All pets"
     }
-    val isLoading = pets.isEmpty()
-    if (isLoading) {
+    val showSkeleton = shouldShowCalendarSkeleton(
+        isPetsLoading = isPetsLoading,
+        isLogsLoading = isLogsLoading,
+        isCareLoading = isCareLoading,
+        hasPets = pets.isNotEmpty(),
+        hasLogs = logs.isNotEmpty(),
+        hasUpcomingCare = care.isNotEmpty(),
+        isLoadTimedOut = isLoadTimedOut,
+    )
+    if (showSkeleton) {
         CalendarSkeleton(modifier = Modifier.fillMaxSize())
         return
     }
