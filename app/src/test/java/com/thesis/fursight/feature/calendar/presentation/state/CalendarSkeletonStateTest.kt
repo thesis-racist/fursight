@@ -62,4 +62,35 @@ class CalendarSkeletonStateTest {
             ),
         )
     }
+
+    @Test
+    fun `should hide skeleton on settled empty refresh even while reloading`() {
+        assertFalse(
+            shouldShowCalendarSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                hasLoadedPets = true,
+                hasLoadedLogs = true,
+                hasLoadedCare = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `should show skeleton on first load before any load completes`() {
+        assertTrue(
+            shouldShowCalendarSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+            ),
+        )
+    }
 }

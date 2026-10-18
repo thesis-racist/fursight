@@ -35,6 +35,18 @@ class HomeCareViewModelTest {
         val viewModel = HomeCareViewModel(FakeUpcomingCareRepository())
 
         assertTrue(viewModel.isLoading.value)
+        assertFalse(viewModel.hasLoaded.value)
+    }
+
+    @Test
+    fun `refresh latches loaded state`() = runTest {
+        val viewModel = HomeCareViewModel(FakeUpcomingCareRepository())
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.isLoading.value)
+        assertTrue(viewModel.hasLoaded.value)
     }
 
     @Test
@@ -46,6 +58,7 @@ class HomeCareViewModelTest {
 
         assertTrue(viewModel.items.value.isEmpty())
         assertTrue(viewModel.isLoading.value)
+        assertFalse(viewModel.hasLoaded.value)
     }
 
     @Test

@@ -75,6 +75,9 @@ internal fun CalendarScreen(
     isPetsLoading: Boolean = false,
     isLogsLoading: Boolean = false,
     isCareLoading: Boolean = false,
+    hasLoadedPets: Boolean = false,
+    hasLoadedLogs: Boolean = false,
+    hasLoadedCare: Boolean = false,
     isLoadTimedOut: Boolean = false,
     careViewModel: CalendarCareViewModel = koinViewModel()
 ) {
@@ -116,6 +119,9 @@ internal fun CalendarScreen(
         hasLogs = logs.isNotEmpty(),
         hasUpcomingCare = care.isNotEmpty(),
         isLoadTimedOut = isLoadTimedOut,
+        hasLoadedPets = hasLoadedPets,
+        hasLoadedLogs = hasLoadedLogs,
+        hasLoadedCare = hasLoadedCare,
     )
     if (showSkeleton) {
         CalendarSkeleton(modifier = Modifier.fillMaxSize())

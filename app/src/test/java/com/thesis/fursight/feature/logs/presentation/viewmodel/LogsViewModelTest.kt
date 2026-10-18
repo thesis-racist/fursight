@@ -82,6 +82,9 @@ class LogsViewModelTest {
             assertFalse(
                 viewModel.isLoading.value
             )
+            assertTrue(
+                viewModel.hasLoaded.value
+            )
             assertNull(
                 viewModel.errorMessage.value
             )
@@ -94,6 +97,7 @@ class LogsViewModelTest {
                 LogsViewModel(repository)
 
             assertTrue(viewModel.isListLoading.value)
+            assertFalse(viewModel.hasLoaded.value)
             assertFalse(viewModel.isSaving.value)
         }
 
@@ -236,6 +240,9 @@ class LogsViewModelTest {
         )
         assertTrue(
             viewModel.isListLoading.value
+        )
+        assertFalse(
+            viewModel.hasLoaded.value
         )
         assertFalse(
             viewModel.isSaving.value

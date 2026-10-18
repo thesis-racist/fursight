@@ -183,4 +183,37 @@ class HomeSkeletonStateTest {
             ),
         )
     }
+
+    @Test
+    fun `should hide skeleton on settled empty refresh even while reloading`() {
+        assertFalse(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+                hasLoadedPets = true,
+                hasLoadedLogs = true,
+                hasLoadedCare = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `should show skeleton on first load before any load completes`() {
+        assertTrue(
+            shouldShowHomeSkeleton(
+                isPetsLoading = true,
+                isLogsLoading = true,
+                isCareLoading = true,
+                hasPets = false,
+                hasLogs = false,
+                hasUpcomingCare = false,
+                isProfileOpen = false,
+            ),
+        )
+    }
 }

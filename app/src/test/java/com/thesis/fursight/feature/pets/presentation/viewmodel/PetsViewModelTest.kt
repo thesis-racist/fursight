@@ -83,7 +83,21 @@ class PetsViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.state.value.isLoading)
+        assertTrue(viewModel.state.value.hasLoaded)
         assertTrue(viewModel.state.value.pets.isEmpty())
+    }
+
+    @Test
+    fun `should latch loaded even when first load fails`() = runTest {
+        coEvery { repository.getPetsForCurrentUser() } returns
+            Result.failure(IllegalStateException("offline"))
+        val viewModel = PetsViewModel(repository, breedCatalogRepository)
+
+        viewModel.loadPets()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isLoading)
+        assertTrue(viewModel.state.value.hasLoaded)
     }
 
     @Test
@@ -192,6 +206,7 @@ class PetsViewModelTest {
         verify(exactly = 1) { repository.clearPets() }
         assertNull(viewModel.state.value.errorMessage)
         assertTrue(viewModel.state.value.isLoading)
+        assertFalse(viewModel.state.value.hasLoaded)
     }
 
     @Test

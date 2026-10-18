@@ -190,6 +190,8 @@ internal fun DashboardScaffold(
 
     val upcomingCare by careVm.items.collectAsState()
     val isCareLoading by careVm.isLoading.collectAsState()
+    val hasLoadedCare by careVm.hasLoaded.collectAsState()
+    val hasLoadedLogs by logsVm.hasLoaded.collectAsState()
     val logsError by logsVm.errorMessage.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
     val colors = MaterialTheme.colorScheme
@@ -240,7 +242,6 @@ internal fun DashboardScaffold(
         }
     }
     LaunchedEffect(tab) {
-        if (tab == BottomTab.Calendar) careVm.refresh()
         notificationsVm.refresh()
     }
     LaunchedEffect(route) {
@@ -494,6 +495,9 @@ internal fun DashboardScaffold(
                                 isPetsLoading = petsState.isLoading,
                                 isLogsLoading = isLogsListLoading,
                                 isLoadTimedOut = hasLoadTimedOut,
+                                hasLoadedPets = petsState.hasLoaded,
+                                hasLoadedLogs = hasLoadedLogs,
+                                hasLoadedCare = hasLoadedCare,
                                 onSelectPet = petsVm::selectPet,
                             onUpdatePet = petsVm::updatePet,
                             onAddLog = logsVm::addLog,
@@ -536,6 +540,9 @@ internal fun DashboardScaffold(
                             isPetsLoading = petsState.isLoading,
                             isLogsLoading = isLogsListLoading,
                             isCareLoading = isCareLoading,
+                            hasLoadedPets = petsState.hasLoaded,
+                            hasLoadedLogs = hasLoadedLogs,
+                            hasLoadedCare = hasLoadedCare,
                             isLoadTimedOut = hasLoadTimedOut,
                         )
 
@@ -568,6 +575,7 @@ internal fun DashboardScaffold(
                             breedCatalog = breedCatalog,
                             onEnsureBreedCatalog = petsVm::ensureBreedCatalog,
                             isLoading = petsState.isLoading,
+                            hasLoaded = petsState.hasLoaded,
                             isLoadTimedOut = hasLoadTimedOut,
                         )
 

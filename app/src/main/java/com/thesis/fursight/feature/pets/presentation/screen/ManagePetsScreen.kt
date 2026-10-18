@@ -58,10 +58,11 @@ fun ManagePetsScreen(
     openAddPet: Boolean = false,
     onAddPetOpened: () -> Unit = {},
     isLoading: Boolean = false,
+    hasLoaded: Boolean = false,
     isLoadTimedOut: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val showSkeleton = isLoading && !isLoadTimedOut && pets.isEmpty()
+    val showSkeleton = !hasLoaded && isLoading && !isLoadTimedOut && pets.isEmpty()
 
     var editorOpen by remember { mutableStateOf(false) }
     var editingPet by remember { mutableStateOf<Pet?>(null) }
@@ -95,79 +96,78 @@ fun ManagePetsScreen(
 
     if (showSkeleton) {
         PetsSkeleton(modifier = Modifier.fillMaxSize())
-        return
-    }
-
-    Scaffold(
-        containerColor = colors.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingPet = null
-                    editorOpen = true
-                },
-                shape = CircleShape,
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Add pet")
+    } else {
+        Scaffold(
+            containerColor = colors.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = {
+                        editingPet = null
+                        editorOpen = true
+                    },
+                    shape = CircleShape,
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add pet")
+                }
             }
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.background)
-                .padding(paddingValues)
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-        ) {
-            SearchAndViewBar(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                viewMode = viewMode,
-                onViewModeChange = { viewMode = it }
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        ) { paddingValues ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.background)
+                    .padding(paddingValues)
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp)
             ) {
-                listOf(null to "All", Species.DOG to "Dogs", Species.CAT to "Cats")
-                    .forEach { (species, label) ->
-                        FilterChip(
-                            selected = speciesFilter == species,
-                            onClick = { speciesFilter = species },
-                            label = { Text(label) }
+                SearchAndViewBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    viewMode = viewMode,
+                    onViewModeChange = { viewMode = it }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(null to "All", Species.DOG to "Dogs", Species.CAT to "Cats")
+                        .forEach { (species, label) ->
+                            FilterChip(
+                                selected = speciesFilter == species,
+                                onClick = { speciesFilter = species },
+                                label = { Text(label) }
+                            )
+                        }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${filteredPets.size} pet${if (filteredPets.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+                Crossfade(targetState = viewMode, label = "Pet layout") { mode ->
+                    Box(Modifier.fillMaxSize()) {
+                        ManagePetsCollection(
+                            pets = pets,
+                            filteredPets = filteredPets,
+                            selectedPetId = selectedPetId,
+                            careStatusByPetId = careStatusByPetId,
+                            viewMode = mode,
+                            onSelectPet = { pet ->
+                                editingPet = pet
+                                editorOpen = true
+                            },
+                            onEditPet = { pet ->
+                                editingPet = pet
+                                editorOpen = true
+                            },
+                            onDeletePet = { petToDelete = it },
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "${filteredPets.size} pet${if (filteredPets.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant
-                )
-            }
-            Crossfade(targetState = viewMode, label = "Pet layout") { mode ->
-                Box(Modifier.fillMaxSize()) {
-                    ManagePetsCollection(
-                        pets = pets,
-                        filteredPets = filteredPets,
-                        selectedPetId = selectedPetId,
-                        careStatusByPetId = careStatusByPetId,
-                        viewMode = mode,
-                        onSelectPet = { pet ->
-                            editingPet = pet
-                            editorOpen = true
-                        },
-                        onEditPet = { pet ->
-                            editingPet = pet
-                            editorOpen = true
-                        },
-                        onDeletePet = { petToDelete = it },
-                        modifier = Modifier.fillMaxSize()
-                    )
                 }
             }
         }

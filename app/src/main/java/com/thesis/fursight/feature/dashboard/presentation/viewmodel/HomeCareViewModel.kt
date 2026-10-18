@@ -18,6 +18,9 @@ class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewMo
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _hasLoaded = MutableStateFlow(false)
+    val hasLoaded: StateFlow<Boolean> = _hasLoaded.asStateFlow()
+
     private val _hasError = MutableStateFlow(false)
     val hasError: StateFlow<Boolean> = _hasError.asStateFlow()
 
@@ -40,6 +43,7 @@ class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewMo
                     .onFailure { _hasError.value = true }
             } finally {
                 _isLoading.value = false
+                _hasLoaded.value = true
                 refreshJob = null
             }
         }
@@ -52,6 +56,7 @@ class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewMo
         _hasError.value = false
         _followUpError.value = null
         _isSavingFollowUp.value = false
+        _hasLoaded.value = false
         _isLoading.value = true
     }
 

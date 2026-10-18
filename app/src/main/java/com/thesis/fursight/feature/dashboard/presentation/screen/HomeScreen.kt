@@ -36,6 +36,9 @@ internal fun HomeScreen(
     isPetsLoading: Boolean = false,
     isLogsLoading: Boolean = false,
     isLoadTimedOut: Boolean = false,
+    hasLoadedPets: Boolean = false,
+    hasLoadedLogs: Boolean = false,
+    hasLoadedCare: Boolean = false,
     onSelectPet: (String) -> Unit,
     onUpdatePet: (Pet) -> Unit,
     onAddLog: (LogDraft, () -> Unit) -> Unit,
@@ -57,7 +60,13 @@ internal fun HomeScreen(
     val hasCareError by careVm.hasError.collectAsState()
     val isSavingFollowUp by careVm.isSavingFollowUp.collectAsState()
     val followUpError by careVm.followUpError.collectAsState()
-    LaunchedEffect(today) { careVm.refresh() }
+    var lastRefreshDate by remember { mutableStateOf<LocalDate?>(null) }
+    LaunchedEffect(today) {
+        if (lastRefreshDate != today || !hasLoadedCare) {
+            lastRefreshDate = today
+            careVm.refresh()
+        }
+    }
     val selectedPet = pets.firstOrNull { it.id == openPetLogsId }
     var quickLogPet by remember {
         mutableStateOf<Pet?>(null)
@@ -87,6 +96,9 @@ internal fun HomeScreen(
             hasUpcomingCare = upcomingCare.isNotEmpty(),
             isProfileOpen = false,
             isLoadTimedOut = isLoadTimedOut,
+            hasLoadedPets = hasLoadedPets,
+            hasLoadedLogs = hasLoadedLogs,
+            hasLoadedCare = hasLoadedCare,
         )
         Crossfade(targetState = showSkeleton, label = "Home skeleton") { loading ->
             if (loading) {

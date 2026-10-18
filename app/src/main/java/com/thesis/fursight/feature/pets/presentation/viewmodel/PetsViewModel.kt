@@ -22,23 +22,30 @@ class PetsViewModel(
 ) : ViewModel() {
 
     private val isLoading = MutableStateFlow(true)
+    private val hasLoaded = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
     private val _breedCatalog = MutableStateFlow<BreedCatalog?>(null)
     private var breedCatalogJob: Job? = null
     private var loadJob: Job? = null
 
     val state: StateFlow<PetsUiState> = combine(
-        petRepository.pets,
-        petRepository.selectedPetId,
-        petRepository.lastActivePetId,
+        combine(
+            petRepository.pets,
+            petRepository.selectedPetId,
+            petRepository.lastActivePetId,
+        ) { pets, selectedPetId, lastActivePetId ->
+            Triple(pets, selectedPetId, lastActivePetId)
+        },
         isLoading,
+        hasLoaded,
         errorMessage
-    ) { pets, selectedPetId, lastActivePetId, loading, error ->
+    ) { repo, loading, loaded, error ->
         PetsUiState(
-            pets = pets,
-            selectedPetId = selectedPetId,
-            lastActivePetId = lastActivePetId,
+            pets = repo.first,
+            selectedPetId = repo.second,
+            lastActivePetId = repo.third,
             isLoading = loading,
+            hasLoaded = loaded,
             errorMessage = error
         )
     }.stateIn(
@@ -74,6 +81,7 @@ class PetsViewModel(
                     }
             } finally {
                 isLoading.value = false
+                hasLoaded.value = true
             }
         }
     }
@@ -133,6 +141,7 @@ class PetsViewModel(
         loadJob = null
         petRepository.clearPets()
         isLoading.value = true
+        hasLoaded.value = false
         errorMessage.value = null
     }
 

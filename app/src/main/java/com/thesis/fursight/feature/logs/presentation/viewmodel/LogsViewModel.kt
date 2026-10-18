@@ -26,6 +26,12 @@ class LogsViewModel(
     val isListLoading: StateFlow<Boolean> =
         mutableIsListLoading.asStateFlow()
 
+    private val mutableHasLoaded =
+        MutableStateFlow(false)
+
+    val hasLoaded: StateFlow<Boolean> =
+        mutableHasLoaded.asStateFlow()
+
     private val mutableIsSaving =
         MutableStateFlow(false)
 
@@ -64,6 +70,7 @@ class LogsViewModel(
                     }
             } finally {
                 mutableIsListLoading.value = false
+                mutableHasLoaded.value = true
                 loadJob = null
             }
         }
@@ -120,6 +127,7 @@ class LogsViewModel(
         logRepository.clearLogs()
         mutableErrorMessage.value = null
         mutableIsListLoading.value = true
+        mutableHasLoaded.value = false
         mutableIsSaving.value = false
     }
 
