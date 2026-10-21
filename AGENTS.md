@@ -86,7 +86,15 @@ FIREBASE_APP_ID=your-firebase-android-app-id
 FIREBASE_API_KEY=your-firebase-android-api-key
 FIREBASE_PROJECT_ID=your-firebase-project-id
 FIREBASE_SENDER_ID=your-firebase-sender-id
+
+# Optional: release signing. Without these, assembleRelease produces an unsigned APK.
+RELEASE_STORE_FILE=C:/path/outside/repo/fursight-release.jks
+RELEASE_STORE_PASSWORD=your-store-password
+RELEASE_KEY_ALIAS=fursight
+RELEASE_KEY_PASSWORD=your-key-password
 ```
+
+Keep the release keystore outside the repository and back it up; Android refuses updates signed with a different key. Its SHA-1 must be registered alongside the debug SHA-1 for the Google Sign-In Android OAuth client, the restricted `GOOGLE_MAPS_API_KEY`, and the Firebase Android app.
 
 Do not place Phi provider credentials in `local.properties`, Gradle, Android resources, or source code.
 
@@ -161,7 +169,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 
 ## Current Testing Baseline
 
-- 249 JVM unit tests covering ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, breed catalog loading, suggestion filtering, field synchronization, chat suggestion-prompt visibility, dashboard load-start timing, and the home skeleton readiness/timeout predicate.
+- 308 JVM unit tests covering Quick Log mood categories and mood icon mapping, ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, breed catalog loading, suggestion filtering, field synchronization, chat suggestion-prompt visibility, dashboard load-start timing, and the home skeleton readiness/timeout predicate.
 - 98 instrumentation tests covering login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, breed autocomplete suggestions, AI chat suggestion visibility, the dashboard skeleton placeholders, the offline banner, and encrypted remembered-session storage.
 - `GoogleNetworkCheckInstrumentedTest` and `DashboardConnectivityInstrumentedTest` assert the device is offline, so they only pass when the device under test has no network. Run `connectedDebugAndroidTest` with the emulator/device in airplane mode (`adb shell svc wifi disable; adb shell svc data disable`) or those tests will fail with "Expected the device to be offline for this test" for environmental reasons. Filter single connectivity checks with `-Pandroid.testInstrumentationRunnerArguments.class=<fully-qualified-class-name>` (quoted, one class per run) instead of `--tests`, which newer AGP rejects for `connectedDebugAndroidTest`.
 - New and changed behavior should target at least 70% meaningful coverage.
@@ -238,7 +246,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - The vets feature is wired end-to-end to `vet-clinic-search` (Geoapify-backed); `VetClinic.businessStatus` is always `null` because Geoapify does not expose an open/closed status field.
 - Durable in-app reminders from `medical_records.next_due_on` appear in the Android notification inbox, where users can read individual items or mark all as read.
 - Care reminders use pet names and varied friendly copy. After `2026100804_friendly_care_push_reminders.sql` is applied, each phone receives at most one ordinary care reminder per local day, between 09:00 and 19:00 in the saved time zone. Every due item remains in the inbox. Password alerts bypass the care quota and quiet hours, while respecting the global notification toggle.
-- Calendar care dates and notes store a local time (new entries default to 09:00); timed due-day push reminders follow care times with minute-level scheduling, while the existing one-care-push-per-device/day limit remains in place. The selected time appears in dashboard reminders and pet logs.
+- Calendar care dates and notes store a local time (new entries default to 09:00); timed due-day push reminders follow care times within five minutes (the reminder and push-dispatch cron jobs run every five minutes; `2026101804_throttle_care_cron_jobs.sql` replaced the every-minute cadence after it saturated the Nano-tier database on 2026-10-19 — do not schedule them every minute again), while the existing one-care-push-per-device/day limit remains in place. The selected time appears in dashboard reminders and pet logs.
 - Password changes create account notifications through the `2026100803_account_security_notifications.sql` trigger. Migrations `2026100803` and `2026100804` were deployed to the hosted FurSight project on 2026-10-08, following the existing hosted push-window and daily-log migrations at `2026100801` and `2026100802`.
 - Android registers FCM tokens after notification permission is granted and the four Firebase values are set in `local.properties`. It creates the `medical_reminders` channel and displays foreground push messages. The updated dispatcher was deployed on 2026-10-08 and accepts account notices without medical due dates. A live temporary-table trigger probe passed without changing an account password, and the scheduled dispatcher health check returned HTTP 200. Receipt on the user's phone still requires a device test.
 - Daily-log generation uses explicit morning/evening slots and correctly finds missing appetite, stool, and energy entries. Its deduplication index applies only to `DAILY_LOG`, so separate medical records due for the same pet can all appear in the inbox. Scheduled medical care takes priority over check-ins when selecting the one daily phone reminder.
