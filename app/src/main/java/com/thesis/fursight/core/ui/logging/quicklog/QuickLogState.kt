@@ -18,16 +18,19 @@ internal enum class StoolLevel(val label: String) {
     MUCUS_PRESENT("Mucus present")
 }
 
+// Entry names are the stored health_logs.category_code values; labels may change freely,
+// names may not. Declaration order is the order shown in the mood picker.
 internal enum class PetEmotion(
     val label: String,
     val catEmoji: String,
     val dogEmoji: String
 ) {
     JOY("Joy", "😺", "😄"),
-    FEAR("Fear", "😿", "😨"),
-    ANGER("Anger", "😾", "😠"),
+    LOVE("Love", "😻", "🥰"),
+    FEAR("Sad", "😿", "😢"),
     ANXIETY("Anxiety", "🙀", "😬"),
-    LOVE("Affection", "😻", "🥰")
+    ENERGETIC("Energetic", "😸", "🤩"),
+    ANGER("Anger", "😾", "😠")
 }
 
 internal enum class AppetiteLevel(

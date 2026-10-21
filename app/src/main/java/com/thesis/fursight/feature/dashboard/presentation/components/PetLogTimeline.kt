@@ -55,7 +55,7 @@ import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.logging.appetiteIconFromNote
-import com.thesis.fursight.core.ui.logging.energyEmotionIconFromNote
+import com.thesis.fursight.core.ui.logging.energyEmotionIcon
 import com.thesis.fursight.core.ui.logging.formatLogTime
 import com.thesis.fursight.core.ui.logging.stoolIconFromNote
 import java.time.LocalDate
@@ -128,7 +128,7 @@ internal fun PetLogTimelineCard(
     val iconRes = when (log.type) {
         LogType.APPETITE -> appetiteIconFromNote(log.note)
         LogType.STOOL -> stoolIconFromNote(log.note)
-        LogType.ENERGY -> energyEmotionIconFromNote(log.note, petSpecies)
+        LogType.ENERGY -> energyEmotionIcon(log.categoryCode, log.note, petSpecies)
         else -> null
     }
     Row(

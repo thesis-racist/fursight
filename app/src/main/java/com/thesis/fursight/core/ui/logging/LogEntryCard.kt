@@ -54,7 +54,7 @@ internal fun LogEntryCard(
     val logIconRes: Int? = when (entry.type) {
         LogType.APPETITE -> appetiteIconFromNote(entry.note)
         LogType.STOOL -> stoolIconFromNote(entry.note)
-        LogType.ENERGY -> energyEmotionIconFromNote(entry.note, petSpecies)
+        LogType.ENERGY -> energyEmotionIcon(entry.categoryCode, entry.note, petSpecies)
         else -> null }
 
     Surface(

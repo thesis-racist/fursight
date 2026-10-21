@@ -94,7 +94,7 @@ internal fun buildRecommendationHeroState(
         val energyConcernCount: Int = energyLogs.count { entry ->
             containsAny(
                 text = entry.note,
-                keywords = listOf("lethargic", "weak", "anxiety", "fear", "anger", "low energy", "not active")
+                keywords = listOf("lethargic", "weak", "anxiety", "fear", "sad", "anger", "low energy", "not active")
             )
         }
 

@@ -57,7 +57,8 @@ internal fun PetLogCard(
     val logIconRes: Int? = when (log.type) {
         DataLogType.APPETITE -> appetiteIconFromNote(log.note)
         DataLogType.STOOL -> stoolIconFromNote(log.note)
-        DataLogType.ENERGY -> energyEmotionIconFromNote(
+        DataLogType.ENERGY -> energyEmotionIcon(
+            categoryCode = log.categoryCode,
             note = log.note,
             species = petSpecies,
         )
