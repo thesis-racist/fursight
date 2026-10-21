@@ -13,7 +13,7 @@ import java.time.LocalDate
 internal enum class CarePriority(val sectionTitle: String) {
     ATTENTION("Needs a closer look"),
     FOLLOW_UP("Care follow-up"),
-    CHECK_IN("Ready for a check-in"),
+    CHECK_IN("Ready for your care"),
     ON_TRACK("On track")
 }
 
@@ -37,13 +37,14 @@ internal fun prioritizePetsForCare(
     upcomingCare: List<UpcomingCare> = emptyList(),
     weightRangeForPet: (Pet) -> BreedWeightRange? = { null }
 ): List<PetCareCardState> {
-    val recentByPet = logs
-        .filter { !it.date.isBefore(today.minusDays(7)) && !it.date.isAfter(today) }
+    // A pet is only "on track" once something has been logged for it today.
+    val todayByPet = logs
+        .filter { it.date == today }
         .groupBy { it.petId }
     val historyByPet = logs.filter { !it.date.isAfter(today) }.groupBy { it.petId }
 
     return pets.map { pet ->
-        val recentLogs = recentByPet[pet.id].orEmpty()
+        val todayLogs = todayByPet[pet.id].orEmpty()
         val latestWeightLog = historyByPet[pet.id].orEmpty()
             .asSequence()
             .filter { log ->
@@ -138,11 +139,11 @@ internal fun prioritizePetsForCare(
                 hasScheduledDueCare = true,
                 weightAssessment = weightAssessment
             )
-            recentLogs.isEmpty() -> PetCareCardState(
+            todayLogs.isEmpty() -> PetCareCardState(
                 pet = pet,
                 priority = CarePriority.CHECK_IN,
-                headline = "Time for ${pet.name}'s check-in",
-                detail = "No health updates were logged in the past week.",
+                headline = "Time for ${pet.name}'s care today",
+                detail = "Nothing has been logged for ${pet.name} yet today.",
                 sortScore = 20,
                 weightAssessment = weightAssessment
             )

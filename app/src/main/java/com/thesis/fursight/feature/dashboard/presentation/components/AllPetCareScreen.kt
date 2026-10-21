@@ -382,6 +382,6 @@ private fun PetGalleryPhoto(card: PetCareCardState, modifier: Modifier = Modifie
 private fun shortCareLabel(priority: CarePriority): String = when (priority) {
     CarePriority.ATTENTION -> "Review"
     CarePriority.FOLLOW_UP -> "Follow-up"
-    CarePriority.CHECK_IN -> "Check-in"
+    CarePriority.CHECK_IN -> "Care today"
     CarePriority.ON_TRACK -> "On track"
 }

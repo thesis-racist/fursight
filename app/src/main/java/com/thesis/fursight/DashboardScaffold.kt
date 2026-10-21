@@ -584,7 +584,7 @@ internal fun DashboardScaffold(
                                 card.pet.id to when (card.priority) {
                                     CarePriority.ATTENTION -> "Care review"
                                     CarePriority.FOLLOW_UP -> "Follow-up"
-                                    CarePriority.CHECK_IN -> "Check-in"
+                                    CarePriority.CHECK_IN -> "Care today"
                                     CarePriority.ON_TRACK -> "On track"
                                 }
                             },

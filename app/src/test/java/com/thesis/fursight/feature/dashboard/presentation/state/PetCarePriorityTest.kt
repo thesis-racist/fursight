@@ -108,6 +108,40 @@ class PetCarePriorityTest {
     }
 
     @Test
+    fun `pet logged earlier in the week is ready for care until something is logged today`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val yesterday = testLog(id = "yesterday", petId = pet.id, date = today.minusDays(1))
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(yesterday), today).single()
+
+        assertEquals(CarePriority.CHECK_IN, card.priority)
+        assertEquals("Ready for your care", card.priority.sectionTitle)
+        assertEquals("Time for Bella's care today", card.headline)
+        assertEquals("Nothing has been logged for Bella yet today.", card.detail)
+    }
+
+    @Test
+    fun `any non concerning log today puts the pet on track`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val todayLog = testLog(id = "today", petId = pet.id, date = today, type = LogType.ENERGY,
+            categoryCode = "ENERGETIC", numericValue = null)
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(todayLog), today).single()
+
+        assertEquals(CarePriority.ON_TRACK, card.priority)
+    }
+
+    @Test
+    fun `future dated logs do not count as today's care`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val tomorrow = testLog(id = "tomorrow", petId = pet.id, date = today.plusDays(1))
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(tomorrow), today).single()
+
+        assertEquals(CarePriority.CHECK_IN, card.priority)
+    }
+
+    @Test
     fun `overdue medical care moves a pet ahead of routine check ins`() {
         val pets = listOf(
             testPet(id = "routine", name = "Alfie"),
@@ -179,9 +213,11 @@ class PetCarePriorityTest {
             unit = "kg"
         )
 
+        val todayLog = testLog(id = "today-appetite", petId = pet.id, date = today)
+
         val card = prioritizePetsForCare(
             pets = listOf(pet),
-            logs = listOf(oldWeightLog),
+            logs = listOf(oldWeightLog, todayLog),
             today = today,
             weightRangeForPet = { BreedWeightRange(9.0, 14.0) }
         ).single()

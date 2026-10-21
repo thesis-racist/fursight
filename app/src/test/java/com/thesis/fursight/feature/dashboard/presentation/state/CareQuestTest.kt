@@ -49,6 +49,17 @@ class CareQuestTest {
     }
 
     @Test
+    fun `pet with nothing logged today gets a log today's care suggestion`() {
+        val pet = testPet(id = "bella", name = "Bella")
+        val logs = listOf(testLog(id = "yesterday", petId = pet.id, date = today.minusDays(1)))
+
+        val quest = buildCareQuests(prioritizePetsForCare(listOf(pet), logs, today), emptyList(), today).single()
+
+        assertEquals(CareQuestStage.CHECK_IN, quest.stage)
+        assertEquals("Log today's care", quest.title)
+    }
+
+    @Test
     fun `dated vaccine care appears once without a profile follow up`() {
         val pet = testPet(id = "bella", name = "Bella").copy(vaccinated = false)
         val care = UpcomingCare("vaccine", pet.id, "Vaccine review", "VACCINE", today)

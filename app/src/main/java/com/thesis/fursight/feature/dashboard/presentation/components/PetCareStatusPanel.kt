@@ -55,7 +55,7 @@ internal fun PetCareStatusPanel(
             card.weightAssessment?.status == PetWeightStatus.BELOW_EXPECTED_RANGE -> "Update weight"
         card.hasScheduledDueCare -> "Log care"
         card.priority == CarePriority.FOLLOW_UP -> "Update care"
-        card.priority == CarePriority.CHECK_IN -> "Check in"
+        card.priority == CarePriority.CHECK_IN -> "Log care"
         else -> null
     }
     val icon = when (card.priority) {

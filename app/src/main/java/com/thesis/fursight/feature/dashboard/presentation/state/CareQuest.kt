@@ -64,7 +64,7 @@ internal fun buildCareQuests(
             title = when (card.priority) {
                 CarePriority.ATTENTION -> "Check in after a recent update"
                 CarePriority.FOLLOW_UP -> "Review vaccine status"
-                CarePriority.CHECK_IN -> "Weekly check-in"
+                CarePriority.CHECK_IN -> "Log today's care"
                 CarePriority.ON_TRACK -> error("On-track pets do not create care quests")
             },
             detail = card.detail,

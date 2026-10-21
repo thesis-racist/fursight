@@ -306,7 +306,7 @@ private fun questStatus(quest: CareQuest, today: LocalDate): String {
     val status = when {
         !quest.isScheduled -> when (quest.stage) {
             CareQuestStage.REVIEW -> "Suggested review"
-            CareQuestStage.CHECK_IN -> "Suggested check-in"
+            CareQuestStage.CHECK_IN -> "Ready for your care"
             else -> "Care suggestion"
         }
         quest.dueOn == null -> "Scheduled care"

@@ -216,7 +216,7 @@ private fun LogCategoryTile(
             Text(subtitle, style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (suggested) {
-                Text("Suggested check-in", style = MaterialTheme.typography.labelSmall,
+                Text("Ready for your care", style = MaterialTheme.typography.labelSmall,
                     color = accent, fontWeight = FontWeight.SemiBold)
             }
         }
