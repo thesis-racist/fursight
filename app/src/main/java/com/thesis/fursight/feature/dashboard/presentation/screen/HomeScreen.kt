@@ -27,7 +27,6 @@ import org.koin.androidx.compose.koinViewModel
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.buildCareQuests
-import com.thesis.fursight.feature.dashboard.presentation.state.orderCardsByQuests
 import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowHomeSkeleton
 import java.time.LocalDate
 
@@ -79,7 +78,6 @@ internal fun HomeScreen(
     val quests = remember(careCards, upcomingCare, today) {
         buildCareQuests(careCards, upcomingCare, today)
     }
-    val carouselCards = remember(careCards, quests) { orderCardsByQuests(careCards, quests) }
 
     if (selectedPet == null) {
         val showSkeleton = shouldShowHomeSkeleton(
@@ -97,7 +95,7 @@ internal fun HomeScreen(
                 HomeSkeleton()
             } else {
                 HomeContent(
-                    cards = carouselCards,
+                    cards = careCards,
                     quests = quests,
                     today = today,
                     isCareLoading = isCareLoading,

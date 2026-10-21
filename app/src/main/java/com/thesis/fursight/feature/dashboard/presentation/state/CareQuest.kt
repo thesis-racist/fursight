@@ -23,18 +23,6 @@ internal data class CareQuest(
     val dueTime: LocalTime? = null
 )
 
-/**
- * Orders the Home pet carousel to match the Reminders card: pets appear in the order of
- * their first reminder, and pets without reminders keep their care-priority order after them.
- */
-internal fun orderCardsByQuests(
-    cards: List<PetCareCardState>,
-    quests: List<CareQuest>
-): List<PetCareCardState> {
-    val rankByPet = quests.map { it.petId }.distinct().withIndex().associate { (rank, petId) -> petId to rank }
-    return cards.sortedBy { rankByPet[it.pet.id] ?: Int.MAX_VALUE }
-}
-
 internal fun buildCareQuests(
     cards: List<PetCareCardState>,
     upcomingCare: List<UpcomingCare>,
