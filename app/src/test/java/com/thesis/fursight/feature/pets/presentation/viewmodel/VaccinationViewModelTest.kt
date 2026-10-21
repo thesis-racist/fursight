@@ -1,5 +1,7 @@
 package com.thesis.fursight.feature.pets.presentation.viewmodel
 
+import com.thesis.fursight.feature.pets.domain.model.MAX_PRC_NUMBER_LENGTH
+import com.thesis.fursight.feature.pets.domain.model.ReproductiveStatus
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import com.thesis.fursight.test.MainDispatcherRule
@@ -96,6 +98,43 @@ class VaccinationViewModelTest {
 
         assertTrue(viewModel.errorMessage.value != null)
         coVerify(exactly = 0) { repository.addRecord(any()) }
+    }
+
+    @Test
+    fun `expiry before administered date is rejected before remote write`() = runTest {
+        val viewModel = VaccinationViewModel(repository)
+
+        viewModel.add(sample.copy(expiresOn = sample.dateGiven.minusDays(1))) { }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.errorMessage.value != null)
+        coVerify(exactly = 0) { repository.addRecord(any()) }
+    }
+
+    @Test
+    fun `overlong prc number is rejected before remote write`() = runTest {
+        val viewModel = VaccinationViewModel(repository)
+
+        viewModel.add(sample.copy(prcNumber = "1".repeat(MAX_PRC_NUMBER_LENGTH + 1))) { }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.errorMessage.value != null)
+        coVerify(exactly = 0) { repository.addRecord(any()) }
+    }
+
+    @Test
+    fun `record with vet details is saved unchanged`() = runTest {
+        val detailed = sample.copy(
+            reproductiveStatus = ReproductiveStatus.SPAYED, administeringVeterinarian = "Dr. Cruz",
+            prcNumber = "0012345", expiresOn = sample.dateGiven.plusYears(2)
+        )
+        coEvery { repository.addRecord(detailed) } returns Result.success(Unit)
+        val viewModel = VaccinationViewModel(repository)
+
+        viewModel.add(detailed) { }
+        advanceUntilIdle()
+
+        assertEquals(listOf(detailed), viewModel.records.value)
     }
 
     @Test

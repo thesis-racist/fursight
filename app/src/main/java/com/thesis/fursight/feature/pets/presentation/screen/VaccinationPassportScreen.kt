@@ -33,12 +33,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Vaccines
@@ -68,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -575,9 +583,8 @@ private fun DewormingRecordCard(
                     style = MaterialTheme.typography.labelSmall, color = accent)
             }
             if (expanded) {
-                record.providerName?.let { DetailLine("Veterinarian or clinic", it) }
-                if (record.notes.isNotBlank()) DetailLine("Notes", record.notes)
-                if (record.providerName == null && record.notes.isBlank()) {
+                RecordDetailLines(record)
+                if (!record.hasSavedDetails()) {
                     Text("No additional details saved.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
@@ -907,10 +914,9 @@ private fun VaccineDetail(
                         }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                             color = statusAccent)
                         if (latest != null) {
-                            DetailLine("Date given", latest.dateGiven.format(DateFormat))
-                            latest.providerName?.let { DetailLine("Veterinarian or clinic", it) }
-                            latest.nextDueOn?.let { DetailLine("Next date from vet", it.format(DateFormat)) }
-                            if (latest.notes.isNotBlank()) DetailLine("Notes", latest.notes)
+                            DetailLine("Date given", latest.dateGiven.format(DateFormat),
+                                Icons.Rounded.CalendarMonth)
+                            RecordDetailLines(latest)
                         } else {
                             Text("Add a record from your pet's vaccination card.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -953,7 +959,8 @@ private fun VaccineDetail(
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.primary)
                             Column {
                                 Text(record.dateGiven.format(DateFormat), fontWeight = FontWeight.SemiBold)
-                                Text(record.providerName ?: "Provider not entered",
+                                Text(record.administeringVeterinarian ?: record.providerName
+                                    ?: "Provider not entered",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant)
                             }
@@ -981,12 +988,36 @@ private fun VaccineDetail(
     }
 }
 
+private fun VaccinationRecord.hasSavedDetails(): Boolean =
+    providerName != null || administeringVeterinarian != null || prcNumber != null ||
+        expiresOn != null || reproductiveStatus != null || notes.isNotBlank()
+
 @Composable
-private fun DetailLine(label: String, value: String) {
+private fun RecordDetailLines(record: VaccinationRecord) {
+    record.nextDueOn?.let { DetailLine("Next date from vet", it.format(DateFormat), Icons.Rounded.EventRepeat) }
+    record.expiresOn?.let { DetailLine("Expiry date", it.format(DateFormat), Icons.Rounded.EventBusy) }
+    record.reproductiveStatus?.let {
+        DetailLine("Reproductive status", it.label, Icons.Rounded.HealthAndSafety)
+    }
+    record.providerName?.let { DetailLine("Clinic or hospital", it, Icons.Rounded.LocalHospital) }
+    record.administeringVeterinarian?.let {
+        DetailLine("Administering veterinarian", it, Icons.Rounded.Person)
+    }
+    record.prcNumber?.let { DetailLine("PRC No.", it, Icons.Rounded.Badge) }
+    if (record.notes.isNotBlank()) DetailLine("Notes", record.notes, Icons.AutoMirrored.Rounded.Notes)
+}
+
+@Composable
+private fun DetailLine(label: String, value: String, icon: ImageVector? = null) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = colors.primary,
+                modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
         Text(value, style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold, color = colors.onSurface)
     }

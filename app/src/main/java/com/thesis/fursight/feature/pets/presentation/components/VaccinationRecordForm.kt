@@ -16,15 +16,25 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +43,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -47,12 +60,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.feature.pets.domain.model.MAX_PRC_NUMBER_LENGTH
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
+import com.thesis.fursight.feature.pets.domain.model.ReproductiveStatus
 import com.thesis.fursight.feature.pets.domain.model.VaccineOption
 import java.time.LocalDate
 import java.time.ZoneId
@@ -95,6 +112,18 @@ internal fun VaccinationRecordForm(
     var notes by rememberSaveable(pet.id, formKey, formSession) {
         mutableStateOf(record?.notes ?: initialNote)
     }
+    var expiry by rememberSaveable(pet.id, formKey, formSession) {
+        mutableStateOf(record?.expiresOn?.toString())
+    }
+    var reproductiveStatus by rememberSaveable(pet.id, formKey, formSession) {
+        mutableStateOf(record?.reproductiveStatus?.name)
+    }
+    var administeringVet by rememberSaveable(pet.id, formKey, formSession) {
+        mutableStateOf(record?.administeringVeterinarian.orEmpty())
+    }
+    var prcNumber by rememberSaveable(pet.id, formKey, formSession) {
+        mutableStateOf(record?.prcNumber.orEmpty())
+    }
     var vaccineName by rememberSaveable(pet.id, formKey, formSession) {
         mutableStateOf(
             record?.vaccineName?.takeIf { isDeworming && it != "Deworming" || isCustomVaccine }
@@ -112,22 +141,28 @@ internal fun VaccinationRecordForm(
     }
     val given = runCatching { LocalDate.parse(dateGiven) }.getOrNull() ?: LocalDate.now()
     val due = nextDue?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val expires = expiry?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val selectedStatus = ReproductiveStatus.entries.firstOrNull { it.name == reproductiveStatus }
     val isDateValid = !given.isAfter(LocalDate.now()) && (due == null || !due.isBefore(given)) &&
-        (isDeworming || resolvedName.isNotEmpty())
+        (expires == null || !expires.isBefore(given)) && (isDeworming || resolvedName.isNotEmpty())
 
-    fun pickDate(current: LocalDate, isDue: Boolean) {
+    fun pickDate(current: LocalDate, target: DateTarget) {
         DatePickerDialog(
             context,
             { _, year, month, day ->
-                val selected = LocalDate.of(year, month + 1, day)
-                if (isDue) nextDue = selected.toString() else dateGiven = selected.toString()
+                val selected = LocalDate.of(year, month + 1, day).toString()
+                when (target) {
+                    DateTarget.GIVEN -> dateGiven = selected
+                    DateTarget.NEXT_DUE -> nextDue = selected
+                    DateTarget.EXPIRY -> expiry = selected
+                }
             },
             current.year,
             current.monthValue - 1,
             current.dayOfMonth
         ).apply {
-            if (isDue) datePicker.minDate = given.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            else datePicker.maxDate = System.currentTimeMillis()
+            if (target == DateTarget.GIVEN) datePicker.maxDate = System.currentTimeMillis()
+            else datePicker.minDate = given.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         }.show()
     }
 
@@ -161,7 +196,7 @@ internal fun VaccinationRecordForm(
 
             if (!isDeworming && (vaccine == null || record != null)) {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("Vaccine", fontWeight = FontWeight.SemiBold)
+                    FieldLabel(Icons.Rounded.Vaccines, "Vaccine")
                     ExposedDropdownMenuBox(
                         expanded = vaccineMenuExpanded,
                         onExpandedChange = { vaccineMenuExpanded = !vaccineMenuExpanded }
@@ -203,8 +238,8 @@ internal fun VaccinationRecordForm(
 
             if (isDeworming || chosenVaccine == "Other vaccine") {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(if (isDeworming) "Treatment or product · optional" else "Vaccine name on vet record",
-                        fontWeight = FontWeight.SemiBold)
+                    FieldLabel(if (isDeworming) Icons.Rounded.LocalHospital else Icons.Rounded.Vaccines,
+                        if (isDeworming) "Treatment or product · optional" else "Vaccine name on vet record")
                     OutlinedTextField(
                         value = vaccineName,
                         onValueChange = { if (it.length <= 200) vaccineName = it },
@@ -216,28 +251,18 @@ internal fun VaccinationRecordForm(
                 }
             }
 
+            FormSectionHeader(Icons.Rounded.Event, "Dates")
+
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(if (isDeworming) "Date administered" else "Date given", fontWeight = FontWeight.SemiBold)
-                DateField(value = given.format(DisplayDate), onClick = { pickDate(given, false) })
+                FieldLabel(Icons.Rounded.CalendarMonth,
+                    if (isDeworming) "Date administered" else "Date given")
+                DateField(value = given.format(DisplayDate), onClick = { pickDate(given, DateTarget.GIVEN) })
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Veterinarian or clinic", fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(
-                    value = provider,
-                    onValueChange = { if (it.length <= 200) provider = it },
-                    placeholder = { Text("Optional") },
-                    leadingIcon = { Icon(Icons.Rounded.LocalHospital, contentDescription = null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Next date advised by vet", fontWeight = FontWeight.SemiBold)
+                FieldLabel(Icons.Rounded.EventRepeat, "Next date advised by vet")
                 DateField(value = due?.format(DisplayDate) ?: "Select date",
-                    onClick = { pickDate(due ?: given.plusYears(1), true) })
+                    onClick = { pickDate(due ?: given.plusYears(1), DateTarget.NEXT_DUE) })
                 if (due != null) {
                     Text(
                         "Clear date",
@@ -249,12 +274,87 @@ internal fun VaccinationRecordForm(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Notes", fontWeight = FontWeight.SemiBold)
+                FieldLabel(Icons.Rounded.EventBusy, "Expiry date · optional")
+                DateField(value = expires?.format(DisplayDate) ?: "Select date",
+                    onClick = { pickDate(expires ?: given.plusYears(1), DateTarget.EXPIRY) })
+                if (expires != null) {
+                    Text(
+                        "Clear date",
+                        modifier = Modifier.align(Alignment.End).clickable { expiry = null }
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium, color = colors.primary
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                FieldLabel(Icons.Rounded.HealthAndSafety, "Reproductive status · optional")
+                Row(Modifier.fillMaxWidth().selectableGroup().testTag("reproductive_status_options"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReproductiveStatus.entries.forEach { option ->
+                        val selected = option == selectedStatus
+                        FilterChip(
+                            selected = selected,
+                            onClick = { reproductiveStatus = if (selected) null else option.name },
+                            label = { Text(option.label) },
+                            modifier = Modifier.weight(1f),
+                            leadingIcon = if (selected) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null,
+                                    modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                            } else null,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
+                }
+                Text(if (selectedStatus == null) "Not set. Tap an option if your vet's record says so."
+                    else "Tap again to clear.",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+
+            FormSectionHeader(Icons.Rounded.MedicalServices, "Veterinarian")
+
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                FieldLabel(Icons.Rounded.LocalHospital, "Clinic or hospital")
+                OutlinedTextField(
+                    value = provider,
+                    onValueChange = { if (it.length <= 200) provider = it },
+                    placeholder = { Text("Optional") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                FieldLabel(Icons.Rounded.Person, "Administering veterinarian")
+                OutlinedTextField(
+                    value = administeringVet,
+                    onValueChange = { if (it.length <= 200) administeringVet = it },
+                    placeholder = { Text("Optional · name as stamped on the card") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                FieldLabel(Icons.Rounded.Badge, "PRC No.")
+                OutlinedTextField(
+                    value = prcNumber,
+                    onValueChange = { if (it.length <= MAX_PRC_NUMBER_LENGTH) prcNumber = it },
+                    placeholder = { Text("Optional · license number") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                FieldLabel(Icons.AutoMirrored.Rounded.Notes, "Notes")
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { if (it.length <= 5000) notes = it },
                     placeholder = { Text("Optional details") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Notes, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 4,
@@ -288,7 +388,11 @@ internal fun VaccinationRecordForm(
                         providerName = provider.trim().ifBlank { null },
                         nextDueOn = due,
                         notes = notes.trim(),
-                        recordType = record?.recordType ?: recordType
+                        recordType = record?.recordType ?: recordType,
+                        reproductiveStatus = selectedStatus,
+                        administeringVeterinarian = administeringVet.trim().ifBlank { null },
+                        prcNumber = prcNumber.trim().ifBlank { null },
+                        expiresOn = expires
                     ))
                 },
                 enabled = isDateValid && !isSaving,
@@ -301,6 +405,29 @@ internal fun VaccinationRecordForm(
                 else Text(if (record == null) "Save record" else "Save changes", fontWeight = FontWeight.Bold)
             }
         }
+    }
+}
+
+private enum class DateTarget { GIVEN, NEXT_DUE, EXPIRY }
+
+@Composable
+private fun FormSectionHeader(icon: ImageVector, title: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+            color = colors.primary)
+        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+    }
+}
+
+@Composable
+private fun FieldLabel(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp))
+        Text(text, fontWeight = FontWeight.SemiBold)
     }
 }
 

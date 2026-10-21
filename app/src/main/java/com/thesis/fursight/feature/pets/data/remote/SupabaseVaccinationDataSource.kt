@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.pets.data.remote
 
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
+import com.thesis.fursight.feature.pets.domain.model.ReproductiveStatus
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.postgrest.Postgrest
@@ -85,7 +86,11 @@ internal data class VaccinationRow(
     @SerialName("occurred_on") val occurredOn: String,
     @SerialName("provider_name") val providerName: String? = null,
     @SerialName("next_due_on") val nextDueOn: String? = null,
-    val notes: String = ""
+    val notes: String = "",
+    @SerialName("reproductive_status") val reproductiveStatus: String? = null,
+    @SerialName("administering_veterinarian") val administeringVeterinarian: String? = null,
+    @SerialName("prc_number") val prcNumber: String? = null,
+    @SerialName("expires_on") val expiresOn: String? = null
 )
 
 internal fun VaccinationRow.toRecord() = VaccinationRecord(
@@ -96,7 +101,11 @@ internal fun VaccinationRow.toRecord() = VaccinationRecord(
     providerName = providerName,
     nextDueOn = nextDueOn?.let(LocalDate::parse),
     notes = notes,
-    recordType = PassportRecordType.valueOf(recordType)
+    recordType = PassportRecordType.valueOf(recordType),
+    reproductiveStatus = ReproductiveStatus.entries.firstOrNull { it.name == reproductiveStatus },
+    administeringVeterinarian = administeringVeterinarian,
+    prcNumber = prcNumber,
+    expiresOn = expiresOn?.let(LocalDate::parse)
 )
 
 internal fun VaccinationRecord.toRow(userId: String) = VaccinationRow(
@@ -108,5 +117,9 @@ internal fun VaccinationRecord.toRow(userId: String) = VaccinationRow(
     occurredOn = dateGiven.toString(),
     providerName = providerName,
     nextDueOn = nextDueOn?.toString(),
-    notes = notes
+    notes = notes,
+    reproductiveStatus = reproductiveStatus?.name,
+    administeringVeterinarian = administeringVeterinarian,
+    prcNumber = prcNumber,
+    expiresOn = expiresOn?.toString()
 )

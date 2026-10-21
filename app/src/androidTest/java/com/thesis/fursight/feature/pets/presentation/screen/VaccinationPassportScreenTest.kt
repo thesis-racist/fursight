@@ -1,6 +1,14 @@
 package com.thesis.fursight.feature.pets.presentation.screen
 
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.thesis.fursight.feature.pets.domain.model.ReproductiveStatus
+import org.junit.Assert.assertNull
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -58,6 +66,105 @@ class VaccinationPassportScreenTest {
             assertEquals(1, repository.records.size)
         }
         composeRule.onNodeWithText("Latest record").assertExists()
+    }
+
+    @Test
+    fun test_reproductive_status_is_not_set_until_the_user_chooses_and_saves() {
+        val repository = MemoryVaccinationRepository()
+        val viewModel = VaccinationViewModel(repository)
+        composeRule.setContent {
+            AppTheme {
+                VaccinationPassportScreen(pet = pet, onBack = {}, onRecordSaved = {}, viewModel = viewModel)
+            }
+        }
+
+        composeRule.onNodeWithText("Add vaccine record").performClick()
+        composeRule.onNodeWithText("Select vaccine").performClick()
+        composeRule.onNodeWithText("Rabies").performClick()
+        composeRule.onNodeWithText("Spayed").assertIsNotSelected()
+        composeRule.onNodeWithText("Neutered").assertIsNotSelected()
+        composeRule.onNodeWithText("Intact").assertIsNotSelected()
+        composeRule.onNodeWithText("Neutered").performScrollTo().performClick()
+        composeRule.onNodeWithText("Neutered").assertIsSelected()
+        composeRule.onNodeWithText("Save record").performClick()
+        composeRule.waitUntil(5_000) { repository.records.size == 1 }
+
+        composeRule.runOnIdle {
+            assertEquals(ReproductiveStatus.NEUTERED, repository.records.single().reproductiveStatus)
+        }
+    }
+
+    @Test
+    fun test_record_saves_without_reproductive_status_when_left_unset() {
+        val repository = MemoryVaccinationRepository()
+        val viewModel = VaccinationViewModel(repository)
+        composeRule.setContent {
+            AppTheme {
+                VaccinationPassportScreen(pet = pet, onBack = {}, onRecordSaved = {}, viewModel = viewModel)
+            }
+        }
+
+        composeRule.onNodeWithText("Add vaccine record").performClick()
+        composeRule.onNodeWithText("Select vaccine").performClick()
+        composeRule.onNodeWithText("Rabies").performClick()
+        composeRule.onNodeWithText("Save record").performClick()
+        composeRule.waitUntil(5_000) { repository.records.size == 1 }
+
+        composeRule.runOnIdle { assertNull(repository.records.single().reproductiveStatus) }
+    }
+
+    @Test
+    fun test_vet_details_are_saved_and_shown_on_the_vaccine_detail() {
+        val repository = MemoryVaccinationRepository()
+        val viewModel = VaccinationViewModel(repository)
+        composeRule.setContent {
+            AppTheme {
+                VaccinationPassportScreen(pet = pet, onBack = {}, onRecordSaved = {}, viewModel = viewModel)
+            }
+        }
+
+        composeRule.onNodeWithText("Add vaccine record").performClick()
+        composeRule.onNodeWithText("Select vaccine").performClick()
+        composeRule.onNodeWithText("Rabies").performClick()
+        composeRule.onNodeWithText("Administering veterinarian").performScrollTo()
+        composeRule.onNodeWithText("Optional · name as stamped on the card").performTextInput("Dr. Cruz")
+        composeRule.onNodeWithText("Optional · license number").performTextInput("0012345")
+        composeRule.onNodeWithText("Spayed").performScrollTo().performClick()
+        composeRule.onNodeWithText("Save record").performClick()
+        composeRule.waitUntil(5_000) { repository.records.size == 1 }
+
+        composeRule.runOnIdle {
+            val saved = repository.records.single()
+            assertEquals("Dr. Cruz", saved.administeringVeterinarian)
+            assertEquals("0012345", saved.prcNumber)
+            assertEquals(ReproductiveStatus.SPAYED, saved.reproductiveStatus)
+        }
+        composeRule.onNodeWithText("Rabies").performClick()
+        composeRule.onNodeWithText("Administering veterinarian").assertExists()
+        composeRule.onAllNodesWithText("Dr. Cruz").onFirst().assertExists()
+        composeRule.onNodeWithText("PRC No.").assertExists()
+        composeRule.onNodeWithText("0012345").assertExists()
+        composeRule.onNodeWithText("Spayed").assertExists()
+    }
+
+    @Test
+    fun test_existing_record_without_new_details_still_displays() {
+        val repository = MemoryVaccinationRepository()
+        repository.records += VaccinationRecord(
+            id = "old", petId = pet.id, vaccineName = "Rabies", dateGiven = java.time.LocalDate.now().minusDays(3)
+        )
+        val viewModel = VaccinationViewModel(repository)
+        composeRule.setContent {
+            AppTheme {
+                VaccinationPassportScreen(pet = pet, onBack = {}, onRecordSaved = {}, viewModel = viewModel)
+            }
+        }
+
+        composeRule.waitUntil(5_000) { viewModel.records.value.isNotEmpty() }
+        composeRule.onNodeWithText("Rabies").performClick()
+        composeRule.onNodeWithText("Latest record").assertExists()
+        composeRule.onNodeWithText("PRC No.").assertDoesNotExist()
+        composeRule.onNodeWithText("Reproductive status").assertDoesNotExist()
     }
 
     @Test
