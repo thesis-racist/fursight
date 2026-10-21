@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.pets.data
 
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.ReproductiveStatus
 import com.thesis.fursight.core.model.Species
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -21,6 +22,8 @@ data class PetRow(
     @SerialName("weight_kg")
     val weightKg: Double? = null,
     val vaccinated: Boolean = false,
+    @SerialName("reproductive_status")
+    val reproductiveStatus: String? = null,
     @SerialName("image_url")
     val imageUrl: String? = null,
     @SerialName("created_at")
@@ -41,7 +44,8 @@ fun Pet.toPetRow(userId: String): PetRow {
         birthDateMillis = this.birthDateMillis,
         weightKg = this.weightKg,
         vaccinated = this.vaccinated,
-        imageUrl = this.imageUri
+        imageUrl = this.imageUri,
+        reproductiveStatus = this.reproductiveStatus?.name
     )
 }
 
@@ -56,6 +60,7 @@ fun PetRow.toPet(): Pet {
         birthDateMillis = this.birthDateMillis,
         weightKg = this.weightKg,
         vaccinated = this.vaccinated,
-        imageUri = this.imageUrl
+        imageUri = this.imageUrl,
+        reproductiveStatus = ReproductiveStatus.fromName(this.reproductiveStatus)
     )
 }

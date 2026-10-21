@@ -16,18 +16,18 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.EventRepeat
-import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.automirrored.rounded.Notes
@@ -43,10 +43,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -62,14 +61,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.ui.components.PrimaryActionButton
 import com.thesis.fursight.feature.pets.domain.model.MAX_PRC_NUMBER_LENGTH
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
-import com.thesis.fursight.feature.pets.domain.model.ReproductiveStatus
 import com.thesis.fursight.feature.pets.domain.model.VaccineOption
 import java.time.LocalDate
 import java.time.ZoneId
@@ -115,9 +113,6 @@ internal fun VaccinationRecordForm(
     var expiry by rememberSaveable(pet.id, formKey, formSession) {
         mutableStateOf(record?.expiresOn?.toString())
     }
-    var reproductiveStatus by rememberSaveable(pet.id, formKey, formSession) {
-        mutableStateOf(record?.reproductiveStatus?.name)
-    }
     var administeringVet by rememberSaveable(pet.id, formKey, formSession) {
         mutableStateOf(record?.administeringVeterinarian.orEmpty())
     }
@@ -142,7 +137,6 @@ internal fun VaccinationRecordForm(
     val given = runCatching { LocalDate.parse(dateGiven) }.getOrNull() ?: LocalDate.now()
     val due = nextDue?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val expires = expiry?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    val selectedStatus = ReproductiveStatus.entries.firstOrNull { it.name == reproductiveStatus }
     val isDateValid = !given.isAfter(LocalDate.now()) && (due == null || !due.isBefore(given)) &&
         (expires == null || !expires.isBefore(given)) && (isDeworming || resolvedName.isNotEmpty())
 
@@ -262,53 +256,15 @@ internal fun VaccinationRecordForm(
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 FieldLabel(Icons.Rounded.EventRepeat, "Next date advised by vet")
                 DateField(value = due?.format(DisplayDate) ?: "Select date",
-                    onClick = { pickDate(due ?: given.plusYears(1), DateTarget.NEXT_DUE) })
-                if (due != null) {
-                    Text(
-                        "Clear date",
-                        modifier = Modifier.align(Alignment.End).clickable { nextDue = null }
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelMedium, color = colors.primary
-                    )
-                }
+                    onClick = { pickDate(due ?: given.plusYears(1), DateTarget.NEXT_DUE) },
+                    onClear = if (due != null) { { nextDue = null } } else null)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 FieldLabel(Icons.Rounded.EventBusy, "Expiry date · optional")
                 DateField(value = expires?.format(DisplayDate) ?: "Select date",
-                    onClick = { pickDate(expires ?: given.plusYears(1), DateTarget.EXPIRY) })
-                if (expires != null) {
-                    Text(
-                        "Clear date",
-                        modifier = Modifier.align(Alignment.End).clickable { expiry = null }
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelMedium, color = colors.primary
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                FieldLabel(Icons.Rounded.HealthAndSafety, "Reproductive status · optional")
-                Row(Modifier.fillMaxWidth().selectableGroup().testTag("reproductive_status_options"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReproductiveStatus.entries.forEach { option ->
-                        val selected = option == selectedStatus
-                        FilterChip(
-                            selected = selected,
-                            onClick = { reproductiveStatus = if (selected) null else option.name },
-                            label = { Text(option.label) },
-                            modifier = Modifier.weight(1f),
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null,
-                                    modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-                            } else null,
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                    }
-                }
-                Text(if (selectedStatus == null) "Not set. Tap an option if your vet's record says so."
-                    else "Tap again to clear.",
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    onClick = { pickDate(expires ?: given.plusYears(1), DateTarget.EXPIRY) },
+                    onClear = if (expires != null) { { expiry = null } } else null)
             }
 
             FormSectionHeader(Icons.Rounded.MedicalServices, "Veterinarian")
@@ -367,7 +323,7 @@ internal fun VaccinationRecordForm(
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Info, contentDescription = null,
                         tint = colors.primary, modifier = Modifier.size(18.dp))
-                    Text("Set the next date from your vet's advice. FurSight won't guess a schedule.",
+                    Text("Dates come from your vet. FurSight never guesses.",
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
@@ -378,7 +334,9 @@ internal fun VaccinationRecordForm(
             Spacer(Modifier.height(8.dp))
         }
         Surface(color = colors.surface, shadowElevation = 8.dp) {
-            Button(
+            PrimaryActionButton(
+                text = if (record == null) "Save record" else "Save changes",
+                icon = Icons.Rounded.Check,
                 onClick = {
                     onSave(VaccinationRecord(
                         id = record?.id ?: UUID.randomUUID().toString(),
@@ -389,21 +347,15 @@ internal fun VaccinationRecordForm(
                         nextDueOn = due,
                         notes = notes.trim(),
                         recordType = record?.recordType ?: recordType,
-                        reproductiveStatus = selectedStatus,
                         administeringVeterinarian = administeringVet.trim().ifBlank { null },
                         prcNumber = prcNumber.trim().ifBlank { null },
                         expiresOn = expires
                     ))
                 },
-                enabled = isDateValid && !isSaving,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(54.dp),
-                shape = RoundedCornerShape(17.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-            ) {
-                if (isSaving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp,
-                    color = colors.onPrimary)
-                else Text(if (record == null) "Save record" else "Save changes", fontWeight = FontWeight.Bold)
-            }
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                enabled = isDateValid,
+                isLoading = isSaving
+            )
         }
     }
 }
@@ -432,7 +384,7 @@ private fun FieldLabel(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun DateField(value: String, onClick: () -> Unit) {
+private fun DateField(value: String, onClick: () -> Unit, onClear: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
@@ -447,6 +399,9 @@ private fun DateField(value: String, onClick: () -> Unit) {
             Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = colors.primary)
             Text(value, modifier = Modifier.weight(1f),
                 color = if (value == "Select date") colors.onSurfaceVariant else colors.onSurface)
+            if (onClear != null) IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Clear date", modifier = Modifier.size(18.dp))
+            }
         }
     }
 }

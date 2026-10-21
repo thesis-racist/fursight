@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -59,7 +61,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.ReproductiveStatus
 import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.core.ui.components.pressScale
 import com.thesis.fursight.core.ui.media.createCameraCapture
 import com.thesis.fursight.core.util.formatPetAge
 import com.thesis.fursight.feature.pets.domain.model.BreedCatalog
@@ -84,6 +88,7 @@ internal fun AddEditPetSheet(
     var sex by rememberSaveable {
         mutableStateOf(initialPet?.sex?.takeIf { it == "Male" || it == "Female" } ?: "")
     }
+    var reproductiveStatusName by rememberSaveable { mutableStateOf(initialPet?.reproductiveStatus?.name) }
     var weightText by rememberSaveable {
         mutableStateOf(initialPet?.weightKg?.let { formatWeight(it) } ?: "")
     }
@@ -106,6 +111,7 @@ internal fun AddEditPetSheet(
     }
 
     val scrollState = rememberScrollState()
+    val saveInteraction = remember { MutableInteractionSource() }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -159,10 +165,12 @@ internal fun AddEditPetSheet(
     }
 
     val weightValue: Double? = weightText.toDoubleOrNull()
+    val reproductiveStatus = ReproductiveStatus.fromName(reproductiveStatusName)
     val hasUnsavedChanges = initialPet?.let { pet ->
         species != pet.species || name != pet.name || breed != pet.breed ||
             sex != pet.sex || birthDateMillis != pet.birthDateMillis ||
-            weightValue != pet.weightKg || imageUri != pet.imageUri
+            weightValue != pet.weightKg || imageUri != pet.imageUri ||
+            reproductiveStatus != pet.reproductiveStatus
     } ?: false
 
     if (showLeaveForPassport) {
@@ -369,6 +377,11 @@ internal fun AddEditPetSheet(
                     value = sex,
                     onValueChange = { sex = it }
                 )
+
+                ReproductiveStatusSelector(
+                    selected = reproductiveStatus,
+                    onSelect = { reproductiveStatusName = it?.name }
+                )
             }
         }
 
@@ -430,7 +443,8 @@ internal fun AddEditPetSheet(
                         sex = sex,
                         birthDateMillis = birthDateMillis,
                         weightKg = weightValue,
-                        imageUri = imageUri
+                        imageUri = imageUri,
+                        reproductiveStatus = reproductiveStatus
                     )
                         ?: Pet(
                             id = java.util.UUID.randomUUID().toString(),
@@ -440,7 +454,8 @@ internal fun AddEditPetSheet(
                             sex = sex,
                             birthDateMillis = birthDateMillis,
                             weightKg = weightValue,
-                            imageUri = imageUri
+                            imageUri = imageUri,
+                            reproductiveStatus = reproductiveStatus
                         )
 
                     val newImageUri = imageUri?.let { uriString ->
@@ -452,7 +467,8 @@ internal fun AddEditPetSheet(
                     onSave(petToSave, newImageUri, oldImageUrl)
                 },
                 enabled = canSave,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
+                interactionSource = saveInteraction,
+                modifier = Modifier.fillMaxWidth().height(54.dp).pressScale(saveInteraction),
                 shape = RoundedCornerShape(16.dp),
                 colors = buttonColors(
                     containerColor = colors.primary,
@@ -466,7 +482,9 @@ internal fun AddEditPetSheet(
                         color = colors.onPrimary
                     )
                 } else {
-                    Text(if (initialPet == null) "Save pet" else "Save changes")
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (initialPet == null) "Save pet" else "Save", fontWeight = FontWeight.Bold)
                 }
             }
         }

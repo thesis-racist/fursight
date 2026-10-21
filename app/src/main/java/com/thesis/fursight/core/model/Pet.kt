@@ -9,5 +9,6 @@ data class Pet(
     val birthDateMillis: Long,
     val weightKg: Double? = null,
     val vaccinated: Boolean = false,
-    val imageUri: String? = null
+    val imageUri: String? = null,
+    val reproductiveStatus: ReproductiveStatus? = null
 )

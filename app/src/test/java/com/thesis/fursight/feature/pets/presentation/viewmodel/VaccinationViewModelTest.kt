@@ -1,7 +1,6 @@
 package com.thesis.fursight.feature.pets.presentation.viewmodel
 
 import com.thesis.fursight.feature.pets.domain.model.MAX_PRC_NUMBER_LENGTH
-import com.thesis.fursight.feature.pets.domain.model.ReproductiveStatus
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import com.thesis.fursight.test.MainDispatcherRule
@@ -125,7 +124,7 @@ class VaccinationViewModelTest {
     @Test
     fun `record with vet details is saved unchanged`() = runTest {
         val detailed = sample.copy(
-            reproductiveStatus = ReproductiveStatus.SPAYED, administeringVeterinarian = "Dr. Cruz",
+            administeringVeterinarian = "Dr. Cruz",
             prcNumber = "0012345", expiresOn = sample.dateGiven.plusYears(2)
         )
         coEvery { repository.addRecord(detailed) } returns Result.success(Unit)

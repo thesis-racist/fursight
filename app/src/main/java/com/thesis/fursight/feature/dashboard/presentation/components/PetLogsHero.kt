@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.core.ui.components.icon
 import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.core.util.formatPetAge
 import java.util.Locale
@@ -103,6 +104,7 @@ internal fun PetLogsHero(pet: Pet) {
             ) {
                 HeroFact(Icons.Rounded.Cake, formatPetAge(pet.birthDateMillis))
                 HeroFact(Icons.Rounded.Pets, pet.sex.ifBlank { "Sex unknown" })
+                pet.reproductiveStatus?.let { HeroFact(it.icon, it.label) }
                 pet.weightKg?.let { weight ->
                     HeroFact(Icons.Rounded.MonitorWeight, String.format(Locale.US, "%.1f kg", weight))
                 }
