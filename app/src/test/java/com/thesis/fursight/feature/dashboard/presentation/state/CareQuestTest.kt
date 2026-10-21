@@ -60,6 +60,42 @@ class CareQuestTest {
     }
 
     @Test
+    fun `carousel follows the reminders order instead of the care score`() {
+        val kobe = testPet(id = "kobe", name = "Kobe")
+        val cassie = testPet(id = "cassie", name = "Cassie")
+        val milo = testPet(id = "milo", name = "Milo")
+        val daisy = testPet(id = "daisy", name = "Daisy")
+        val logs = listOf(
+            testLog(id = "kobe-today", petId = kobe.id, date = today),
+            testLog(id = "milo-today", petId = milo.id, date = today),
+            testLog(id = "daisy-today", petId = daisy.id, date = today)
+        )
+        val care = listOf(
+            UpcomingCare("rabies", kobe.id, "Rabies", "VACCINE", today.plusDays(30)),
+            UpcomingCare("deworm", daisy.id, "Deworming", "DEWORM", today.minusDays(1))
+        )
+        val cards = prioritizePetsForCare(listOf(kobe, cassie, milo, daisy), logs, today, care)
+        val quests = buildCareQuests(cards, care, today)
+
+        val carousel = orderCardsByQuests(cards, quests)
+
+        // Overdue (review) first, then coming up, then ready for care, then pets with no reminder.
+        assertEquals(quests.map { it.petId }.distinct(), carousel.map { it.pet.id }.take(3))
+        assertEquals(listOf("daisy", "kobe", "cassie", "milo"), carousel.map { it.pet.id })
+    }
+
+    @Test
+    fun `carousel keeps care order when there are no reminders`() {
+        val cards = prioritizePetsForCare(
+            listOf(testPet(id = "a", name = "Alfie"), testPet(id = "b", name = "Bella")),
+            listOf(testLog(id = "a1", petId = "a", date = today), testLog(id = "b1", petId = "b", date = today)),
+            today
+        )
+
+        assertEquals(cards.map { it.pet.id }, orderCardsByQuests(cards, emptyList()).map { it.pet.id })
+    }
+
+    @Test
     fun `dated vaccine care appears once without a profile follow up`() {
         val pet = testPet(id = "bella", name = "Bella").copy(vaccinated = false)
         val care = UpcomingCare("vaccine", pet.id, "Vaccine review", "VACCINE", today)
