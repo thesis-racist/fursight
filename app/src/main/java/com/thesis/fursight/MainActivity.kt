@@ -8,10 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -23,7 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.thesis.fursight.core.ui.theme.AppTheme
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
+import com.thesis.fursight.feature.auth.presentation.screen.AccountPickerScreen
+import com.thesis.fursight.feature.auth.presentation.screen.IntroScreen
 import com.thesis.fursight.feature.auth.presentation.screen.LoginScreen
+import com.thesis.fursight.feature.auth.presentation.state.AuthStartMode
+import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthEntryViewModel
+import com.thesis.fursight.feature.users.domain.model.AuthProvider
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
@@ -42,25 +47,25 @@ enum class BottomTab(
 ) {
     Home(
         label = "Home",
-        icon = Icons.Filled.Home,
+        icon = Icons.Rounded.Home,
         title = "Home",
         subtitle = "Pet care at a glance"
     ),
     Calendar(
         label = "Calendar",
-        icon = Icons.Filled.DateRange,
+        icon = Icons.Rounded.DateRange,
         title = "Calendar",
         subtitle = "Logs and care history"
     ),
     Pets(
         label = "Pets",
-        icon = Icons.Filled.Pets,
+        icon = Icons.Rounded.Pets,
         title = "Pets",
         subtitle = "Manage pet profiles"
     ),
     Vets(
         label = "Vets",
-        icon = Icons.Filled.LocationOn,
+        icon = Icons.Rounded.LocationOn,
         title = "Vets",
         subtitle = "Nearby clinics"
     );
@@ -68,6 +73,8 @@ enum class BottomTab(
 
 private enum class LaunchState {
     SPLASH,
+    INTRO,
+    PICKER,
     LOGIN,
     DASHBOARD
 }
@@ -101,6 +108,7 @@ fun AppRoot(
     petsVm: PetsViewModel = koinViewModel(),
     logsVm: LogsViewModel = koinViewModel(),
     authVm: AuthViewModel = koinViewModel(),
+    entryVm: AuthEntryViewModel = koinViewModel(),
     profileVm: ProfileViewModel = koinViewModel(),
     themeVm: ThemeViewModel = koinViewModel(),
     chatVm: ChatbotViewModel = koinViewModel()
@@ -125,11 +133,57 @@ fun AppRoot(
         authVm.pendingEmailForOtp.collectAsState().value
     val pendingLinkingEmail =
         authVm.pendingLinkingEmail.collectAsState().value
-
-
     var launchState by remember { mutableStateOf(LaunchState.SPLASH) }
+    var loginStartMode by remember { mutableStateOf(AuthStartMode.Login) }
     val splashStartTime = remember { System.currentTimeMillis() }
     val minSplashDuration = 500L
+    val entryState = entryVm.entryState.collectAsState().value
+    val profile = profileVm.state.collectAsState().value.profile
+
+    // Signed-out users land on the account picker when a profile was remembered, on
+    // the intro the very first time, and on the login form otherwise.
+    fun signedOutDestination(): LaunchState {
+        val entry = entryVm.entryState.value
+        return when {
+            entry != null && entry.accounts.isNotEmpty() -> LaunchState.PICKER
+            entry != null && !entry.introSeen -> LaunchState.INTRO
+            else -> LaunchState.LOGIN
+        }
+    }
+
+    fun signInWithPassword(email: String, password: String, rememberMe: Boolean) {
+        if (!isLoading) {
+            authVm.signIn(
+                email = email,
+                password = password,
+                rememberMe = rememberMe,
+                onSuccess = {
+                    profileVm.refreshUserProfile {
+                        launchState = LaunchState.DASHBOARD
+                    }
+                },
+                onNeedsVerification = {}
+            )
+        }
+    }
+
+    fun signInWithGoogle(rememberMe: Boolean) {
+        val activity = googleSignInActivity
+        if (!isLoading && activity != null) {
+            authVm.signInWithGoogle(
+                activity = activity,
+                rememberMe = rememberMe,
+                onSuccess = { displayName, avatarUrl ->
+                    profileVm.saveGoogleUserProfile(
+                        displayName = displayName,
+                        avatarUrl = avatarUrl
+                    ) {
+                        launchState = LaunchState.DASHBOARD
+                    }
+                }
+            )
+        }
+    }
 
     // Auth errors are rendered inline by the login screen so they stay visible
     // and are announced by TalkBack. Only surface them as a toast once the app
@@ -137,7 +191,7 @@ fun AppRoot(
     // change, which has no inline form of its own).
     LaunchedEffect(authError) {
         authError?.let {
-            if (launchState != LaunchState.LOGIN) {
+            if (launchState != LaunchState.LOGIN && launchState != LaunchState.PICKER) {
                 Toast.makeText(context, it, Toast.LENGTH_LONG).show()
                 authVm.clearError()
             }
@@ -155,9 +209,8 @@ fun AppRoot(
         }
     }
 
-
-    LaunchedEffect(isSessionChecked, isLoggedIn) {
-        if (launchState == LaunchState.SPLASH && isSessionChecked) {
+    LaunchedEffect(isSessionChecked, isLoggedIn, entryState) {
+        if (launchState == LaunchState.SPLASH && isSessionChecked && entryState != null) {
 
             val elapsed = System.currentTimeMillis() - splashStartTime
             val remaining = (minSplashDuration - elapsed).coerceAtLeast(0)
@@ -165,10 +218,34 @@ fun AppRoot(
                 delay(remaining)
             }
 
-            launchState = if (isLoggedIn) LaunchState.DASHBOARD else LaunchState.LOGIN
+            launchState = if (isLoggedIn) LaunchState.DASHBOARD else signedOutDestination()
         }
     }
 
+    // A signed-in user never needs the intro again, and a remembered session is
+    // offered on the picker after the next sign-out. Only non-secret identity is
+    // kept, and only when the session itself was persisted.
+    LaunchedEffect(launchState, profile) {
+        if (launchState == LaunchState.DASHBOARD) {
+            entryVm.markIntroSeen()
+            if (profile != null) {
+                entryVm.rememberAccount(
+                    userId = profile.id,
+                    email = profile.email,
+                    displayName = profile.displayName,
+                    avatarUrl = profile.avatarUrl,
+                    usesGoogle = profile.authProvider == AuthProvider.GOOGLE
+                )
+            }
+        }
+    }
+
+
+    LaunchedEffect(launchState, entryState) {
+        if (launchState == LaunchState.PICKER && entryState?.accounts?.isEmpty() == true) {
+            launchState = LaunchState.LOGIN
+        }
+    }
 
     LaunchedEffect(emailAuthStep) {
         when (emailAuthStep) {
@@ -187,30 +264,59 @@ fun AppRoot(
         }
     }
 
-    AppTheme(themePreference = themePreference) {
+    AppTheme(
+        themePreference = themePreference,
+        systemBarsOverDarkContent = launchState == LaunchState.INTRO
+    ) {
         when (launchState) {
             LaunchState.SPLASH -> {
 
                 Box(modifier = Modifier.fillMaxSize())
             }
 
+            LaunchState.INTRO -> {
+                IntroScreen(
+                    onCreateAccount = {
+                        entryVm.markIntroSeen()
+                        loginStartMode = AuthStartMode.Register
+                        launchState = LaunchState.LOGIN
+                    },
+                    onHaveAccount = {
+                        entryVm.markIntroSeen()
+                        loginStartMode = AuthStartMode.Login
+                        launchState = LaunchState.LOGIN
+                    }
+                )
+            }
+
+            LaunchState.PICKER -> {
+                AccountPickerScreen(
+                    accounts = entryState?.accounts.orEmpty(),
+                    onPasswordSignIn = { account, password, rememberMe ->
+                        signInWithPassword(account.email, password, rememberMe)
+                    },
+                    onGoogleSignIn = { signInWithGoogle(true) },
+                    onForgotPassword = {
+                        authVm.clearError()
+                        loginStartMode = AuthStartMode.ForgotPassword
+                        launchState = LaunchState.LOGIN
+                    },
+                    onUseAnotherAccount = {
+                        authVm.clearError()
+                        loginStartMode = AuthStartMode.Login
+                        launchState = LaunchState.LOGIN
+                    },
+                    onRemoveAccount = { account -> entryVm.forgetAccount(account.userId) },
+                    authError = authError,
+                    isLoading = isLoading,
+                    onClearAuthError = { authVm.clearError() }
+                )
+            }
+
             LaunchState.LOGIN -> {
                 LoginScreen(
                     onLogin = { email, password, rememberMe ->
-                        if (!isLoading) {
-                            authVm.signIn(
-                                email = email,
-                                password = password,
-                                rememberMe = rememberMe,
-                                onSuccess = {
-                                    profileVm.refreshUserProfile {
-                                        launchState =
-                                            LaunchState.DASHBOARD
-                                    }
-                                },
-                                onNeedsVerification = {}
-                            )
-                        }
+                        signInWithPassword(email, password, rememberMe)
                     },
                     onRegister = { email, password, rememberMe ->
                         if (!isLoading) {
@@ -234,25 +340,7 @@ fun AppRoot(
                     onResendOtp = { _ ->
                         authVm.resendRegistrationOtp()
                     },
-                    onGoogleSignIn = { rememberMe ->
-                        val activity = googleSignInActivity
-                        if (!isLoading && activity != null) {
-                            authVm.signInWithGoogle(
-                                activity = activity,
-                                rememberMe = rememberMe,
-                                onSuccess = {
-                                        displayName,
-                                        avatarUrl ->
-                                    profileVm.saveGoogleUserProfile(
-                                        displayName = displayName,
-                                        avatarUrl = avatarUrl
-                                    ) {
-                                        launchState = LaunchState.DASHBOARD
-                                    }
-                                }
-                            )
-                        }
-                    },
+                    onGoogleSignIn = { rememberMe -> signInWithGoogle(rememberMe) },
                     onForgotPassword = { email, onSuccess ->
                         if (!isLoading) {
                             authVm.sendPasswordResetEmail(email, onSuccess)
@@ -290,7 +378,16 @@ fun AppRoot(
                     authNotice = authNotice,
                     resendSecondsRemaining = resendSecondsRemaining,
                     isLoading = isLoading,
-                    onClearAuthError = { authVm.clearError() }
+                    onClearAuthError = { authVm.clearError() },
+                    initialMode = loginStartMode,
+                    onBackToAccounts = if (entryState?.accounts?.isNotEmpty() == true) {
+                        {
+                            authVm.clearError()
+                            launchState = LaunchState.PICKER
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
 
@@ -304,13 +401,16 @@ fun AppRoot(
                     authVm = authVm,
                     profileVm = profileVm,
                     themeVm = themeVm,
+                    onAccountDeleted = {
+                        profile?.let { entryVm.forgetAccount(it.id) }
+                    },
                     onRequireLogin = {
                         petsVm.clearPets()
                         logsVm.clearLogs()
                         profileVm.clearUserProfile()
                         chatVm.clearChat()
                         authVm.logout {
-                            launchState = LaunchState.LOGIN
+                            launchState = signedOutDestination()
                         }
                     }
                 )

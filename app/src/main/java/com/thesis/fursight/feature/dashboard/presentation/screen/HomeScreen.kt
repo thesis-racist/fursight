@@ -12,6 +12,7 @@ import com.thesis.fursight.core.model.LogDraft
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.logging.EditLogDialog
 import com.thesis.fursight.core.ui.logging.quicklog.QuickLogCategory
@@ -33,6 +34,7 @@ import java.time.LocalDate
 internal fun HomeScreen(
     pets: List<Pet>,
     logs: List<LogEntry>,
+    weightRangeForPet: (Pet) -> BreedWeightRange? = { null },
     isPetsLoading: Boolean = false,
     isLogsLoading: Boolean = false,
     isLoadTimedOut: Boolean = false,
@@ -70,8 +72,8 @@ internal fun HomeScreen(
         mutableStateOf<LogEntry?>(null)
     }
     var savedMessage by remember { mutableStateOf<String?>(null) }
-    val careCards = remember(pets, logs, upcomingCare, today) {
-        prioritizePetsForCare(pets, logs, today, upcomingCare)
+    val careCards = remember(pets, logs, upcomingCare, today, weightRangeForPet) {
+        prioritizePetsForCare(pets, logs, today, upcomingCare, weightRangeForPet)
     }
     val quests = remember(careCards, upcomingCare, today) {
         buildCareQuests(careCards, upcomingCare, today)

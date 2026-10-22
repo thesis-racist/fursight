@@ -27,6 +27,7 @@ class SupabaseCalendarCareDataSource(
                     title = draft.title.trim(),
                     occurredOn = LocalDate.now().toString(),
                     nextDueOn = draft.dueOn.toString(),
+                    nextDueTime = draft.dueTime.toString(),
                     notes = draft.notes.trim()
                 )
             )
@@ -44,5 +45,6 @@ internal data class CalendarCareRow(
     val title: String,
     @SerialName("occurred_on") val occurredOn: String,
     @SerialName("next_due_on") val nextDueOn: String,
+    @SerialName("next_due_time") val nextDueTime: String,
     val notes: String
 )

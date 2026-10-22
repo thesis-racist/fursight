@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -100,7 +100,7 @@ internal fun SmartFilterSection(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Pets,
+                            imageVector = Icons.Rounded.Pets,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -129,7 +129,7 @@ internal fun SmartFilterSection(
                 },
                 trailingIcon = {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = "Clear selected pet",
                         modifier = Modifier
                             .size(18.dp)

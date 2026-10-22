@@ -1,6 +1,8 @@
 package com.thesis.fursight.feature.dashboard.presentation.state
 
+import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.core.model.LogType
+import com.thesis.fursight.core.util.PetWeightStatus
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.test.testLog
 import com.thesis.fursight.test.testPet
@@ -106,6 +108,40 @@ class PetCarePriorityTest {
     }
 
     @Test
+    fun `pet logged earlier in the week is ready for care until something is logged today`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val yesterday = testLog(id = "yesterday", petId = pet.id, date = today.minusDays(1))
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(yesterday), today).single()
+
+        assertEquals(CarePriority.CHECK_IN, card.priority)
+        assertEquals("Ready for your care", card.priority.sectionTitle)
+        assertEquals("Time for Bella's care today", card.headline)
+        assertEquals("Nothing has been logged for Bella yet today.", card.detail)
+    }
+
+    @Test
+    fun `any non concerning log today puts the pet on track`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val todayLog = testLog(id = "today", petId = pet.id, date = today, type = LogType.ENERGY,
+            categoryCode = "ENERGETIC", numericValue = null)
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(todayLog), today).single()
+
+        assertEquals(CarePriority.ON_TRACK, card.priority)
+    }
+
+    @Test
+    fun `future dated logs do not count as today's care`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val tomorrow = testLog(id = "tomorrow", petId = pet.id, date = today.plusDays(1))
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(tomorrow), today).single()
+
+        assertEquals(CarePriority.CHECK_IN, card.priority)
+    }
+
+    @Test
     fun `overdue medical care moves a pet ahead of routine check ins`() {
         val pets = listOf(
             testPet(id = "routine", name = "Alfie"),
@@ -127,5 +163,67 @@ class PetCarePriorityTest {
         assertEquals(CarePriority.FOLLOW_UP, cards.first().priority)
         assertTrue(cards.first().hasScheduledDueCare)
         assertTrue(cards.first().headline.contains("overdue"))
+    }
+
+    @Test
+    fun `extreme profile weight creates an attention care flag`() {
+        val pet = testPet(name = "Bella").copy(weightKg = 600.0)
+
+        val card = prioritizePetsForCare(listOf(pet), emptyList(), today).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertTrue(card.detail.contains("unusually high"))
+        assertEquals(PetWeightStatus.ABOVE_EXPECTED_RANGE, card.weightAssessment?.status)
+    }
+
+    @Test
+    fun `unusual weight log flags an existing pet even when profile weight is normal`() {
+        val pet = testPet(name = "Bella").copy(breed = "Beagle", weightKg = 12.0)
+        val weightLog = testLog(
+            id = "high-weight",
+            petId = pet.id,
+            date = today,
+            type = LogType.WEIGHT,
+            numericValue = 600.0,
+            unit = "kg"
+        )
+
+        val card = prioritizePetsForCare(
+            pets = listOf(pet),
+            logs = listOf(weightLog),
+            today = today,
+            weightRangeForPet = { BreedWeightRange(9.0, 14.0) }
+        ).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertTrue(card.headline.contains("weight"))
+        assertEquals(PetWeightStatus.ABOVE_EXPECTED_RANGE, card.weightAssessment?.status)
+        assertEquals(weightLog.id, card.sourceLogId)
+    }
+
+    @Test
+    fun `older weight log does not override the current profile weight`() {
+        val pet = testPet(name = "Bella").copy(breed = "Beagle", weightKg = 12.0)
+        val oldWeightLog = testLog(
+            id = "old-high-weight",
+            petId = pet.id,
+            date = today.minusDays(1),
+            type = LogType.WEIGHT,
+            numericValue = 600.0,
+            unit = "kg"
+        )
+
+        val todayLog = testLog(id = "today-appetite", petId = pet.id, date = today)
+
+        val card = prioritizePetsForCare(
+            pets = listOf(pet),
+            logs = listOf(oldWeightLog, todayLog),
+            today = today,
+            weightRangeForPet = { BreedWeightRange(9.0, 14.0) }
+        ).single()
+
+        assertEquals(CarePriority.ON_TRACK, card.priority)
+        assertEquals(PetWeightStatus.WITHIN_EXPECTED_RANGE, card.weightAssessment?.status)
+        assertEquals(null, card.sourceLogId)
     }
 }

@@ -17,10 +17,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,7 +73,7 @@ internal fun PetLogHistoryMore(
                 modifier = Modifier.size(42.dp).background(colors.primary.copy(alpha = 0.12f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.History, contentDescription = null, tint = colors.primary)
+                Icon(Icons.Rounded.History, contentDescription = null, tint = colors.primary)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text("Show earlier updates", style = MaterialTheme.typography.titleSmall,
@@ -82,7 +82,7 @@ internal fun PetLogHistoryMore(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant)
             }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = colors.primary)
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.primary)
         }
     }
 }
@@ -102,7 +102,7 @@ internal fun PetLogFindShortcut(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Icon(Icons.Default.Search, contentDescription = null,
+            Icon(Icons.Rounded.Search, contentDescription = null,
                 tint = colors.primary, modifier = Modifier.size(18.dp))
             Text("Find logs", style = MaterialTheme.typography.labelLarge,
                 color = colors.onSurface, fontWeight = FontWeight.SemiBold)
@@ -148,7 +148,7 @@ internal fun PetLogHistoryFilterSheet(
                         },
                         label = { Text(option.label) },
                         leadingIcon = if (draftWindow == option) {
-                            { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
+                            { Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }
                         } else null
                     )
                 }
@@ -165,7 +165,7 @@ internal fun PetLogHistoryFilterSheet(
                         onClick = { draftType = option },
                         label = { Text(option?.displayName() ?: "All types") },
                         leadingIcon = if (draftType == option) {
-                            { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) }
+                            { Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }
                         } else null
                     )
                 }
@@ -230,7 +230,7 @@ internal fun PetLogLinkedUpdateDialog(log: LogEntry, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.History, contentDescription = null, tint = colors.primary) },
+        icon = { Icon(Icons.Rounded.History, contentDescription = null, tint = colors.primary) },
         title = { Text("Follow-up update") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

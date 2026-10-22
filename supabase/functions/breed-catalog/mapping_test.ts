@@ -1,4 +1,4 @@
-import { extractBreedNames } from "./mapping.ts";
+import { extractBreedNames, extractBreedWeightRanges } from "./mapping.ts";
 
 Deno.test("extracts sorted breed names from provider payloads", () => {
   const names = extractBreedNames([
@@ -46,5 +46,24 @@ Deno.test("returns an empty list for non-array provider payloads", () => {
 
   if (rateLimited.length !== 0 || missing.length !== 0) {
     throw new Error("Non-array provider payloads were not mapped to no breeds");
+  }
+});
+
+Deno.test("extracts valid metric weight ranges by breed name", () => {
+  const ranges = extractBreedWeightRanges([
+    { name: "Beagle", weight: { metric: "9 - 14" } },
+    { name: "Maine Coon", weight: { metric: "4.5 – 11" } },
+    { name: "Missing range", weight: { metric: "" } },
+    { name: "Invalid range", weight: { metric: "12 - 8" } },
+  ]);
+
+  if (
+    ranges.Beagle?.minimum_kg !== 9 ||
+    ranges.Beagle?.maximum_kg !== 14 ||
+    ranges["Maine Coon"]?.minimum_kg !== 4.5 ||
+    ranges["Maine Coon"]?.maximum_kg !== 11 ||
+    Object.keys(ranges).length !== 2
+  ) {
+    throw new Error("Breed weight ranges were not parsed correctly");
   }
 });

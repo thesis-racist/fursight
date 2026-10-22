@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cake
-import androidx.compose.material.icons.filled.MonitorWeight
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.core.ui.components.icon
+import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.core.util.formatPetAge
 import java.util.Locale
 
@@ -46,15 +48,15 @@ internal fun PetLogsHero(pet: Pet) {
             Box(
                 modifier = Modifier.fillMaxSize().background(
                     Brush.linearGradient(
-                        listOf(colors.primary.copy(alpha = 0.82f), Color(0xFF102E3E))
+                        listOf(colors.primary.copy(alpha = 0.82f), FursightTheme.colors.imageScrim)
                     )
                 ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.Pets,
+                    Icons.Rounded.Pets,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.18f),
+                    tint = FursightTheme.colors.onImage.copy(alpha = 0.18f),
                     modifier = Modifier.size(145.dp)
                 )
             }
@@ -71,7 +73,7 @@ internal fun PetLogsHero(pet: Pet) {
                 Brush.verticalGradient(
                     0f to Color.Black.copy(alpha = 0.28f),
                     0.48f to Color.Transparent,
-                    1f to Color(0xFF0A2230).copy(alpha = 0.92f)
+                    1f to FursightTheme.colors.imageScrim.copy(alpha = 0.92f)
                 )
             )
         )
@@ -84,14 +86,14 @@ internal fun PetLogsHero(pet: Pet) {
                 pet.name,
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = FursightTheme.colors.onImage,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 pet.breed.ifBlank { if (pet.species == Species.DOG) "Dog" else "Cat" },
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White.copy(alpha = 0.91f),
+                color = FursightTheme.colors.onImage.copy(alpha = 0.91f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -100,10 +102,11 @@ internal fun PetLogsHero(pet: Pet) {
                     .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                HeroFact(Icons.Default.Cake, formatPetAge(pet.birthDateMillis))
-                HeroFact(Icons.Default.Pets, pet.sex.ifBlank { "Sex unknown" })
+                HeroFact(Icons.Rounded.Cake, formatPetAge(pet.birthDateMillis))
+                HeroFact(Icons.Rounded.Pets, pet.sex.ifBlank { "Sex unknown" })
+                pet.reproductiveStatus?.let { HeroFact(it.icon, it.label) }
                 pet.weightKg?.let { weight ->
-                    HeroFact(Icons.Default.MonitorWeight, String.format(Locale.US, "%.1f kg", weight))
+                    HeroFact(Icons.Rounded.MonitorWeight, String.format(Locale.US, "%.1f kg", weight))
                 }
             }
         }
@@ -112,18 +115,19 @@ internal fun PetLogsHero(pet: Pet) {
 
 @Composable
 private fun HeroFact(icon: ImageVector, text: String) {
+    val onImage = FursightTheme.colors.onImage
     Surface(
         shape = RoundedCornerShape(50),
-        color = Color(0xFF132938).copy(alpha = 0.64f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.42f))
+        color = FursightTheme.colors.imageScrim.copy(alpha = 0.56f),
+        border = BorderStroke(1.dp, onImage.copy(alpha = 0.32f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-            Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White)
+            Icon(icon, contentDescription = null, tint = onImage, modifier = Modifier.size(15.dp))
+            Text(text, style = MaterialTheme.typography.labelMedium, color = onImage)
         }
     }
 }

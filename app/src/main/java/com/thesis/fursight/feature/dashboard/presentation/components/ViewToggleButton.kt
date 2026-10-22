@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +52,7 @@ internal fun ViewToggleButton(
                 )
             ) {
                 Icon(
-                    imageVector = Icons.Default.ViewAgenda,
+                    imageVector = Icons.Rounded.ViewAgenda,
                     contentDescription = "List view"
                 )
             }
@@ -74,7 +74,7 @@ internal fun ViewToggleButton(
                 )
             ) {
                 Icon(
-                    imageVector = Icons.Default.GridView,
+                    imageVector = Icons.Rounded.GridView,
                     contentDescription = "Grid view"
                 )
             }

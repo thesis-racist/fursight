@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocalHospital
-import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +55,7 @@ internal fun PremiumVetClinicCard(
                     Box(Modifier.size(68.dp).background(Brush.linearGradient(listOf(
                         colors.primary.copy(alpha = 0.28f), colors.primary.copy(alpha = 0.08f)
                     ))), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.LocalHospital, contentDescription = null,
+                        Icon(Icons.Rounded.LocalHospital, contentDescription = null,
                             tint = colors.primary, modifier = Modifier.size(31.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -74,7 +74,7 @@ internal fun PremiumVetClinicCard(
                 Button(onClick = onDirections,
                     modifier = Modifier.fillMaxWidth().height(43.dp),
                     shape = RoundedCornerShape(13.dp)) {
-                    Icon(Icons.Default.NearMe, contentDescription = null,
+                    Icon(Icons.Rounded.NearMe, contentDescription = null,
                         modifier = Modifier.size(18.dp))
                     Text("Directions", modifier = Modifier.padding(start = 7.dp),
                         fontWeight = FontWeight.Bold)

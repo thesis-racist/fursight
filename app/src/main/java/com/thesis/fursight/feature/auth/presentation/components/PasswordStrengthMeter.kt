@@ -61,7 +61,7 @@ internal fun PasswordStrengthMeter(
         val strength = PasswordStrengthPolicy.evaluate(password)
         if (strength != null) {
             val color = when (strength) {
-                PasswordStrength.WEAK -> AUTH_ERROR_COLOR
+                PasswordStrength.WEAK -> authErrorColor()
                 PasswordStrength.MODERATE -> MODERATE_COLOR
                 PasswordStrength.STRONG -> STRONG_COLOR
             }
@@ -84,7 +84,7 @@ internal fun PasswordStrengthMeter(
                     val segmentColor = if (index < filledSegments) {
                         color
                     } else {
-                        Color.White.copy(alpha = 0.15f)
+                        MaterialTheme.colorScheme.outlineVariant
                     }
                     Box(
                         modifier = Modifier
@@ -133,7 +133,7 @@ private fun PasswordChecklist(password: String) {
                     color = if (item.satisfied) {
                         STRONG_COLOR
                     } else {
-                        Color.White.copy(alpha = 0.6f)
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -147,7 +147,7 @@ private fun CheckboxMarker(checked: Boolean) {
     val markerColor = if (checked) {
         STRONG_COLOR
     } else {
-        Color.White.copy(alpha = 0.6f)
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
     val baseModifier = Modifier.size(CHECKBOX_SIZE)
     Box(

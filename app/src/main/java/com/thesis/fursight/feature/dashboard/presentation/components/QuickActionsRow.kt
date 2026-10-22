@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NoteAdd
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,7 +21,7 @@ fun QuickActionsRow(
     ) {
         PremiumQuickActionCard(
             modifier = Modifier.weight(1f),
-            icon = Icons.Default.NoteAdd,
+            icon = Icons.Rounded.NoteAdd,
             label = "Log update",
             subtitle = "Record a symptom or note",
             onClick = onLogUpdate
@@ -29,7 +29,7 @@ fun QuickActionsRow(
 
         PremiumQuickActionCard(
             modifier = Modifier.weight(1f),
-            icon = Icons.Default.AutoAwesome,
+            icon = Icons.Rounded.AutoAwesome,
             label = "FurSight AI",
             subtitle = "Ask about pet care",
             onClick = onOpenAi

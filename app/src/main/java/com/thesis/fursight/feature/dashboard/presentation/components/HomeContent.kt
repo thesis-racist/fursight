@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -98,7 +98,7 @@ private fun FurSightAiDock(onClick: () -> Unit, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                Icons.Default.AutoAwesome,
+                Icons.Rounded.AutoAwesome,
                 contentDescription = null,
                 tint = colors.onPrimary,
                 modifier = Modifier.size(26.dp)
@@ -110,7 +110,7 @@ private fun FurSightAiDock(onClick: () -> Unit, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onPrimary.copy(alpha = 0.9f))
             }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null,
                 tint = colors.onPrimary)
         }
     }

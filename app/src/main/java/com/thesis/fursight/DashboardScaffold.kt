@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +52,7 @@ import com.thesis.fursight.core.ui.theme.ThemeViewModel
 import com.thesis.fursight.core.model.LogDraft
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
 import com.thesis.fursight.feature.calendar.presentation.screen.CalendarScreen
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarCareItem
@@ -60,6 +61,7 @@ import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
 import com.thesis.fursight.feature.dashboard.presentation.components.AllPetCareScreen
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
+import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowPetsSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
 import com.thesis.fursight.feature.notifications.presentation.screen.NotificationsScreen
@@ -67,6 +69,7 @@ import com.thesis.fursight.feature.notifications.presentation.viewmodel.Notifica
 import com.thesis.fursight.feature.pets.presentation.screen.ManagePetsScreen
 import com.thesis.fursight.feature.pets.presentation.screen.VaccinationPassportScreen
 import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
+import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
 import com.thesis.fursight.feature.users.presentation.screen.ProfileScreen
 import com.thesis.fursight.feature.users.presentation.viewmodel.ProfileViewModel
@@ -78,6 +81,30 @@ import org.koin.androidx.compose.koinViewModel
 
 /** Caps how long the dashboard may keep showing its skeleton before falling back to real UI. */
 private const val DASHBOARD_LOAD_TIMEOUT_MS = 10_000L
+
+private fun VaccinationRecord.toPetLogDraft(respondsToLogId: String? = null): LogDraft {
+    val logType = if (recordType == PassportRecordType.DEWORMING) LogType.DEWORM else LogType.VACCINE
+    val noteParts = buildList {
+        add(
+            if (recordType == PassportRecordType.DEWORMING) {
+                "Deworming recorded${if (vaccineName == "Deworming") "" else ": $vaccineName"}"
+            } else {
+                "$vaccineName given"
+            }
+        )
+        providerName?.let { add("Provider: $it") }
+        nextDueOn?.let { add("Next date: $it") }
+        notes.trim().takeIf { it.isNotEmpty() }?.let { add("Notes: ${it.take(1600)}") }
+    }.joinToString(" · ").take(LogDraft.MAX_NOTE_LENGTH)
+    return LogDraft(
+        petId = petId,
+        date = dateGiven,
+        type = logType,
+        note = noteParts,
+        respondsToLogId = respondsToLogId,
+        medicalRecordId = id
+    )
+}
 
 private enum class DashboardRoute {
     Main,
@@ -98,7 +125,8 @@ internal fun DashboardScaffold(
     authVm: AuthViewModel,
     profileVm: ProfileViewModel,
     themeVm: ThemeViewModel,
-    onRequireLogin: () -> Unit
+    onRequireLogin: () -> Unit,
+    onAccountDeleted: () -> Unit = {}
 ) {
 
     val context = LocalContext.current
@@ -171,6 +199,7 @@ internal fun DashboardScaffold(
             logsVm.loadLogs()
             careVm.refresh()
         }
+        launch { petsVm.ensureBreedCatalog() }
         launch {
             delay(DASHBOARD_LOAD_TIMEOUT_MS)
             hasLoadTimedOut = true
@@ -230,12 +259,20 @@ internal fun DashboardScaffold(
             value = LocalDate.now()
         }
     }
-    val careCards = remember(petsState.pets, logs, upcomingCare, today) {
-        prioritizePetsForCare(petsState.pets, logs, today, upcomingCare)
+    val weightRangeForPet: (Pet) -> BreedWeightRange? = remember(breedCatalog) {
+        { pet -> breedCatalog?.weightRangeFor(pet.species, pet.breed) }
+    }
+    val showPetsSkeleton = shouldShowPetsSkeleton(
+        isPetsLoading = petsState.isLoading,
+        hasPets = petsState.pets.isNotEmpty(),
+        isLoadTimedOut = hasLoadTimedOut
+    )
+    val careCards = remember(petsState.pets, logs, upcomingCare, today, weightRangeForPet) {
+        prioritizePetsForCare(petsState.pets, logs, today, upcomingCare, weightRangeForPet)
     }
     val calendarCare = remember(upcomingCare) {
         upcomingCare.map { item ->
-            CalendarCareItem(item.id, item.petId, item.title, item.recordType, item.dueOn)
+            CalendarCareItem(item.id, item.petId, item.title, item.recordType, item.dueOn, item.dueTime)
         }
     }
     LaunchedEffect(tab) {
@@ -318,6 +355,7 @@ internal fun DashboardScaffold(
                 onDeleteAccount = {
                     profileVm.deleteAccount { success ->
                         if (success) {
+                            onAccountDeleted()
                             petsVm.clearPets()
                             logsVm.clearLogs()
                             careVm.clearUpcomingCare()
@@ -419,18 +457,21 @@ internal fun DashboardScaffold(
                     onRecordSaved = { record ->
                         val savedLogType = if (record.recordType == PassportRecordType.DEWORMING)
                             LogType.DEWORM else LogType.VACCINE
-                        logsVm.addLog(
-                            LogDraft(
-                                petId = pet.id,
-                                date = record.dateGiven,
-                                type = savedLogType,
-                                note = if (record.recordType == PassportRecordType.DEWORMING)
-                                    "Deworming recorded${if (record.vaccineName == "Deworming") "" else ": ${record.vaccineName}"}"
-                                    else "${record.vaccineName} given",
-                                respondsToLogId = vaccinationRespondsToId.takeIf { passportLogType == savedLogType }
-                            )
-                        ) { }
+                        val respondsToLogId = vaccinationRespondsToId.takeIf {
+                            passportLogType == savedLogType
+                        }
                         vaccinationRespondsToId = null
+                        logsVm.syncMedicalRecordLog(record.toPetLogDraft(respondsToLogId)) {
+                            careVm.refresh()
+                        }
+                    },
+                    onRecordUpdated = { record ->
+                        logsVm.syncMedicalRecordLog(record.toPetLogDraft()) {
+                            careVm.refresh()
+                        }
+                    },
+                    onRecordDeleted = {
+                        logsVm.loadLogs(forceRefresh = true)
                         careVm.refresh()
                     }
                 )
@@ -490,6 +531,7 @@ internal fun DashboardScaffold(
                             BottomTab.Home -> HomeScreen(
                                 pets = petsState.pets,
                                 logs = logs,
+                                weightRangeForPet = weightRangeForPet,
                                 isPetsLoading = petsState.isLoading,
                                 isLogsLoading = isLogsListLoading,
                                 isLoadTimedOut = hasLoadTimedOut,
@@ -531,7 +573,8 @@ internal fun DashboardScaffold(
                             noteError = logsError,
                             onAddNote = logsVm::addLog,
                             onCareSaved = careVm::refresh,
-                            onGoManage = { tab = BottomTab.Pets }
+                            onGoManage = { tab = BottomTab.Pets },
+                            isLoading = showPetsSkeleton
                         )
 
                         BottomTab.Pets -> ManagePetsScreen(
@@ -541,7 +584,7 @@ internal fun DashboardScaffold(
                                 card.pet.id to when (card.priority) {
                                     CarePriority.ATTENTION -> "Care review"
                                     CarePriority.FOLLOW_UP -> "Follow-up"
-                                    CarePriority.CHECK_IN -> "Check-in"
+                                    CarePriority.CHECK_IN -> "Care today"
                                     CarePriority.ON_TRACK -> "On track"
                                 }
                             },
@@ -561,7 +604,8 @@ internal fun DashboardScaffold(
                             openAddPet = openAddPetOnPetsTab,
                             onAddPetOpened = { openAddPetOnPetsTab = false },
                             breedCatalog = breedCatalog,
-                            onEnsureBreedCatalog = petsVm::ensureBreedCatalog
+                            onEnsureBreedCatalog = petsVm::ensureBreedCatalog,
+                            isLoading = showPetsSkeleton
                         )
 
                         BottomTab.Vets -> VetMapScreen()
@@ -587,7 +631,7 @@ internal fun OfflineBanner(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.CloudOff,
+                imageVector = Icons.Rounded.CloudOff,
                 contentDescription = null,
                 tint = colors.onErrorContainer,
                 modifier = Modifier.size(18.dp)

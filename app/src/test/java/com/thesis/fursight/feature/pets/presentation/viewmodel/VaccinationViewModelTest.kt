@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.pets.presentation.viewmodel
 
+import com.thesis.fursight.feature.pets.domain.model.MAX_PRC_NUMBER_LENGTH
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import com.thesis.fursight.test.MainDispatcherRule
@@ -53,6 +54,41 @@ class VaccinationViewModelTest {
     }
 
     @Test
+    fun `updated record replaces passport history after remote success`() = runTest {
+        val updated = sample.copy(dateGiven = sample.dateGiven.minusDays(1), providerName = "Vet clinic")
+        coEvery { repository.getRecords(sample.petId) } returns Result.success(listOf(sample))
+        coEvery { repository.updateRecord(updated) } returns Result.success(Unit)
+        val viewModel = VaccinationViewModel(repository)
+        var saved: VaccinationRecord? = null
+
+        viewModel.load(sample.petId)
+        advanceUntilIdle()
+        viewModel.update(updated) { saved = it }
+        advanceUntilIdle()
+
+        assertEquals(updated, saved)
+        assertEquals(listOf(updated), viewModel.records.value)
+        coVerify(exactly = 1) { repository.updateRecord(updated) }
+    }
+
+    @Test
+    fun `deleted record is removed from passport history after remote success`() = runTest {
+        coEvery { repository.getRecords(sample.petId) } returns Result.success(listOf(sample))
+        coEvery { repository.deleteRecord(sample.id, sample.petId) } returns Result.success(Unit)
+        val viewModel = VaccinationViewModel(repository)
+        var deleted: VaccinationRecord? = null
+
+        viewModel.load(sample.petId)
+        advanceUntilIdle()
+        viewModel.delete(sample) { deleted = it }
+        advanceUntilIdle()
+
+        assertEquals(sample, deleted)
+        assertTrue(viewModel.records.value.isEmpty())
+        coVerify(exactly = 1) { repository.deleteRecord(sample.id, sample.petId) }
+    }
+
+    @Test
     fun `future administered date is rejected before remote write`() = runTest {
         val viewModel = VaccinationViewModel(repository)
 
@@ -61,6 +97,43 @@ class VaccinationViewModelTest {
 
         assertTrue(viewModel.errorMessage.value != null)
         coVerify(exactly = 0) { repository.addRecord(any()) }
+    }
+
+    @Test
+    fun `expiry before administered date is rejected before remote write`() = runTest {
+        val viewModel = VaccinationViewModel(repository)
+
+        viewModel.add(sample.copy(expiresOn = sample.dateGiven.minusDays(1))) { }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.errorMessage.value != null)
+        coVerify(exactly = 0) { repository.addRecord(any()) }
+    }
+
+    @Test
+    fun `overlong prc number is rejected before remote write`() = runTest {
+        val viewModel = VaccinationViewModel(repository)
+
+        viewModel.add(sample.copy(prcNumber = "1".repeat(MAX_PRC_NUMBER_LENGTH + 1))) { }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.errorMessage.value != null)
+        coVerify(exactly = 0) { repository.addRecord(any()) }
+    }
+
+    @Test
+    fun `record with vet details is saved unchanged`() = runTest {
+        val detailed = sample.copy(
+            administeringVeterinarian = "Dr. Cruz",
+            prcNumber = "0012345", expiresOn = sample.dateGiven.plusYears(2)
+        )
+        coEvery { repository.addRecord(detailed) } returns Result.success(Unit)
+        val viewModel = VaccinationViewModel(repository)
+
+        viewModel.add(detailed) { }
+        advanceUntilIdle()
+
+        assertEquals(listOf(detailed), viewModel.records.value)
     }
 
     @Test

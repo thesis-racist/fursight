@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,7 +55,7 @@ fun AppTopBar(
                 ) {
                     if (avatarUrl.isNullOrBlank()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Person, contentDescription = "Open profile")
+                            Icon(Icons.Rounded.Person, contentDescription = "Open profile")
                         }
                     } else {
                         AsyncImage(
@@ -85,7 +85,7 @@ fun AppTopBar(
                 }
             }
             TopBarIconButton(
-                icon = Icons.Filled.NotificationsNone,
+                icon = Icons.Rounded.NotificationsNone,
                 contentDescription = "Notifications",
                 badgeCount = notificationCount,
                 onClick = onNotificationsClick

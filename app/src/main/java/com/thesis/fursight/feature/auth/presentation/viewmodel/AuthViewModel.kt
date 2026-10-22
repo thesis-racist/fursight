@@ -366,6 +366,7 @@ class AuthViewModel(
                 .onFailure { error ->
                     _pendingLinkingEmail.value = null
                     _authError.value = when (error) {
+                        is AuthFailure.Cancelled          -> null
                         is AuthFailure.NetworkUnavailable -> MSG_NETWORK
                         else                             -> MSG_GOOGLE_FALLBACK
                     }

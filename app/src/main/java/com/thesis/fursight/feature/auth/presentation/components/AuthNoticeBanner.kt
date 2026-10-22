@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -15,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -38,8 +37,8 @@ internal fun AuthNoticeBanner(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = AUTH_NOTICE_COLOR.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, AUTH_NOTICE_COLOR.copy(alpha = 0.55f)),
+        color = authNoticeColor().copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, authNoticeColor().copy(alpha = 0.55f)),
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -50,13 +49,13 @@ internal fun AuthNoticeBanner(
             verticalAlignment = Alignment.Top
         ) {
             Icon(
-                imageVector = Icons.Filled.Info,
+                imageVector = Icons.Rounded.Info,
                 contentDescription = "Notice",
-                tint = AUTH_NOTICE_COLOR
+                tint = authNoticeColor()
             )
             Text(
                 text = message,
-                color = Color.White.copy(alpha = 0.96f),
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium
             )
         }

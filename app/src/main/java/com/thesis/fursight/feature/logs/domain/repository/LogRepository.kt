@@ -13,6 +13,10 @@ interface LogRepository {
         draft: LogDraft
     ): Result<LogEntry>
 
+    suspend fun syncMedicalRecordLog(
+        draft: LogDraft
+    ): Result<LogEntry>
+
     suspend fun updateLog(
         log: LogEntry
     ): Result<LogEntry>

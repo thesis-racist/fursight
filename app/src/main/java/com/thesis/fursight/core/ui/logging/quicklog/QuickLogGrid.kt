@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -59,7 +59,7 @@ internal fun QuickLogGrid(
                 modifier = Modifier.weight(1f),
                 label = "Weight",
                 subtitle = "Save current kg",
-                icon = Icons.AutoMirrored.Filled.ShowChart,
+                icon = Icons.AutoMirrored.Rounded.ShowChart,
                 onClick = onWeight
             )
         }
@@ -72,7 +72,7 @@ internal fun QuickLogGrid(
                 modifier = Modifier.weight(1f),
                 label = "Vaccine",
                 subtitle = "Vaccinate or deworm",
-                icon = Icons.Default.Vaccines,
+                icon = Icons.Rounded.Vaccines,
                 onClick = onVaccine
             )
             Spacer(modifier = Modifier.weight(1f))

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,7 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -87,7 +88,7 @@ fun LoginForm(
             )
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onForgotPassword) {
-                Text("Forgot Password?", color = Color.White)
+                Text("Forgot Password?", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -110,7 +111,7 @@ fun LoginForm(
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp,
-                    color = Color.Black
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
                 Spacer(Modifier.size(10.dp))
                 Text("Logging in…", fontWeight = FontWeight.ExtraBold)
@@ -121,13 +122,15 @@ fun LoginForm(
 
         // Google sign-in always remembers the session; the email/password
         // checkbox is independent of this provider action.
+        AuthOrDivider()
+
         GoogleButton(onClick = { onGoogleSignIn(true) })
 
         TextButton(
             onClick = onGoRegister,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
-            Text("No account? Register", color = Color.White)
+            Text("No account? Register", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         }
     }
 }

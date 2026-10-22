@@ -17,10 +17,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
@@ -156,10 +156,10 @@ internal fun PremiumVetMapContent(
                 OutlinedTextField(
                     value = query, onValueChange = { query = it.take(80) },
                     placeholder = { Text("Search nearby clinics") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = if (query.isNotEmpty()) ({
                         IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                         }
                     }) else null,
                     modifier = Modifier.weight(1f), singleLine = true,
@@ -169,7 +169,7 @@ internal fun PremiumVetMapContent(
                     shape = RoundedCornerShape(18.dp), color = colors.surface,
                     border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 3.dp) {
                     Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Tune, contentDescription = "Clinic search filters",
+                        Icon(Icons.Rounded.Tune, contentDescription = "Clinic search filters",
                             tint = colors.primary)
                     }
                 }
@@ -179,7 +179,7 @@ internal fun PremiumVetMapContent(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 240.dp),
                 shape = CircleShape, color = colors.surface, shadowElevation = 7.dp) {
                 Box(Modifier.size(53.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.MyLocation, contentDescription = "Recenter on my location")
+                    Icon(Icons.Rounded.MyLocation, contentDescription = "Recenter on my location")
                 }
             }
         }

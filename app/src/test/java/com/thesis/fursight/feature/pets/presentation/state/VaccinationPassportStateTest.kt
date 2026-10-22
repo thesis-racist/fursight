@@ -59,7 +59,8 @@ class VaccinationPassportStateTest {
         val treatment = VaccinationRecord("medical", "pet", "Deworming", today,
             recordType = PassportRecordType.DEWORMING)
         val mirrored = LogEntry("mirrored", "pet", today, LogType.DEWORM,
-            note = "Deworming recorded", createdAtMillis = 2L)
+            note = "Deworming recorded · Provider: Vet clinic", createdAtMillis = 2L,
+            medicalRecordId = treatment.id)
         val earlier = LogEntry("earlier", "pet", today.minusMonths(2), LogType.DEWORM,
             note = "Dewormed at clinic", createdAtMillis = 1L)
 

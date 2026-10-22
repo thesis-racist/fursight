@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,16 +45,16 @@ internal fun LogEntryCard(
     val noteText = entry.note.ifBlank { "No details provided." }
 
     val logIconVector = when (entry.type) {
-        LogType.WEIGHT -> Icons.AutoMirrored.Filled.ShowChart
-        LogType.VACCINE -> Icons.Default.Vaccines
-        LogType.DEWORM -> Icons.Default.Vaccines
+        LogType.WEIGHT -> Icons.AutoMirrored.Rounded.ShowChart
+        LogType.VACCINE -> Icons.Rounded.Vaccines
+        LogType.DEWORM -> Icons.Rounded.Vaccines
         else -> null
     }
 
     val logIconRes: Int? = when (entry.type) {
         LogType.APPETITE -> appetiteIconFromNote(entry.note)
         LogType.STOOL -> stoolIconFromNote(entry.note)
-        LogType.ENERGY -> energyEmotionIconFromNote(entry.note, petSpecies)
+        LogType.ENERGY -> energyEmotionIcon(entry.categoryCode, entry.note, petSpecies)
         else -> null }
 
     Surface(
@@ -107,7 +107,7 @@ internal fun LogEntryCard(
                                     )
                                 } else -> {
                                     Icon(
-                                        imageVector = Icons.Default.Pets,
+                                        imageVector = Icons.Rounded.Pets,
                                         contentDescription = typeText,
                                         tint = colors.primary,
                                         modifier = Modifier.size(24.dp)
@@ -148,7 +148,7 @@ internal fun LogEntryCard(
                                 color = colors.primary.copy(alpha = 0.10f)
                             ) {
                                 Text(
-                                    text = formatLogTime(entry.createdAtMillis),
+                                    text = formatLogTime(entry),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primary,
@@ -157,7 +157,7 @@ internal fun LogEntryCard(
                             }
 
                             Text(
-                                text = formatLogDate(entry.createdAtMillis),
+                                text = formatLogDate(entry),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 1,

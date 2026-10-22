@@ -15,17 +15,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.EventRepeat
-import androidx.compose.material.icons.filled.MonitorWeight
-import androidx.compose.material.icons.filled.NoteAlt
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material.icons.rounded.NoteAlt
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +55,7 @@ import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.logging.appetiteIconFromNote
-import com.thesis.fursight.core.ui.logging.energyEmotionIconFromNote
+import com.thesis.fursight.core.ui.logging.energyEmotionIcon
 import com.thesis.fursight.core.ui.logging.formatLogTime
 import com.thesis.fursight.core.ui.logging.stoolIconFromNote
 import java.time.LocalDate
@@ -85,7 +85,7 @@ internal fun PetLogDateHeader(date: LocalDate, today: LocalDate) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(Icons.Default.CalendarToday, contentDescription = null,
+                Icon(Icons.Rounded.CalendarToday, contentDescription = null,
                     modifier = Modifier.size(14.dp), tint = colors.primary)
                 Text(label, style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold, color = colors.primary)
@@ -124,11 +124,11 @@ internal fun PetLogTimelineCard(
         animationSpec = tween(220),
         label = "Log actions reveal"
     )
-    val icon = if (isScheduledCareOutcome(log)) Icons.Default.EventRepeat else logTypeIcon(log.type)
+    val icon = if (isScheduledCareOutcome(log)) Icons.Rounded.EventRepeat else logTypeIcon(log.type)
     val iconRes = when (log.type) {
         LogType.APPETITE -> appetiteIconFromNote(log.note)
         LogType.STOOL -> stoolIconFromNote(log.note)
-        LogType.ENERGY -> energyEmotionIconFromNote(log.note, petSpecies)
+        LogType.ENERGY -> energyEmotionIcon(log.categoryCode, log.note, petSpecies)
         else -> null
     }
     Row(
@@ -173,7 +173,7 @@ internal fun PetLogTimelineCard(
                         enabled = actionsExpanded,
                         modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Default.NoteAlt, contentDescription = "Edit note",
+                        Icon(Icons.Rounded.NoteAlt, contentDescription = "Edit note",
                             tint = colors.onPrimaryContainer)
                     }
                 }
@@ -189,7 +189,7 @@ internal fun PetLogTimelineCard(
                         enabled = actionsExpanded,
                         modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete log",
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete log",
                             tint = colors.onErrorContainer)
                     }
                 }
@@ -226,7 +226,7 @@ internal fun PetLogTimelineCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text((if (isScheduledCareOutcome(log)) "Care follow-up" else log.type.displayName()) +
-                        " · " + formatLogTime(log.createdAtMillis),
+                        " · " + formatLogTime(log),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
@@ -243,7 +243,7 @@ internal fun PetLogTimelineCard(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null,
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null,
                                         tint = colors.primary, modifier = Modifier.size(13.dp))
                                     Text("Resolved · View", style = MaterialTheme.typography.labelSmall,
                                         color = colors.primary, fontWeight = FontWeight.Bold)
@@ -263,7 +263,7 @@ internal fun PetLogTimelineCard(
                         onClick = { actionsExpanded = !actionsExpanded },
                         modifier = Modifier.size(36.dp)
                     ) {
-                        Icon(Icons.Default.Edit,
+                        Icon(Icons.Rounded.Edit,
                             contentDescription = if (actionsExpanded) "Hide log actions" else "Show log actions",
                             modifier = Modifier.size(19.dp), tint = colors.onSurfaceVariant)
                     }
@@ -285,12 +285,12 @@ internal fun PetLogTimelineCard(
 }
 
 private fun logTypeIcon(type: LogType): ImageVector = when (type) {
-    LogType.APPETITE -> Icons.Default.Restaurant
-    LogType.STOOL -> Icons.Default.Pets
-    LogType.ENERGY -> Icons.Default.Bolt
-    LogType.WEIGHT -> Icons.Default.MonitorWeight
-    LogType.VACCINE, LogType.DEWORM -> Icons.Default.Vaccines
-    LogType.NOTES -> Icons.Default.NoteAlt
+    LogType.APPETITE -> Icons.Rounded.Restaurant
+    LogType.STOOL -> Icons.Rounded.Pets
+    LogType.ENERGY -> Icons.Rounded.Bolt
+    LogType.WEIGHT -> Icons.Rounded.MonitorWeight
+    LogType.VACCINE, LogType.DEWORM -> Icons.Rounded.Vaccines
+    LogType.NOTES -> Icons.Rounded.NoteAlt
 }
 
 internal fun logHeadline(log: LogEntry): String {

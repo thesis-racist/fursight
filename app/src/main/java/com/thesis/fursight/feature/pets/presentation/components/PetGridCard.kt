@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.DropdownMenu
@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.thesis.fursight.core.ui.theme.tintedSurface
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.util.formatPetAge
 
@@ -56,7 +57,7 @@ internal fun PetGridCard(
     val ageLabel: String = formatPetAge(pet.birthDateMillis)
     var menuOpen by remember { mutableStateOf(false) }
     val cardColor by animateColorAsState(
-        targetValue = if (isSelected) colors.surfaceVariant else colors.surface,
+        targetValue = if (isSelected) tintedSurface(colors.primary, 0.08f) else colors.surface,
         label = "Pet card selection"
     )
 
@@ -88,7 +89,7 @@ internal fun PetGridCard(
                             color = colors.primary.copy(alpha = 0.12f)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Pets,
+                                imageVector = Icons.Rounded.Pets,
                                 contentDescription = null,
                                 tint = colors.primary,
                                 modifier = Modifier.padding(14.dp)
@@ -106,18 +107,18 @@ internal fun PetGridCard(
                 Box(modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                     Surface(shape = CircleShape, color = colors.surface.copy(alpha = 0.94f)) {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Options for ${pet.name}")
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "Options for ${pet.name}")
                         }
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("Edit pet") },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                             onClick = { menuOpen = false; onEdit() }
                         )
                         DropdownMenuItem(
                             text = { Text("Remove pet") },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                             onClick = { menuOpen = false; onDelete() }
                         )
                     }

@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,7 +22,7 @@ fun CompactSafetyNotice() {
         modifier = Modifier.fillMaxWidth().padding(start = 44.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Info, contentDescription = null,
+        Icon(Icons.Rounded.Info, contentDescription = null,
             tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
         Text(
             "General guidance · For urgent concerns, contact a vet.",

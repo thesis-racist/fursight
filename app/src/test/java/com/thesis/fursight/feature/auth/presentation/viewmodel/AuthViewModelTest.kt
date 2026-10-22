@@ -490,6 +490,25 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun `dismissed google picker shows no error`() =
+        runTest {
+            val repository = repository()
+            val activity = mockk<Activity>()
+            coEvery { repository.signInWithGoogle(activity) } returns
+                Result.failure(AuthFailure.Cancelled())
+            var completed = false
+            val viewModel = AuthViewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.signInWithGoogle(activity = activity, onSuccess = { _, _ -> completed = true })
+            advanceUntilIdle()
+
+            assertFalse(completed)
+            assertNull(viewModel.authError.value)
+            assertFalse(viewModel.isLoading.value)
+        }
+
+    @Test
     fun `google sign in keeps fallback message for non network failures`() =
         runTest {
             val repository = repository()

@@ -14,9 +14,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -59,6 +61,7 @@ import java.util.Locale
 import org.koin.androidx.compose.koinViewModel
 
 private val AgendaDate = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+private const val INITIAL_CALENDAR_HISTORY_COUNT = 3
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,6 +74,7 @@ internal fun CalendarScreen(
     onAddNote: (LogDraft, () -> Unit) -> Unit,
     onCareSaved: () -> Unit,
     onGoManage: () -> Unit,
+    isLoading: Boolean = false,
     careViewModel: CalendarCareViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
@@ -80,6 +84,7 @@ internal fun CalendarScreen(
     var selectedPetId by rememberSaveable { mutableStateOf<String?>(null) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var showAdd by rememberSaveable { mutableStateOf(false) }
+    var historyExpanded by rememberSaveable(dateText, filterType, selectedPetId) { mutableStateOf(false) }
     val careSaving by careViewModel.isSaving.collectAsState()
     val careError by careViewModel.errorMessage.collectAsState()
     val month = remember(monthText) { YearMonth.parse(monthText) }
@@ -103,7 +108,6 @@ internal fun CalendarScreen(
         CalendarPetFilterType.CATS -> "Cats"
         CalendarPetFilterType.SINGLE -> petsById[selectedPetId]?.name ?: "All pets"
     }
-    val isLoading = pets.isEmpty()
     if (isLoading) {
         CalendarSkeleton(modifier = Modifier.fillMaxSize())
         return
@@ -136,11 +140,11 @@ internal fun CalendarScreen(
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Icon(Icons.Default.Pets, contentDescription = null,
+                            Icon(Icons.Rounded.Pets, contentDescription = null,
                                 tint = colors.onSurfaceVariant, modifier = Modifier.size(19.dp))
                             Text(filterLabel, style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium)
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null,
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null,
                                 modifier = Modifier.size(18.dp))
                         }
                     }
@@ -153,16 +157,22 @@ internal fun CalendarScreen(
             }
             item(key = "month") {
                 CalendarMonthCard(month = month, selectedDate = selectedDate, markers = markers,
-                    onSelectDate = { dateText = it.toString() },
+                    onSelectDate = {
+                        dateText = it.toString()
+                        monthText = YearMonth.from(it).toString()
+                    },
                     onPreviousMonth = { moveMonth(-1) }, onNextMonth = { moveMonth(1) })
             }
-            item(key = "agenda_title") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(selectedDate.format(AgendaDate),
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f))
-                    Text("${agenda.size} item${if (agenda.size == 1) "" else "s"}",
-                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            item(key = "history_title") {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("History", style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("${agenda.size} item${if (agenda.size == 1) "" else "s"}",
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
+                    Text(selectedDate.format(AgendaDate), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
                 }
             }
             if (agenda.isEmpty()) {
@@ -173,8 +183,19 @@ internal fun CalendarScreen(
                     }
                 }
             } else {
-                items(agenda, key = { it.id }) { item ->
+                items(agenda.take(if (historyExpanded) agenda.size else INITIAL_CALENDAR_HISTORY_COUNT),
+                    key = { it.id }) { item ->
                     CalendarAgendaCard(item, petsById[item.petId], selectedDate)
+                }
+                if (agenda.size > INITIAL_CALENDAR_HISTORY_COUNT) {
+                    item(key = "history_expansion") {
+                        TextButton(onClick = { historyExpanded = !historyExpanded },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(if (historyExpanded) "See less" else "See more")
+                            Icon(if (historyExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null)
+                        }
+                    }
                 }
             }
             item(key = "bottom_space") { Spacer(Modifier.size(88.dp)) }
@@ -184,7 +205,7 @@ internal fun CalendarScreen(
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp),
             shape = RoundedCornerShape(20.dp), containerColor = colors.primary,
             contentColor = colors.onPrimary) {
-            Icon(Icons.Default.Add, contentDescription = "Add care date or note",
+            Icon(Icons.Rounded.Add, contentDescription = "Add care date or note",
                 modifier = Modifier.size(30.dp))
         }
 
@@ -226,9 +247,9 @@ internal fun CalendarScreen(
                         onCareSaved()
                     }
                 },
-                onAddNote = { petId, date, text ->
+                onAddNote = { petId, date, time, text ->
                     onAddNote(LogDraft(petId = petId, date = date,
-                        type = LogType.NOTES, note = text)) { showAdd = false }
+                        type = LogType.NOTES, note = text, loggedAtTime = time)) { showAdd = false }
                 })
         }
     }

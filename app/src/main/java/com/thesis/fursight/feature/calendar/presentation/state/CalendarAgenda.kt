@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.calendar.presentation.state
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import java.time.LocalDate
+import java.time.LocalTime
 
 internal enum class CalendarMarker { CARE, LOG, NOTE }
 
@@ -11,7 +12,8 @@ internal data class CalendarCareItem(
     val petId: String,
     val title: String,
     val recordType: String,
-    val dueOn: LocalDate
+    val dueOn: LocalDate,
+    val dueTime: LocalTime? = null
 )
 
 internal data class CalendarAgendaItem(
@@ -20,7 +22,8 @@ internal data class CalendarAgendaItem(
     val title: String,
     val detail: String,
     val marker: CalendarMarker,
-    val sortTime: Long = 0L
+    val sortTime: Long = 0L,
+    val scheduledTime: LocalTime? = null
 )
 
 internal fun agendaForDate(
@@ -39,7 +42,8 @@ internal fun agendaForDate(
                     "DEWORMING" -> "Deworming"
                     else -> "Care reminder"
                 },
-                marker = CalendarMarker.CARE
+                marker = CalendarMarker.CARE,
+                scheduledTime = item.dueTime
             )
         }
     val recorded = logs.asSequence().filter { it.date == date && it.petId in visiblePetIds }
@@ -55,11 +59,17 @@ internal fun agendaForDate(
                 title = title,
                 detail = if (isNote) "Note" else detail ?: "Health log",
                 marker = if (isNote) CalendarMarker.NOTE else CalendarMarker.LOG,
-                sortTime = log.createdAtMillis
+                sortTime = log.createdAtMillis,
+                scheduledTime = log.loggedAtTime
             )
         }
-    return (due + recorded).sortedWith(compareBy<CalendarAgendaItem> { it.marker != CalendarMarker.CARE }
-        .thenByDescending { it.sortTime }.thenBy { it.id }).toList()
+    val orderedCare = due.toList().sortedWith(
+        compareBy<CalendarAgendaItem> { it.scheduledTime ?: LocalTime.MAX }.thenBy { it.title }
+    )
+    val orderedLogs = recorded.toList().sortedWith(
+        compareByDescending<CalendarAgendaItem> { it.sortTime }.thenBy { it.id }
+    )
+    return orderedCare + orderedLogs
 }
 
 private fun LogType.displayTitle(log: LogEntry): String = when (this) {

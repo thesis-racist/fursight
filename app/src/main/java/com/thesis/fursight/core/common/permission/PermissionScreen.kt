@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -114,7 +114,7 @@ fun PermissionScreen(
                 color = colors.primary.copy(alpha = 0.14f)
             ) {
                 Icon(
-                    imageVector = if (requirePhotoPermission) Icons.Default.PhotoLibrary else Icons.Default.LocationOn,
+                    imageVector = if (requirePhotoPermission) Icons.Rounded.PhotoLibrary else Icons.Rounded.LocationOn,
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.padding(16.dp)
@@ -162,7 +162,7 @@ fun PermissionScreen(
                     ),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null)
+                    Icon(Icons.Rounded.LocationOn, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (locationGranted) "Location Allowed" else "Allow Location Access"
@@ -185,7 +185,7 @@ fun PermissionScreen(
                     ),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null)
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (photoGranted) "Photos Allowed" else "Allow Photo Access"
