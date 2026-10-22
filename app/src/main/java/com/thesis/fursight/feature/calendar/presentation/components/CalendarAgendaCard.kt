@@ -12,15 +12,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,12 +33,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarAgendaItem
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarMarker
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-private val Coral = Color(0xFFED6359)
-private val Violet = Color(0xFF9B74E7)
+private val Coral: Color @Composable @ReadOnlyComposable get() = FursightTheme.colors.attention
+private val Violet: Color @Composable @ReadOnlyComposable get() = FursightTheme.colors.info
+private val AgendaTimeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
 @Composable
 internal fun CalendarAgendaCard(item: CalendarAgendaItem, pet: Pet?, date: LocalDate) {
@@ -63,7 +68,7 @@ internal fun CalendarAgendaCard(item: CalendarAgendaItem, pet: Pet?, date: Local
             Box(Modifier.size(46.dp).clip(CircleShape)
                 .background(accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                 if (pet?.imageUri.isNullOrBlank()) {
-                    Icon(Icons.Default.Pets, contentDescription = null, tint = accent)
+                    Icon(Icons.Rounded.Pets, contentDescription = null, tint = accent)
                 } else {
                     AsyncImage(model = pet?.imageUri, contentDescription = null,
                         contentScale = ContentScale.Crop, modifier = Modifier.size(46.dp))
@@ -72,10 +77,10 @@ internal fun CalendarAgendaCard(item: CalendarAgendaItem, pet: Pet?, date: Local
             Box(Modifier.size(37.dp).clip(RoundedCornerShape(12.dp))
                 .background(accent), contentAlignment = Alignment.Center) {
                 Icon(when (item.marker) {
-                    CalendarMarker.CARE -> Icons.Default.Vaccines
-                    CalendarMarker.LOG -> Icons.Default.FavoriteBorder
-                    CalendarMarker.NOTE -> Icons.AutoMirrored.Filled.Notes
-                }, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    CalendarMarker.CARE -> Icons.Rounded.Vaccines
+                    CalendarMarker.LOG -> Icons.Rounded.FavoriteBorder
+                    CalendarMarker.NOTE -> Icons.AutoMirrored.Rounded.Notes
+                }, contentDescription = null, tint = colors.surface, modifier = Modifier.size(22.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(item.title, style = MaterialTheme.typography.titleSmall,
@@ -90,6 +95,7 @@ internal fun CalendarAgendaCard(item: CalendarAgendaItem, pet: Pet?, date: Local
                             else -> item.detail
                         }
                     } else item.detail)
+                    item.scheduledTime?.let { append(" · "); append(it.format(AgendaTimeFormat)) }
                 }, style = MaterialTheme.typography.bodySmall,
                     color = if (item.marker == CalendarMarker.CARE && !date.isAfter(LocalDate.now()))
                         accent else colors.onSurfaceVariant,

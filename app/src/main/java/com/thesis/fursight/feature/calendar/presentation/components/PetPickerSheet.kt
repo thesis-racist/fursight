@@ -16,10 +16,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +86,7 @@ internal fun PetPickerSheet(
 
             IconButton(onClick = onDismiss) {
                 Icon(
-                    imageVector = Icons.Default.Close,
+                    imageVector = Icons.Rounded.Close,
                     contentDescription = "Close"
                 )
             }
@@ -103,7 +103,7 @@ internal fun PetPickerSheet(
             label = { Text("Search pet") },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Default.Search,
+                    imageVector = Icons.Rounded.Search,
                     contentDescription = null
                 )
             },
@@ -126,7 +126,7 @@ internal fun PetPickerSheet(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Pets,
+                        imageVector = Icons.Rounded.Pets,
                         contentDescription = null,
                         tint = colors.primary
                     )
@@ -182,7 +182,7 @@ internal fun PetPickerSheet(
                             ) {
                                 if (pet.imageUri.isNullOrBlank()) {
                                     Icon(
-                                        imageVector = Icons.Default.Pets,
+                                        imageVector = Icons.Rounded.Pets,
                                         contentDescription = null,
                                         tint = colors.primary,
                                         modifier = Modifier.padding(10.dp)
@@ -225,7 +225,7 @@ internal fun PetPickerSheet(
                             }
 
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = if (isSelected) colors.primary else colors.onSurfaceVariant
                             )

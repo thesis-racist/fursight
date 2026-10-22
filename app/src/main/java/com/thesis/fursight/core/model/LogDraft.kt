@@ -1,6 +1,7 @@
 package com.thesis.fursight.core.model
 
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class LogDraft(
     val petId: String,
@@ -10,7 +11,9 @@ data class LogDraft(
     val numericValue: Double? = null,
     val unit: String? = null,
     val note: String = "",
-    val respondsToLogId: String? = null
+    val respondsToLogId: String? = null,
+    val medicalRecordId: String? = null,
+    val loggedAtTime: LocalTime? = null
 ) {
     init {
         require(petId.isNotBlank()) {
@@ -19,8 +22,17 @@ data class LogDraft(
         require(note.length <= MAX_NOTE_LENGTH) {
             "Log note is too long."
         }
+        require(loggedAtTime == null || type == LogType.NOTES) {
+            "Only notes can use a custom log time."
+        }
         require(respondsToLogId == null || respondsToLogId.isNotBlank()) {
             "The reviewed log identifier is invalid."
+        }
+        require(medicalRecordId == null || medicalRecordId.isNotBlank()) {
+            "The medical record identifier is invalid."
+        }
+        require(medicalRecordId == null || type == LogType.VACCINE || type == LogType.DEWORM) {
+            "Only vaccine and deworming logs can reference medical records."
         }
 
         when (type) {
@@ -113,7 +125,8 @@ data class LogDraft(
             "FEAR",
             "ANGER",
             "ANXIETY",
-            "LOVE"
+            "LOVE",
+            "ENERGETIC"
         )
 
         private val STOOL_CATEGORIES = setOf(

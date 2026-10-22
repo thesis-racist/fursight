@@ -20,14 +20,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.MonitorWeight
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,7 +87,7 @@ internal fun PetLogUpdateDock(onClick: () -> Unit, modifier: Modifier = Modifier
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.72f))
             ) {
                 Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, contentDescription = null,
+                    Icon(Icons.Rounded.Add, contentDescription = null,
                         tint = colors.onPrimary, modifier = Modifier.size(28.dp))
                 }
             }
@@ -100,7 +100,7 @@ internal fun PetLogUpdateDock(onClick: () -> Unit, modifier: Modifier = Modifier
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Default.ExpandLess, contentDescription = null, tint = colors.onPrimary)
+            Icon(Icons.Rounded.ExpandLess, contentDescription = null, tint = colors.onPrimary)
         }
     }
 }
@@ -142,18 +142,18 @@ internal fun PetLogUpdateSheet(
                         color = colors.onSurfaceVariant)
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close log options")
+                    Icon(Icons.Rounded.Close, contentDescription = "Close log options")
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LogCategoryTile(
-                    title = "Appetite", subtitle = "Meals & intake", icon = Icons.Default.Restaurant,
+                    title = "Appetite", subtitle = "Meals & intake", icon = Icons.Rounded.Restaurant,
                     accent = colors.primary, suggested = suggestedType == LogType.APPETITE,
                     onClick = { onCategorySelected(ProfileQuickLogType.Appetite) },
                     modifier = Modifier.weight(1f)
                 )
                 LogCategoryTile(
-                    title = "Stool", subtitle = "Condition & changes", icon = Icons.Default.Pets,
+                    title = "Stool", subtitle = "Condition & changes", icon = Icons.Rounded.Pets,
                     accent = colors.error, suggested = suggestedType == LogType.STOOL,
                     onClick = { onCategorySelected(ProfileQuickLogType.Stool) },
                     modifier = Modifier.weight(1f)
@@ -161,13 +161,13 @@ internal fun PetLogUpdateSheet(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LogCategoryTile(
-                    title = "Energy", subtitle = "Mood & activity", icon = Icons.Default.Bolt,
+                    title = "Energy", subtitle = "Mood & activity", icon = Icons.Rounded.Bolt,
                     accent = colors.tertiary, suggested = suggestedType == LogType.ENERGY,
                     onClick = { onCategorySelected(ProfileQuickLogType.Energy) },
                     modifier = Modifier.weight(1f)
                 )
                 LogCategoryTile(
-                    title = "Weight", subtitle = "Current weight", icon = Icons.Default.MonitorWeight,
+                    title = "Weight", subtitle = "Current weight", icon = Icons.Rounded.MonitorWeight,
                     accent = colors.primary, suggested = false,
                     onClick = { onCategorySelected(ProfileQuickLogType.Weight) },
                     modifier = Modifier.weight(1f)
@@ -175,7 +175,7 @@ internal fun PetLogUpdateSheet(
             }
             LogCategoryTile(
                 title = "Vaccines & deworming", subtitle = "Open care passport",
-                icon = Icons.Default.Vaccines, accent = colors.tertiary,
+                icon = Icons.Rounded.Vaccines, accent = colors.tertiary,
                 suggested = suggestedType == LogType.VACCINE || suggestedType == LogType.DEWORM,
                 onClick = { onCategorySelected(ProfileQuickLogType.VaccineDeworm) },
                 modifier = Modifier.fillMaxWidth()
@@ -216,7 +216,7 @@ private fun LogCategoryTile(
             Text(subtitle, style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (suggested) {
-                Text("Suggested check-in", style = MaterialTheme.typography.labelSmall,
+                Text("Ready for your care", style = MaterialTheme.typography.labelSmall,
                     color = accent, fontWeight = FontWeight.SemiBold)
             }
         }

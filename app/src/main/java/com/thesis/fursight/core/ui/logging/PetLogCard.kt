@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,16 +48,17 @@ internal fun PetLogCard(
     val noteText = log.note.ifBlank { "No details provided." }
 
     val logIconVector: ImageVector? = when (log.type) {
-        DataLogType.WEIGHT -> Icons.Default.ShowChart
-        DataLogType.VACCINE -> Icons.Default.Vaccines
-        DataLogType.DEWORM -> Icons.Default.Vaccines
+        DataLogType.WEIGHT -> Icons.Rounded.ShowChart
+        DataLogType.VACCINE -> Icons.Rounded.Vaccines
+        DataLogType.DEWORM -> Icons.Rounded.Vaccines
         else -> null
     }
 
     val logIconRes: Int? = when (log.type) {
         DataLogType.APPETITE -> appetiteIconFromNote(log.note)
         DataLogType.STOOL -> stoolIconFromNote(log.note)
-        DataLogType.ENERGY -> energyEmotionIconFromNote(
+        DataLogType.ENERGY -> energyEmotionIcon(
+            categoryCode = log.categoryCode,
             note = log.note,
             species = petSpecies,
         )
@@ -114,7 +115,7 @@ internal fun PetLogCard(
                                 }
                                 else -> {
                                     Icon(
-                                        imageVector = Icons.Default.Pets,
+                                        imageVector = Icons.Rounded.Pets,
                                         contentDescription = typeText,
                                         tint = colors.primary,
                                         modifier = Modifier.size(24.dp)
@@ -147,7 +148,7 @@ internal fun PetLogCard(
                                 color = colors.primary.copy(alpha = 0.10f)
                             ) {
                                 Text(
-                                    text = formatLogTime(log.createdAtMillis),
+                                    text = formatLogTime(log),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.primary,
@@ -156,7 +157,7 @@ internal fun PetLogCard(
                             }
 
                             Text(
-                                text = formatLogDate(log.createdAtMillis),
+                                text = formatLogDate(log),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant
                             )

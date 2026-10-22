@@ -1,6 +1,8 @@
 package com.thesis.fursight.feature.calendar.presentation.components
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,8 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,11 +49,13 @@ import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.feature.calendar.domain.model.CalendarCareDraft
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private enum class CalendarAddType { CARE, NOTE }
+private val CalendarTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +66,7 @@ internal fun CalendarAddSheet(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSchedule: (CalendarCareDraft) -> Unit,
-    onAddNote: (String, LocalDate, String) -> Unit
+    onAddNote: (String, LocalDate, LocalTime, String) -> Unit
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -69,11 +74,13 @@ internal fun CalendarAddSheet(
     var type by rememberSaveable { mutableStateOf(CalendarAddType.CARE) }
     var petId by rememberSaveable { mutableStateOf(pets.firstOrNull()?.id.orEmpty()) }
     var dateText by rememberSaveable { mutableStateOf(initialDate.toString()) }
+    var timeText by rememberSaveable { mutableStateOf(LocalTime.of(9, 0).toString()) }
     var title by rememberSaveable { mutableStateOf("") }
     var details by rememberSaveable { mutableStateOf("") }
     var isVetVisit by rememberSaveable { mutableStateOf(false) }
     var petMenu by remember { mutableStateOf(false) }
     val date = runCatching { LocalDate.parse(dateText) }.getOrDefault(initialDate)
+    val time = runCatching { LocalTime.parse(timeText) }.getOrDefault(LocalTime.of(9, 0))
     val selectedPet = pets.firstOrNull { it.id == petId }
     val canSave = petId.isNotBlank() && !isSaving && when (type) {
         CalendarAddType.CARE -> title.trim().isNotEmpty() && !date.isBefore(LocalDate.now())
@@ -121,11 +128,20 @@ internal fun CalendarAddSheet(
                     }
                 }.show()
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
                 Text(date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())),
                     modifier = Modifier.padding(start = 8.dp))
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null,
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null,
                     modifier = Modifier.padding(start = 8.dp))
+            }
+            OutlinedButton(onClick = {
+                TimePickerDialog(context, { _, hour, minute ->
+                    timeText = LocalTime.of(hour, minute).toString()
+                }, time.hour, time.minute, DateFormat.is24HourFormat(context)).show()
+            }, modifier = Modifier.fillMaxWidth().testTag("calendar_time_button"),
+                shape = RoundedCornerShape(16.dp)) {
+                Icon(Icons.Rounded.AccessTime, contentDescription = null)
+                Text(time.format(CalendarTimeFormatter), modifier = Modifier.padding(start = 8.dp))
             }
             if (type == CalendarAddType.CARE) {
                 OutlinedTextField(value = title, onValueChange = { if (it.length <= 200) title = it },
@@ -157,9 +173,9 @@ internal fun CalendarAddSheet(
                 style = MaterialTheme.typography.bodySmall)
             Button(onClick = {
                 if (type == CalendarAddType.CARE) {
-                    onSchedule(CalendarCareDraft(petId, title.trim(), date, details.trim(), isVetVisit))
+                    onSchedule(CalendarCareDraft(petId, title.trim(), date, details.trim(), isVetVisit, time))
                 } else {
-                    onAddNote(petId, date, details.trim())
+                    onAddNote(petId, date, time, details.trim())
                 }
             }, enabled = canSave, modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(16.dp),

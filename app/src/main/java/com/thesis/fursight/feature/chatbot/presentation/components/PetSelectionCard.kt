@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -85,7 +85,7 @@ fun PetSelectionCard(
                 ) {
                     if (pet.imageUri.isNullOrBlank()) {
                         Icon(
-                            imageVector = Icons.Default.Pets,
+                            imageVector = Icons.Rounded.Pets,
                             contentDescription = null,
                             tint = if (selected) colors.primary else colors.onSurfaceVariant,
                             modifier = Modifier.padding(18.dp)
@@ -106,7 +106,7 @@ fun PetSelectionCard(
                         color = colors.primary
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = "Selected",
                             tint = colors.onPrimary,
                             modifier = Modifier

@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -236,7 +236,7 @@ fun ChatbotScreen(
                             ) {
                                 if (selectedPet?.imageUri.isNullOrBlank()) {
                                     Icon(
-                                        if (selectedPet == null) Icons.Default.AutoAwesome else Icons.Default.Pets,
+                                        if (selectedPet == null) Icons.Rounded.AutoAwesome else Icons.Rounded.Pets,
                                         contentDescription = null,
                                         tint = colors.primary,
                                         modifier = Modifier.size(18.dp)
@@ -257,7 +257,7 @@ fun ChatbotScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null)
                         }
                     }
                     Spacer(Modifier.width(8.dp))

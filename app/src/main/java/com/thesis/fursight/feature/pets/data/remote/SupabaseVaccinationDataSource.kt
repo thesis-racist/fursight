@@ -38,6 +38,41 @@ class SupabaseVaccinationDataSource(
             Unit
         }
     }
+
+    override suspend fun updateRecord(record: VaccinationRecord): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val userId = auth.currentUserOrNull()?.id ?: error("User is not signed in")
+            val updatedRows = postgrest.from("medical_records")
+                .update(record.toRow(userId)) {
+                    select()
+                    filter {
+                        eq("id", record.id)
+                        eq("user_id", userId)
+                        eq("pet_id", record.petId)
+                    }
+                }
+                .decodeList<VaccinationRow>()
+            check(updatedRows.size == 1) { "Care record was not found." }
+            Unit
+        }
+    }
+
+    override suspend fun deleteRecord(recordId: String, petId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val userId = auth.currentUserOrNull()?.id ?: error("User is not signed in")
+                val deletedRows = postgrest.from("medical_records").delete {
+                    select()
+                    filter {
+                        eq("id", recordId)
+                        eq("user_id", userId)
+                        eq("pet_id", petId)
+                    }
+                }.decodeList<VaccinationRow>()
+                check(deletedRows.size == 1) { "Care record was not found." }
+                Unit
+            }
+        }
 }
 
 @Serializable
@@ -50,7 +85,10 @@ internal data class VaccinationRow(
     @SerialName("occurred_on") val occurredOn: String,
     @SerialName("provider_name") val providerName: String? = null,
     @SerialName("next_due_on") val nextDueOn: String? = null,
-    val notes: String = ""
+    val notes: String = "",
+    @SerialName("administering_veterinarian") val administeringVeterinarian: String? = null,
+    @SerialName("prc_number") val prcNumber: String? = null,
+    @SerialName("expires_on") val expiresOn: String? = null
 )
 
 internal fun VaccinationRow.toRecord() = VaccinationRecord(
@@ -61,7 +99,10 @@ internal fun VaccinationRow.toRecord() = VaccinationRecord(
     providerName = providerName,
     nextDueOn = nextDueOn?.let(LocalDate::parse),
     notes = notes,
-    recordType = PassportRecordType.valueOf(recordType)
+    recordType = PassportRecordType.valueOf(recordType),
+    administeringVeterinarian = administeringVeterinarian,
+    prcNumber = prcNumber,
+    expiresOn = expiresOn?.let(LocalDate::parse)
 )
 
 internal fun VaccinationRecord.toRow(userId: String) = VaccinationRow(
@@ -73,5 +114,8 @@ internal fun VaccinationRecord.toRow(userId: String) = VaccinationRow(
     occurredOn = dateGiven.toString(),
     providerName = providerName,
     nextDueOn = nextDueOn?.toString(),
-    notes = notes
+    notes = notes,
+    administeringVeterinarian = administeringVeterinarian,
+    prcNumber = prcNumber,
+    expiresOn = expiresOn?.toString()
 )

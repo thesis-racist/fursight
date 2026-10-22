@@ -3,9 +3,9 @@ package com.thesis.fursight.feature.chatbot.presentation.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
@@ -45,7 +45,7 @@ internal fun ChatbotTopBar(
                 )
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back"
                 )
             }
@@ -56,13 +56,13 @@ internal fun ChatbotTopBar(
         actions = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = onHistory, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.History, contentDescription = "Conversation history")
+                    Icon(Icons.Rounded.History, contentDescription = "Conversation history")
                 }
                 Text("", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = onNewChat, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.EditNote, contentDescription = "New chat")
+                    Icon(Icons.Rounded.EditNote, contentDescription = "New chat")
                 }
                 Text("", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }

@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.auth.data.repository
 
 import android.app.Activity
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.thesis.fursight.core.model.AuthenticatedUser
 import com.thesis.fursight.feature.auth.data.local.SessionStore
 import com.thesis.fursight.feature.auth.data.remote.GoogleSignInManager
@@ -173,6 +174,11 @@ class DefaultAuthRepository(
      * is still matched because Credential Manager and the Google flow surface raw
      * transport exceptions.
      *
+     * [GetCredentialCancellationException] means the user dismissed the Google account
+     * picker. It maps to [AuthFailure.Cancelled] so the UI stays silent instead of
+     * showing the generic Google fallback. `toCredentialFailure` never wraps it in an
+     * [IOException], so a dismissal is never misreported as a connectivity problem.
+     *
      * [AuthWeakPasswordException] is checked before the generic [AuthRestException] mapping
      * since it is a subclass.
      *
@@ -182,6 +188,10 @@ class DefaultAuthRepository(
      */
     private fun Throwable.toAuthFailure(): AuthFailure? {
         if (this is CancellationException) throw this
+
+        if (this is GetCredentialCancellationException) {
+            return AuthFailure.Cancelled()
+        }
 
         if (this is AuthRestException) {
             if (this is AuthWeakPasswordException || errorCode == AuthErrorCode.WeakPassword) {

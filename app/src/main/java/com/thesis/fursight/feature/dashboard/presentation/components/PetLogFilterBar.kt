@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +90,7 @@ internal fun PetLogFilterBar(
                 border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.52f))
             ) {
                 IconButton(onClick = { searchOpen = !searchOpen }, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.Default.Search, contentDescription = "Search logs")
+                    Icon(Icons.Rounded.Search, contentDescription = "Search logs")
                 }
             }
             Surface(
@@ -105,7 +105,7 @@ internal fun PetLogFilterBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        Icons.Default.FilterList,
+                        Icons.Rounded.FilterList,
                         contentDescription = if (filtersActive) "Filter logs, active" else "Filter logs",
                         tint = colors.primary,
                         modifier = Modifier.size(16.dp)
@@ -129,10 +129,10 @@ internal fun PetLogFilterBar(
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Search notes or log types") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = if (query.isBlank()) null else {
                     { IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                     } }
                 },
                 singleLine = true,

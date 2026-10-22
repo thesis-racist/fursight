@@ -3,12 +3,14 @@
     <style name="Theme.ThesisPetCareAPP" parent="Theme.Material3.DayNight.NoActionBar">
 
         <!-- Primary -->
-        <item name="colorPrimary">@color/purple_200</item>
-        <item name="colorOnPrimary">@color/black</item>
+        <item name="colorPrimary">@color/fursight_primary</item>
+        <item name="colorOnPrimary">@color/fursight_on_primary</item>
 
         <!-- Secondary -->
-        <item name="colorSecondary">@color/teal_200</item>
-        <item name="colorOnSecondary">@color/black</item>
+        <item name="colorSecondary">@color/fursight_secondary</item>
+        <item name="colorOnSecondary">@color/fursight_on_secondary</item>
+
+        <item name="android:windowBackground">@color/splash_background</item>
 
         <!-- Status bar -->
         <item name="android:statusBarColor">@android:color/transparent</item>

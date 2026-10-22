@@ -21,8 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -102,7 +102,7 @@ internal fun PremiumQuickLogSheet(
                         color = colors.onSurfaceVariant)
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close update")
+                    Icon(Icons.Rounded.Close, contentDescription = "Close update")
                 }
             }
             Column(
@@ -194,7 +194,7 @@ internal fun PremiumQuickLogSheet(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     shape = RoundedCornerShape(17.dp)
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null)
+                    Icon(Icons.Rounded.Check, contentDescription = null)
                     Text(
                         if (category == QuickLogCategory.VACCINE &&
                             vaccineAction == VaccineLogAction.VACCINATED) "Choose vaccine" else "Save update",

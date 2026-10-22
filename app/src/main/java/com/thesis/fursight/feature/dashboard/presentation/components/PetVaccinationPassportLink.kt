@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,7 +48,7 @@ internal fun PetVaccinationPassportLink(onClick: () -> Unit) {
                     .background(colors.primary.copy(alpha = 0.13f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Shield, contentDescription = null, tint = colors.primary)
+                Icon(Icons.Rounded.Shield, contentDescription = null, tint = colors.primary)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text("Care passport", style = MaterialTheme.typography.titleSmall,
@@ -56,7 +56,7 @@ internal fun PetVaccinationPassportLink(onClick: () -> Unit) {
                 Text("Vaccines, deworming and dates", style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant)
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.primary)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.primary)
         }
     }
 }

@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -105,9 +105,9 @@ internal fun PasswordEditorDialog(
                             ) {
                                 Icon(
                                     imageVector = if (currentPasswordVisible) {
-                                        Icons.Filled.Visibility
+                                        Icons.Rounded.Visibility
                                     } else {
-                                        Icons.Filled.VisibilityOff
+                                        Icons.Rounded.VisibilityOff
                                     },
                                     contentDescription = if (currentPasswordVisible) {
                                         "Hide password"
@@ -142,9 +142,9 @@ internal fun PasswordEditorDialog(
                         ) {
                             Icon(
                                 imageVector = if (passwordVisible) {
-                                    Icons.Filled.Visibility
+                                    Icons.Rounded.Visibility
                                 } else {
-                                    Icons.Filled.VisibilityOff
+                                    Icons.Rounded.VisibilityOff
                                 },
                                 contentDescription = if (passwordVisible) {
                                     "Hide password"
@@ -180,9 +180,9 @@ internal fun PasswordEditorDialog(
                         ) {
                             Icon(
                                 imageVector = if (confirmPasswordVisible) {
-                                    Icons.Filled.Visibility
+                                    Icons.Rounded.Visibility
                                 } else {
-                                    Icons.Filled.VisibilityOff
+                                    Icons.Rounded.VisibilityOff
                                 },
                                 contentDescription = if (confirmPasswordVisible) {
                                     "Hide password"
@@ -395,9 +395,9 @@ private fun VisibilityToggleIcon(
     ) {
         Icon(
             imageVector = if (isVisible) {
-                Icons.Filled.Visibility
+                Icons.Rounded.Visibility
             } else {
-                Icons.Filled.VisibilityOff
+                Icons.Rounded.VisibilityOff
             },
             contentDescription = if (isVisible) {
                 "Hide password"

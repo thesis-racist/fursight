@@ -11,6 +11,39 @@ export function extractBreedNames(payload: unknown): string[] {
     .sort((left, right) => left.localeCompare(right));
 }
 
+export function extractBreedWeightRanges(
+  payload: unknown,
+): Record<string, { minimum_kg: number; maximum_kg: number }> {
+  if (!Array.isArray(payload)) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    payload.flatMap((value) => {
+      if (!isRecord(value) || typeof value.name !== "string") {
+        return [];
+      }
+
+      const weight = isRecord(value.weight) ? value.weight : null;
+      const metric = weight && typeof weight.metric === "string"
+        ? weight.metric
+        : "";
+      const match = metric.match(/^\s*(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)\s*$/);
+      if (!match) {
+        return [];
+      }
+
+      const minimumKg = Number(match[1]);
+      const maximumKg = Number(match[2]);
+      if (!Number.isFinite(minimumKg) || !Number.isFinite(maximumKg) || maximumKg < minimumKg) {
+        return [];
+      }
+
+      return [[value.name.trim(), { minimum_kg: minimumKg, maximum_kg: maximumKg }]];
+    }),
+  );
+}
+
 function readBreedName(value: unknown): string | null {
   if (!isRecord(value)) {
     return null;

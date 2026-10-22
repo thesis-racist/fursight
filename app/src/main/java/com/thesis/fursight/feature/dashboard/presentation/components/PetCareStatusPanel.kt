@@ -15,26 +15,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.core.util.PetWeightAssessment
+import com.thesis.fursight.core.util.PetWeightStatus
 
 @Composable
 internal fun PetCareStatusPanel(
@@ -51,19 +51,23 @@ internal fun PetCareStatusPanel(
     val pulse = careHintPulse(card.priority != CarePriority.ON_TRACK)
     val actionLabel = when {
         card.sourceLogId != null -> "Review & update"
+        card.weightAssessment?.status == PetWeightStatus.ABOVE_EXPECTED_RANGE ||
+            card.weightAssessment?.status == PetWeightStatus.BELOW_EXPECTED_RANGE -> "Update weight"
         card.hasScheduledDueCare -> "Log care"
         card.priority == CarePriority.FOLLOW_UP -> "Update care"
-        card.priority == CarePriority.CHECK_IN -> "Check in"
+        card.priority == CarePriority.CHECK_IN -> "Log care"
         else -> null
     }
     val icon = when (card.priority) {
-        CarePriority.ATTENTION -> Icons.Default.PriorityHigh
-        CarePriority.FOLLOW_UP -> Icons.Default.Event
-        CarePriority.CHECK_IN -> Icons.Default.Event
-        CarePriority.ON_TRACK -> Icons.Default.Check
+        CarePriority.ATTENTION -> Icons.Rounded.PriorityHigh
+        CarePriority.FOLLOW_UP -> Icons.Rounded.Event
+        CarePriority.CHECK_IN -> Icons.Rounded.Event
+        CarePriority.ON_TRACK -> Icons.Rounded.Check
     }
 
     Surface(
+        onClick = onAction,
+        enabled = actionLabel != null,
         modifier = modifier.fillMaxWidth().graphicsLayer {
             scaleX = 1f + pulse * 0.005f
             scaleY = 1f + pulse * 0.005f
@@ -89,7 +93,7 @@ internal fun PetCareStatusPanel(
                     modifier = Modifier.size(39.dp).background(accent, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = Color.White,
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.size(23.dp))
                 }
             }
@@ -109,14 +113,59 @@ internal fun PetCareStatusPanel(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-            if (actionLabel != null) {
-                TextButton(onClick = onAction) {
-                    Text(actionLabel, maxLines = 1)
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null,
-                        modifier = Modifier.size(16.dp))
+                card.weightAssessment
+                    ?.takeUnless { it.status == PetWeightStatus.NO_REFERENCE }
+                    ?.let { assessment ->
+                        Text(
+                            weightAssessmentLabel(assessment),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (assessment.status == PetWeightStatus.ABOVE_EXPECTED_RANGE ||
+                                assessment.status == PetWeightStatus.BELOW_EXPECTED_RANGE) {
+                                accent
+                            } else {
+                                colors.onSurfaceVariant
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                if (actionLabel != null) {
+                    Surface(
+                        modifier = Modifier.padding(top = 8.dp),
+                        shape = CircleShape,
+                        color = accent
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                actionLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.surface,
+                                maxLines = 1
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = colors.surface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+private fun weightAssessmentLabel(assessment: PetWeightAssessment): String =
+    when (assessment.status) {
+        PetWeightStatus.BELOW_EXPECTED_RANGE -> "Weight is low"
+        PetWeightStatus.WITHIN_EXPECTED_RANGE -> "Weight looks good"
+        PetWeightStatus.ABOVE_EXPECTED_RANGE -> "Weight is high"
+        PetWeightStatus.GROWING -> "Still growing"
+        PetWeightStatus.NO_REFERENCE -> ""
+    }

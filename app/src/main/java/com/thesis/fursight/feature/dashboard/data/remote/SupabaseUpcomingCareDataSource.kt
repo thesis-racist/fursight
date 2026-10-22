@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
+import java.time.LocalTime
 
 class SupabaseUpcomingCareDataSource(
     private val auth: Auth,
@@ -27,10 +28,14 @@ class SupabaseUpcomingCareDataSource(
                 .mapNotNull { row ->
                     val due = row.nextDueOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                     due?.let {
-                        UpcomingCare(row.id, row.petId, row.title, row.recordType, it, row.notes)
+                        val dueTime = row.nextDueTime?.let { time ->
+                            runCatching { LocalTime.parse(time) }.getOrNull()
+                        }
+                        UpcomingCare(row.id, row.petId, row.title, row.recordType, it, row.notes, dueTime)
                     }
                 }
-                .sortedWith(compareBy<UpcomingCare> { it.dueOn }.thenBy { it.title })
+                .sortedWith(compareBy<UpcomingCare> { it.dueOn }
+                    .thenBy { it.dueTime ?: LocalTime.MAX }.thenBy { it.title })
         }
     }
 
@@ -67,6 +72,7 @@ private data class CareRecordRow(
     @SerialName("occurred_on") val occurredOn: String,
     @SerialName("provider_name") val providerName: String? = null,
     @SerialName("next_due_on") val nextDueOn: String? = null,
+    @SerialName("next_due_time") val nextDueTime: String? = null,
     val notes: String = "",
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null

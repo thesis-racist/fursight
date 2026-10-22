@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -19,10 +19,10 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.ui.theme.FursightTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,7 +57,7 @@ internal fun SwipeToDeleteLogCard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = if (isDismissed) Color(0xFFB3261E) else Color(0xFFD32F2F)
+                color = FursightTheme.colors.danger.copy(alpha = if (isDismissed) 1f else 0.92f)
             ) {
                 Row(
                     modifier = Modifier
@@ -67,14 +67,14 @@ internal fun SwipeToDeleteLogCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
+                        imageVector = Icons.Rounded.Delete,
                         contentDescription = "Delete log",
-                        tint = Color.White
+                        tint = FursightTheme.colors.onDanger
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Delete",
-                        color = Color.White,
+                        color = FursightTheme.colors.onDanger,
                         fontWeight = FontWeight.SemiBold
                     )
                 }

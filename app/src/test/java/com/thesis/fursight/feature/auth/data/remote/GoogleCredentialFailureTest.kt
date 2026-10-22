@@ -6,11 +6,13 @@ import androidx.credentials.exceptions.GetCredentialUnknownException
 import com.thesis.fursight.feature.auth.data.local.SessionStore
 import com.thesis.fursight.feature.auth.data.repository.DefaultAuthRepository
 import com.thesis.fursight.feature.auth.domain.model.AuthFailure
+import io.github.jan.supabase.auth.exception.AuthRestException
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -101,5 +103,51 @@ class GoogleCredentialFailureTest {
             "Expected NetworkUnavailable but was ${result.exceptionOrNull()}",
             result.exceptionOrNull() is AuthFailure.NetworkUnavailable
         )
+    }
+
+    @Test
+    fun `dismissed picker maps to cancelled whether online or offline`() = runTest {
+        for (networkCheck in listOf(online, offline)) {
+            val googleSignInManager = mockk<GoogleSignInManager>()
+            val activity = mockk<android.app.Activity>()
+            val converted = GetCredentialCancellationException().toCredentialFailure(networkCheck)
+            coEvery { googleSignInManager.signIn(activity) } returns Result.failure(converted)
+
+            val repository = DefaultAuthRepository(
+                authDataSource = mockk(relaxed = true),
+                sessionStore = mockk<SessionStore>(relaxed = true),
+                googleSignInManager = googleSignInManager
+            )
+
+            val result = repository.signInWithGoogle(activity)
+
+            assertTrue(
+                "Expected Cancelled but was ${result.exceptionOrNull()}",
+                result.exceptionOrNull() is AuthFailure.Cancelled
+            )
+        }
+    }
+
+    @Test
+    fun `sign in diagnostic reports supabase error code and status without message`() {
+        val failure = AuthRestException(
+            errorCode = "bad_jwt",
+            message = "token for person@example.com rejected",
+            statusCode = 403
+        )
+
+        val diagnostic = failure.toSignInDiagnostic()
+
+        assertTrue(diagnostic, diagnostic.contains("code=bad_jwt"))
+        assertTrue(diagnostic, diagnostic.contains("status=403"))
+        assertFalse(diagnostic, diagnostic.contains("@"))
+        assertFalse(diagnostic, diagnostic.contains("rejected"))
+    }
+
+    @Test
+    fun `sign in diagnostic for other failures is the class name only`() {
+        val diagnostic = IllegalStateException("person@example.com").toSignInDiagnostic()
+
+        assertEquals("IllegalStateException", diagnostic)
     }
 }

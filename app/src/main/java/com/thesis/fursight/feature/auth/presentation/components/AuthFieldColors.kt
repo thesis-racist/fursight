@@ -1,29 +1,37 @@
 package com.thesis.fursight.feature.auth.presentation.components
 
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
-internal val AUTH_ERROR_COLOR = Color(0xFFFF6B6B)
+/** True when the active [MaterialTheme] colour scheme is a dark one. */
+@Composable
+internal fun authIsDark(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-internal val AUTH_NOTICE_COLOR = Color(0xFF14B8A6)
+@Composable
+internal fun authErrorColor(): Color = MaterialTheme.colorScheme.error
+
+@Composable
+internal fun authNoticeColor(): Color = MaterialTheme.colorScheme.primary
 
 @Composable
 internal fun authFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Color(0xFF14B8A6),
-    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-    focusedLabelColor = Color.White,
-    unfocusedLabelColor = Color.White.copy(alpha = 0.75f),
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color.White,
-    cursorColor = Color(0xFF14B8A6),
-    focusedContainerColor = Color.White.copy(alpha = 0.08f),
-    unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
-    errorBorderColor = AUTH_ERROR_COLOR,
-    errorLabelColor = AUTH_ERROR_COLOR,
-    errorTextColor = Color.White,
-    errorContainerColor = AUTH_ERROR_COLOR.copy(alpha = 0.10f)
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    cursorColor = MaterialTheme.colorScheme.primary,
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    errorBorderColor = MaterialTheme.colorScheme.error,
+    errorLabelColor = MaterialTheme.colorScheme.error,
+    errorTextColor = MaterialTheme.colorScheme.onSurface,
+    errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
 )
 
 /**
@@ -34,8 +42,8 @@ internal fun authFieldColors() = OutlinedTextFieldDefaults.colors(
  */
 @Composable
 internal fun authButtonColors() = ButtonDefaults.buttonColors(
-    containerColor = Color(0xFF14B8A6),
-    contentColor = Color.Black,
-    disabledContainerColor = Color(0xFF14B8A6).copy(alpha = 0.22f),
-    disabledContentColor = Color.White.copy(alpha = 0.70f)
+    containerColor = MaterialTheme.colorScheme.primary,
+    contentColor = MaterialTheme.colorScheme.onPrimary,
+    disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.60f)
 )

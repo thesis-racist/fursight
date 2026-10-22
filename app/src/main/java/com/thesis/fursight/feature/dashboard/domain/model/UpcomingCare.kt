@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.dashboard.domain.model
 
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class UpcomingCare(
     val id: String,
@@ -8,5 +9,6 @@ data class UpcomingCare(
     val title: String,
     val recordType: String,
     val dueOn: LocalDate,
-    val notes: String = ""
+    val notes: String = "",
+    val dueTime: LocalTime? = null
 )

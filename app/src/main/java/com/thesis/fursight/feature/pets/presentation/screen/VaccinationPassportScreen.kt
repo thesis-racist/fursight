@@ -7,13 +7,15 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,16 +35,28 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocalHospital
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Vaccines
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.Medication
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,9 +64,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,14 +81,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.ReproductiveStatus
+import com.thesis.fursight.core.ui.components.icon
+import com.thesis.fursight.core.ui.components.PrimaryActionButton
+import com.thesis.fursight.core.ui.components.pressScale
+import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
 import com.thesis.fursight.feature.pets.domain.model.VaccineCatalog
@@ -89,10 +115,11 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-private val Amber = Color(0xFFC47B18)
-private val Violet = Color(0xFF7655BC)
+private val Amber: Color @Composable @ReadOnlyComposable get() = FursightTheme.colors.warning
+private val Violet: Color @Composable @ReadOnlyComposable get() = FursightTheme.colors.info
 private val DateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
 
 @Composable
@@ -103,6 +130,8 @@ fun VaccinationPassportScreen(
     earlierDewormLogs: List<LogEntry> = emptyList(),
     initialNote: String = "",
     startOnDeworming: Boolean = false,
+    onRecordUpdated: (VaccinationRecord) -> Unit = {},
+    onRecordDeleted: (VaccinationRecord) -> Unit = {},
     viewModel: VaccinationViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
@@ -112,6 +141,8 @@ fun VaccinationPassportScreen(
     val error by viewModel.errorMessage.collectAsState()
     var selectedVaccine by remember(pet.id) { mutableStateOf<VaccineOption?>(null) }
     var isAdding by remember(pet.id) { mutableStateOf(false) }
+    var editingRecord by remember(pet.id) { mutableStateOf<VaccinationRecord?>(null) }
+    var deletingRecord by remember(pet.id) { mutableStateOf<VaccinationRecord?>(null) }
     var filter by rememberSaveable(pet.id) { mutableStateOf(PassportFilter.ALL) }
     val pagerState = rememberPagerState(
         initialPage = if (startOnDeworming) 1 else 0,
@@ -122,6 +153,8 @@ fun VaccinationPassportScreen(
     var showSavedEffect by remember { mutableStateOf(false) }
     var draftNote by remember(pet.id) { mutableStateOf(initialNote) }
     var formSession by remember(pet.id) { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val motionEnabled = rememberAmbientMotionEnabled()
     val vaccines = remember(pet.species) { VaccineCatalog.forSpecies(pet.species) }
 
     LaunchedEffect(pet.id) { viewModel.load(pet.id) }
@@ -135,6 +168,8 @@ fun VaccinationPassportScreen(
     fun goBack() {
         if (isSaving) return
         when {
+            deletingRecord != null -> deletingRecord = null
+            editingRecord != null -> editingRecord = null
             isAdding -> isAdding = false
             selectedVaccine != null -> selectedVaccine = null
             else -> {
@@ -155,10 +190,12 @@ fun VaccinationPassportScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = ::goBack, enabled = !isSaving) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
             Text(
                 text = when {
+                    editingRecord != null -> if (editingRecord?.recordType == PassportRecordType.DEWORMING)
+                        "Edit deworming record" else "Edit vaccine record"
                     isAdding -> if (activeFormSection == PassportSection.DEWORMING)
                         "Add deworming record" else "Add vaccine record"
                     selectedVaccine != null -> selectedVaccine!!.name
@@ -172,29 +209,52 @@ fun VaccinationPassportScreen(
         }
 
         when {
-            isAdding -> Box(Modifier.weight(1f)) {
+            editingRecord != null || isAdding -> Box(Modifier.weight(1f)) {
+                val record = editingRecord
+                val recordType = record?.recordType ?: if (activeFormSection == PassportSection.DEWORMING)
+                    PassportRecordType.DEWORMING else PassportRecordType.VACCINATION
+                val formVaccine = when {
+                    recordType == PassportRecordType.DEWORMING -> null
+                    record != null -> vaccines.firstOrNull { it.name == record.vaccineName }
+                        ?: vaccines.lastOrNull()
+                    else -> selectedVaccine
+                }
                 VaccinationRecordForm(
                     pet = pet,
-                    vaccine = selectedVaccine,
+                    vaccine = formVaccine,
                     availableVaccines = vaccines,
-                    recordType = if (activeFormSection == PassportSection.DEWORMING)
-                        PassportRecordType.DEWORMING else PassportRecordType.VACCINATION,
+                    recordType = recordType,
+                    record = record,
                     formSession = formSession,
                     initialNote = if (activeFormSection == draftNoteSection) draftNote else "",
                     isSaving = isSaving,
                     errorMessage = error,
                     onSave = { record ->
-                        viewModel.add(record) { saved ->
-                            isAdding = false
-                            showSavedEffect = true
-                            draftNote = ""
-                            formSession += 1
-                            if (activeFormSection == PassportSection.VACCINES &&
-                                selectedVaccine?.name == "Other vaccine") {
-                                selectedVaccine = VaccineOption(saved.vaccineName,
-                                    "Vaccine recorded from your vet's card", "spark", discussWithVet = true)
+                        val previousRecord = editingRecord
+                        if (previousRecord == null) {
+                            viewModel.add(record) { saved ->
+                                isAdding = false
+                                showSavedEffect = true
+                                draftNote = ""
+                                formSession += 1
+                                if (activeFormSection == PassportSection.VACCINES &&
+                                    selectedVaccine?.name == "Other vaccine") {
+                                    selectedVaccine = VaccineOption(saved.vaccineName,
+                                        "Vaccine recorded from your vet's card", "spark", discussWithVet = true)
+                                }
+                                onRecordSaved(saved)
                             }
-                            onRecordSaved(saved)
+                        } else {
+                            viewModel.update(record) { saved ->
+                                editingRecord = null
+                                showSavedEffect = true
+                                if (saved.recordType == PassportRecordType.VACCINATION) {
+                                    selectedVaccine = vaccines.firstOrNull { it.name == saved.vaccineName }
+                                        ?: VaccineOption(saved.vaccineName,
+                                            "Vaccine recorded from your vet's card", "spark", discussWithVet = true)
+                                }
+                                onRecordUpdated(saved)
+                            }
                         }
                     }
                 )
@@ -208,6 +268,8 @@ fun VaccinationPassportScreen(
                             it.recordType == PassportRecordType.VACCINATION && it.vaccineName == vaccine.name
                         },
                         showSavedEffect = showSavedEffect,
+                        onEditRecord = { editingRecord = it },
+                        onDeleteRecord = { deletingRecord = it },
                         onAddRecord = {
                             activeFormSection = PassportSection.VACCINES
                             isAdding = true
@@ -216,7 +278,12 @@ fun VaccinationPassportScreen(
                 }
             }
             else -> {
-                PassportSwipeIndicator(page = pagerState.currentPage)
+                PassportTabs(page = pagerState.currentPage, onSelect = { target ->
+                    scope.launch {
+                        if (motionEnabled) pagerState.animateScrollToPage(target)
+                        else pagerState.scrollToPage(target)
+                    }
+                })
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.weight(1f).testTag("care_passport_pages"),
@@ -247,6 +314,8 @@ fun VaccinationPassportScreen(
                             hasError = error != null,
                             showSavedEffect = showSavedEffect,
                             onRetry = { viewModel.load(pet.id) },
+                            onEditRecord = { editingRecord = it },
+                            onDeleteRecord = { deletingRecord = it },
                             onAddRecord = {
                                 activeFormSection = PassportSection.DEWORMING
                                 isAdding = true
@@ -257,54 +326,94 @@ fun VaccinationPassportScreen(
             }
         }
     }
+
+    deletingRecord?.let { record ->
+        AlertDialog(
+            onDismissRequest = { if (!isSaving) deletingRecord = null },
+            title = { Text("Delete ${if (record.recordType == PassportRecordType.DEWORMING) "deworming" else "vaccine"} record?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${record.vaccineName} · ${record.dateGiven.format(DateFormat)}")
+                    Text("The linked pet log will also be deleted.")
+                    error?.let { Text(it, color = colors.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.delete(record) { deleted ->
+                            deletingRecord = null
+                            showSavedEffect = true
+                            onRecordDeleted(deleted)
+                        }
+                    },
+                    enabled = !isSaving
+                ) { Text("Delete", color = colors.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingRecord = null }, enabled = !isSaving) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun PassportSwipeIndicator(page: Int) {
+private fun PassportTabs(page: Int, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).testTag("care_passport_tabs"),
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.6f)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             PassportSection.entries.forEachIndexed { index, item ->
                 val active = index == page
-                val textColor by animateColorAsState(
-                    targetValue = if (active) colors.primary else colors.onSurfaceVariant,
-                    animationSpec = tween(180), label = "Passport section label"
+                val interactionSource = remember { MutableInteractionSource() }
+                val container by animateColorAsState(
+                    targetValue = if (active) colors.primary else Color.Transparent,
+                    animationSpec = tween(200), label = "Passport tab container"
                 )
-                Row(modifier = Modifier.weight(1f),
+                val content by animateColorAsState(
+                    targetValue = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                    animationSpec = tween(200), label = "Passport tab content"
+                )
+                Row(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        .pressScale(interactionSource, 0.97f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(container)
+                        .selectable(
+                            selected = active, interactionSource = interactionSource, indication = null,
+                            role = Role.Tab, onClick = { onSelect(index) }
+                        ),
                     horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (item == PassportSection.VACCINES) Icons.Default.Shield
-                        else Icons.Default.LocalHospital,
-                        contentDescription = null, modifier = Modifier.size(17.dp), tint = textColor)
-                    Text(item.label, modifier = Modifier.padding(start = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(if (item == PassportSection.VACCINES) Icons.Rounded.Vaccines
+                        else Icons.Rounded.Medication,
+                        contentDescription = null, modifier = Modifier.size(20.dp), tint = content)
+                    Text(item.label, modifier = Modifier.padding(start = 8.dp),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = textColor)
+                        color = content)
                 }
             }
         }
-        Row(modifier = Modifier.align(Alignment.CenterHorizontally),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+    }
+}
+
+@Composable
+private fun StatusPill(status: ReproductiveStatus) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(50), color = colors.surface.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.22f))) {
+        Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            PassportSection.entries.forEachIndexed { index, _ ->
-                val width by animateDpAsState(
-                    targetValue = if (page == index) 23.dp else 7.dp,
-                    animationSpec = tween(180), label = "Passport page dot"
-                )
-                Box(Modifier.size(width = width, height = 7.dp).clip(CircleShape)
-                    .background(if (page == index) colors.primary else colors.outlineVariant))
-            }
-        }
-        Row(modifier = Modifier.align(Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(if (page == 0) "Swipe left for deworming" else "Swipe right for vaccines",
-                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            Icon(Icons.Default.ChevronRight, contentDescription = null,
-                modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = if (page == 0) 0f else 180f },
-                tint = colors.onSurfaceVariant)
+            Icon(status.icon, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.primary)
+            Text(status.label, style = MaterialTheme.typography.labelMedium, color = colors.primary)
         }
     }
 }
@@ -318,6 +427,8 @@ private fun DewormingOverview(
     hasError: Boolean,
     showSavedEffect: Boolean,
     onRetry: () -> Unit,
+    onEditRecord: (VaccinationRecord) -> Unit,
+    onDeleteRecord: (VaccinationRecord) -> Unit,
     onAddRecord: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -361,7 +472,7 @@ private fun DewormingOverview(
                             horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                             Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp))
                                 .background(accent.copy(alpha = glow)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.LocalHospital, contentDescription = null,
+                                Icon(Icons.Rounded.LocalHospital, contentDescription = null,
                                     tint = accent, modifier = Modifier.size(30.dp))
                             }
                             Column(Modifier.weight(1f)) {
@@ -371,7 +482,7 @@ private fun DewormingOverview(
                                     color = colors.onSurfaceVariant)
                             }
                             Crossfade(showSavedEffect, label = "Deworming saved") { saved ->
-                                if (saved) Icon(Icons.Default.CheckCircle,
+                                if (saved) Icon(Icons.Rounded.CheckCircle,
                                     contentDescription = "Record saved", tint = colors.primary)
                             }
                         }
@@ -421,7 +532,12 @@ private fun DewormingOverview(
                     items(history, key = { it.key }) { entry ->
                         when (entry) {
                             is DewormingHistoryItem.Medical ->
-                                DewormingRecordCard(record = entry.record, accent = accent)
+                                DewormingRecordCard(
+                                    record = entry.record,
+                                    accent = accent,
+                                    onEdit = { onEditRecord(entry.record) },
+                                    onDelete = { onDeleteRecord(entry.record) }
+                                )
                             is DewormingHistoryItem.QuickLog ->
                                 DewormingQuickLogCard(log = entry.log)
                         }
@@ -433,7 +549,7 @@ private fun DewormingOverview(
                     color = colors.surfaceVariant.copy(alpha = 0.55f)) {
                     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Info, contentDescription = null,
+                        Icon(Icons.Rounded.Info, contentDescription = null,
                             tint = colors.primary, modifier = Modifier.size(18.dp))
                         Text("Your veterinarian determines the treatment and schedule.",
                             style = MaterialTheme.typography.bodySmall,
@@ -443,18 +559,20 @@ private fun DewormingOverview(
             }
         }
         Surface(color = colors.surface, shadowElevation = 8.dp) {
-            Button(onClick = onAddRecord, enabled = !isLoading && !hasError,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).height(54.dp),
-                shape = RoundedCornerShape(17.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)) {
-                Text("Add deworming record", fontWeight = FontWeight.Bold)
-            }
+            PrimaryActionButton("Add deworming record", Icons.Rounded.Add, onAddRecord,
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                enabled = !isLoading && !hasError)
         }
     }
 }
 
 @Composable
-private fun DewormingRecordCard(record: VaccinationRecord, accent: Color) {
+private fun DewormingRecordCard(
+    record: VaccinationRecord,
+    accent: Color,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
     Surface(
@@ -467,14 +585,21 @@ private fun DewormingRecordCard(record: VaccinationRecord, accent: Color) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = colors.primary)
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.primary)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(record.vaccineName, style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold)
                     Text(record.dateGiven.format(DateFormat),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                Icon(Icons.Default.ChevronRight,
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit deworming record")
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete deworming record",
+                        tint = colors.error)
+                }
+                Icon(Icons.Rounded.ChevronRight,
                     contentDescription = if (expanded) "Hide treatment details" else "Show treatment details",
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.graphicsLayer { rotationZ = if (expanded) 90f else 0f })
@@ -484,9 +609,8 @@ private fun DewormingRecordCard(record: VaccinationRecord, accent: Color) {
                     style = MaterialTheme.typography.labelSmall, color = accent)
             }
             if (expanded) {
-                record.providerName?.let { DetailLine("Veterinarian or clinic", it) }
-                if (record.notes.isNotBlank()) DetailLine("Notes", record.notes)
-                if (record.providerName == null && record.notes.isBlank()) {
+                RecordDetailLines(record)
+                if (!record.hasSavedDetails()) {
                     Text("No additional details saved.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
@@ -510,7 +634,7 @@ private fun DewormingQuickLogCard(log: LogEntry) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Icon(Icons.Default.LocalHospital, contentDescription = null,
+            Icon(Icons.Rounded.LocalHospital, contentDescription = null,
                 tint = colors.primary, modifier = Modifier.size(22.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Earlier quick log", style = MaterialTheme.typography.titleSmall,
@@ -554,7 +678,7 @@ private fun PassportOverview(
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
                     .background(Brush.linearGradient(listOf(colors.primary.copy(alpha = 0.15f),
-                        colors.surface, Color(0xFFCEDDFD).copy(alpha = 0.35f))))
+                        colors.surface, FursightTheme.colors.info.copy(alpha = 0.10f))))
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(18.dp),
@@ -564,7 +688,7 @@ private fun PassportOverview(
                     Box(Modifier.size(90.dp).clip(CircleShape).background(colors.primary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center) {
                         if (pet.imageUri.isNullOrBlank()) {
-                            Icon(Icons.Default.Pets, contentDescription = null,
+                            Icon(Icons.Rounded.Pets, contentDescription = null,
                                 modifier = Modifier.size(42.dp), tint = colors.primary)
                         } else {
                             AsyncImage(model = pet.imageUri, contentDescription = "${pet.name}'s photo",
@@ -576,12 +700,13 @@ private fun PassportOverview(
                             fontWeight = FontWeight.Bold)
                         Text(pet.breed, style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant, maxLines = 1)
+                        pet.reproductiveStatus?.let { StatusPill(it) }
                         Surface(shape = RoundedCornerShape(50), color = colors.surface.copy(alpha = 0.88f),
                             border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.22f))) {
                             Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Shield, contentDescription = null,
+                                Icon(Icons.Rounded.Shield, contentDescription = null,
                                     modifier = Modifier.size(15.dp), tint = colors.primary)
                                 Text(when {
                                     isLoading -> "Loading records"
@@ -628,7 +753,7 @@ private fun PassportOverview(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Pets, contentDescription = null, tint = colors.primary)
+                Icon(Icons.Rounded.Pets, contentDescription = null, tint = colors.primary)
                 Text(if (filter == PassportFilter.ALL) "Vaccines to explore" else filter.label,
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
@@ -668,7 +793,7 @@ private fun PassportOverview(
             Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceVariant.copy(alpha = 0.55f)) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Info, contentDescription = null, tint = colors.primary,
+                    Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.primary,
                         modifier = Modifier.size(18.dp))
                     Text("Your veterinarian sets the care schedule. No record yet does not mean unvaccinated.",
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -677,12 +802,9 @@ private fun PassportOverview(
         }
     }
     Surface(color = colors.surface, shadowElevation = 8.dp) {
-        Button(
-            onClick = onAddRecord,
-            enabled = !isLoading && !hasError,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(52.dp),
-            shape = RoundedCornerShape(17.dp)
-        ) { Text("Add vaccine record", fontWeight = FontWeight.Bold) }
+        PrimaryActionButton("Add vaccine record", Icons.Rounded.Add, onAddRecord,
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+            enabled = !isLoading && !hasError)
     }
     }
 }
@@ -718,7 +840,7 @@ private fun VaccineCatalogCard(vaccine: VaccineOption, latest: VaccinationRecord
             Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp))
                 .background(accent.copy(alpha = if (isDue) dueAlpha else 0.11f)),
                 contentAlignment = Alignment.Center) {
-                Icon(if (vaccine.icon == "shield") Icons.Default.Shield else Icons.Default.Vaccines,
+                Icon(if (vaccine.icon == "shield") Icons.Rounded.Shield else Icons.Rounded.Vaccines,
                     contentDescription = null, tint = accent,
                     modifier = Modifier.size(29.dp).graphicsLayer {
                         val scale = if (isDue) 1f + (dueAlpha - 0.12f) * 0.3f else 1f
@@ -741,7 +863,7 @@ private fun VaccineCatalogCard(vaccine: VaccineOption, latest: VaccinationRecord
                         style = MaterialTheme.typography.labelSmall, color = accent)
                 }
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null,
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null,
                 tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
@@ -753,6 +875,8 @@ private fun VaccineDetail(
     vaccine: VaccineOption,
     records: List<VaccinationRecord>,
     showSavedEffect: Boolean,
+    onEditRecord: (VaccinationRecord) -> Unit,
+    onDeleteRecord: (VaccinationRecord) -> Unit,
     onAddRecord: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -783,14 +907,14 @@ private fun VaccineDetail(
                     Box(Modifier.size(154.dp).clip(CircleShape)
                         .background(Brush.radialGradient(listOf(shieldHalo,
                             colors.primary.copy(alpha = 0.04f)))), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Shield, contentDescription = null,
+                        Icon(Icons.Rounded.Shield, contentDescription = null,
                             modifier = Modifier.size(88.dp).graphicsLayer {
                                 scaleX = shieldScale
                                 scaleY = shieldScale
                             }, tint = colors.primary)
                         Crossfade(showSavedEffect, modifier = Modifier.align(Alignment.TopEnd),
                             label = "Saved sparkle") { visible ->
-                            if (visible) Icon(Icons.Default.CheckCircle, contentDescription = "Record saved",
+                            if (visible) Icon(Icons.Rounded.CheckCircle, contentDescription = "Record saved",
                                 tint = colors.primary, modifier = Modifier.size(32.dp))
                         }
                     }
@@ -800,6 +924,7 @@ private fun VaccineDetail(
                         color = colors.onSurfaceVariant)
                     Text("${pet.name} · ${pet.species.name.lowercase().replaceFirstChar { it.uppercase() }}",
                         style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                    pet.reproductiveStatus?.let { StatusPill(it) }
                 }
             }
             item {
@@ -814,10 +939,9 @@ private fun VaccineDetail(
                         }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                             color = statusAccent)
                         if (latest != null) {
-                            DetailLine("Date given", latest.dateGiven.format(DateFormat))
-                            latest.providerName?.let { DetailLine("Veterinarian or clinic", it) }
-                            latest.nextDueOn?.let { DetailLine("Next date from vet", it.format(DateFormat)) }
-                            if (latest.notes.isNotBlank()) DetailLine("Notes", latest.notes)
+                            DetailLine("Date given", latest.dateGiven.format(DateFormat),
+                                Icons.Rounded.CalendarMonth)
+                            RecordDetailLines(latest)
                         } else {
                             Text("Add a record from your pet's vaccination card.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -857,12 +981,20 @@ private fun VaccineDetail(
                         Row(Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = colors.primary)
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.primary)
                             Column {
                                 Text(record.dateGiven.format(DateFormat), fontWeight = FontWeight.SemiBold)
-                                Text(record.providerName ?: "Provider not entered",
+                                Text(record.administeringVeterinarian ?: record.providerName
+                                    ?: "Provider not entered",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { onEditRecord(record) }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit ${record.vaccineName} record")
+                            }
+                            IconButton(onClick = { onDeleteRecord(record) }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete ${record.vaccineName} record",
+                                    tint = colors.error)
                             }
                         }
                     }
@@ -870,23 +1002,40 @@ private fun VaccineDetail(
             }
         }
         Surface(color = colors.surface, shadowElevation = 8.dp) {
-            Button(onClick = onAddRecord,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).height(54.dp),
-                shape = RoundedCornerShape(17.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)) {
-                Text(if (records.isEmpty()) "Add record" else "Add another record",
-                    fontWeight = FontWeight.Bold)
-            }
+            PrimaryActionButton(if (records.isEmpty()) "Add record" else "Add another record",
+                Icons.Rounded.Add, onAddRecord,
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp))
         }
     }
 }
 
+private fun VaccinationRecord.hasSavedDetails(): Boolean =
+    providerName != null || administeringVeterinarian != null || prcNumber != null ||
+        expiresOn != null || notes.isNotBlank()
+
 @Composable
-private fun DetailLine(label: String, value: String) {
+private fun RecordDetailLines(record: VaccinationRecord) {
+    record.nextDueOn?.let { DetailLine("Next date from vet", it.format(DateFormat), Icons.Rounded.EventRepeat) }
+    record.expiresOn?.let { DetailLine("Expiry date", it.format(DateFormat), Icons.Rounded.EventBusy) }
+    record.providerName?.let { DetailLine("Clinic or hospital", it, Icons.Rounded.LocalHospital) }
+    record.administeringVeterinarian?.let {
+        DetailLine("Administering veterinarian", it, Icons.Rounded.Person)
+    }
+    record.prcNumber?.let { DetailLine("PRC No.", it, Icons.Rounded.Badge) }
+    if (record.notes.isNotBlank()) DetailLine("Notes", record.notes, Icons.AutoMirrored.Rounded.Notes)
+}
+
+@Composable
+private fun DetailLine(label: String, value: String, icon: ImageVector? = null) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = colors.primary,
+                modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
         Text(value, style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold, color = colors.onSurface)
     }

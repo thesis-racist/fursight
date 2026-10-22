@@ -18,6 +18,7 @@ import com.thesis.fursight.BuildConfig
 import com.thesis.fursight.feature.auth.domain.model.GoogleSignInProfile
 import com.thesis.fursight.core.network.SupabaseClient
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import java.io.IOException
@@ -94,11 +95,13 @@ class GoogleSignInManager(
 
 
         if (credential !is CustomCredential) {
+            Log.w(TAG, "Google sign-in returned ${credential.javaClass.simpleName}")
             return Result.failure(Exception("Received invalid credential type"))
         }
 
 
         if (credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            Log.w(TAG, "Google sign-in returned credential type ${credential.type}")
             return Result.failure(Exception("Received invalid credential type: ${credential.type}"))
         }
 
@@ -123,6 +126,7 @@ class GoogleSignInManager(
                 )
             )
         } catch (e: Exception) {
+            Log.w(TAG, "Google ID token exchange failed: ${e.toSignInDiagnostic()}")
             Result.failure(e)
         }
     }
@@ -153,6 +157,20 @@ class GoogleSignInManager(
         const val TAG = "GoogleSignIn"
     }
 }
+/**
+ * Builds a log-safe description of a failed Google ID token exchange: the exception class plus,
+ * for Supabase errors, the machine-readable error code and HTTP status. The exception message is
+ * deliberately excluded because Auth and transport messages can echo request details, and logs
+ * must never carry tokens, emails, or provider payloads.
+ */
+internal fun Throwable.toSignInDiagnostic(): String = buildString {
+    append(this@toSignInDiagnostic.javaClass.simpleName)
+    (this@toSignInDiagnostic as? AuthRestException)?.let {
+        append(" code=").append(it.error)
+        append(" status=").append(it.statusCode)
+    }
+}
+
 /**
  * Credential Manager reports a transport failure as a
  * [androidx.credentials.exceptions.GetCredentialException] subtype, which extends plain

@@ -29,6 +29,14 @@ class DefaultLogRepository(
             .onSuccess(memoryStore::add)
     }
 
+    override suspend fun syncMedicalRecordLog(
+        draft: LogDraft
+    ): Result<LogEntry> {
+        return remoteDataSource
+            .syncMedicalRecordLog(draft)
+            .onSuccess(memoryStore::upsert)
+    }
+
     override suspend fun updateLog(
         log: LogEntry
     ): Result<LogEntry> {

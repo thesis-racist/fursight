@@ -26,14 +26,14 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -101,7 +101,7 @@ internal fun AllPetCareScreen(
                 title = { Text("Your pets", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Home")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Home")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
@@ -115,7 +115,7 @@ internal fun AllPetCareScreen(
                 containerColor = colors.primary,
                 contentColor = colors.onPrimary
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add pet")
+                Icon(Icons.Rounded.Add, contentDescription = "Add pet")
             }
         }
     ) { padding ->
@@ -135,7 +135,7 @@ internal fun AllPetCareScreen(
                     onValueChange = { query = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     placeholder = { Text("Search pets") },
                     shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -153,7 +153,7 @@ internal fun AllPetCareScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { compactGrid = false }, modifier = Modifier.size(42.dp)) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ViewList,
+                                Icons.AutoMirrored.Rounded.ViewList,
                                 contentDescription = "List view",
                                 tint = if (compactGrid) colors.onSurfaceVariant else colors.primary
                             )
@@ -164,7 +164,7 @@ internal fun AllPetCareScreen(
                         ) {
                             IconButton(onClick = { compactGrid = true }, modifier = Modifier.size(42.dp)) {
                                 Icon(
-                                    Icons.Default.GridView,
+                                    Icons.Rounded.GridView,
                                     contentDescription = "Compact grid view",
                                     tint = if (compactGrid) colors.onPrimary else colors.onSurfaceVariant
                                 )
@@ -174,7 +174,7 @@ internal fun AllPetCareScreen(
                 }
                 Box {
                     IconButton(onClick = { filterMenuOpen = true }) {
-                        Icon(Icons.Default.FilterList, contentDescription = "Filter care status",
+                        Icon(Icons.Rounded.FilterList, contentDescription = "Filter care status",
                             tint = if (priority == null) colors.onSurfaceVariant else colors.primary)
                     }
                     DropdownMenu(
@@ -200,7 +200,7 @@ internal fun AllPetCareScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null,
+                    Icon(Icons.Rounded.Search, contentDescription = null,
                         tint = colors.primary, modifier = Modifier.size(32.dp))
                     Spacer(Modifier.height(12.dp))
                     Text("No pets match these filters", style = MaterialTheme.typography.titleMedium)
@@ -282,8 +282,8 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
                     shape = CircleShape,
                     color = accent.copy(alpha = 0.92f)
                 ) {
-                    Icon(Icons.Default.Pets, contentDescription = null,
-                        tint = Color.White, modifier = Modifier.padding(5.dp).size(14.dp))
+                    Icon(Icons.Rounded.Pets, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.surface, modifier = Modifier.padding(5.dp).size(14.dp))
                 }
             }
             Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
@@ -352,7 +352,7 @@ private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(card.priority.sectionTitle, style = MaterialTheme.typography.labelMedium, color = accent)
             }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = colors.primary)
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.primary)
         }
     }
 }
@@ -367,7 +367,7 @@ private fun PetGalleryPhoto(card: PetCareCardState, modifier: Modifier = Modifie
             ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Pets, contentDescription = null, tint = accent, modifier = Modifier.size(34.dp))
+            Icon(Icons.Rounded.Pets, contentDescription = null, tint = accent, modifier = Modifier.size(34.dp))
         }
     } else {
         AsyncImage(
@@ -382,6 +382,6 @@ private fun PetGalleryPhoto(card: PetCareCardState, modifier: Modifier = Modifie
 private fun shortCareLabel(priority: CarePriority): String = when (priority) {
     CarePriority.ATTENTION -> "Review"
     CarePriority.FOLLOW_UP -> "Follow-up"
-    CarePriority.CHECK_IN -> "Check-in"
+    CarePriority.CHECK_IN -> "Care today"
     CarePriority.ON_TRACK -> "On track"
 }

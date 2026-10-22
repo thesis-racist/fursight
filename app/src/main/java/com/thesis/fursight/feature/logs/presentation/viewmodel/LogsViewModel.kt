@@ -50,8 +50,12 @@ class LogsViewModel(
     private var loadJob: Job? = null
     private var saveJob: Job? = null
 
-    fun loadLogs() {
-        if (loadJob?.isActive == true) return
+    fun loadLogs(forceRefresh: Boolean = false) {
+        if (loadJob?.isActive == true && !forceRefresh) return
+        if (forceRefresh) {
+            loadJob?.cancel()
+            loadJob = null
+        }
         mutableIsListLoading.value = true
         mutableErrorMessage.value = null
         loadJob = viewModelScope.launch {
@@ -79,6 +83,23 @@ class LogsViewModel(
             onSuccess = onSuccess
         ) {
             logRepository.addLog(draft)
+                .map { Unit }
+        }
+    }
+
+    fun syncMedicalRecordLog(
+        draft: LogDraft,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (draft.medicalRecordId == null) {
+            mutableErrorMessage.value = "Could not sync this care passport log."
+            return
+        }
+        runSaveOperation(
+            failureMessage = "Could not sync this care passport log.",
+            onSuccess = onSuccess
+        ) {
+            logRepository.syncMedicalRecordLog(draft)
                 .map { Unit }
         }
     }

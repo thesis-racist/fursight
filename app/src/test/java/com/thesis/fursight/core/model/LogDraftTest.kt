@@ -1,5 +1,6 @@
 package com.thesis.fursight.core.model
 
+import com.thesis.fursight.core.ui.logging.quicklog.PetEmotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -49,6 +50,31 @@ class LogDraftTest {
                 date = date,
                 type = LogType.ENERGY,
                 categoryCode = "TIRED"
+            )
+        }
+    }
+
+    @Test
+    fun `should accept the energetic energy category`() {
+        val draft = LogDraft(
+            petId = "pet-1",
+            date = date,
+            type = LogType.ENERGY,
+            categoryCode = "ENERGETIC",
+            note = "🤩 Energetic (dog)"
+        )
+
+        assertEquals("ENERGETIC", draft.categoryCode)
+    }
+
+    @Test
+    fun `should accept every mood offered in the quick log picker`() {
+        PetEmotion.entries.forEach { emotion ->
+            LogDraft(
+                petId = "pet-1",
+                date = date,
+                type = LogType.ENERGY,
+                categoryCode = emotion.name
             )
         }
     }

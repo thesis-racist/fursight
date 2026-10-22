@@ -99,6 +99,33 @@ class DefaultLogRepositoryTest {
         }
 
     @Test
+    fun `should sync a passport log by medical record id`() = runTest {
+        val recordId = "medical-record-1"
+        val syncDraft = LogDraft(
+            petId = "pet-1",
+            date = LocalDate.of(2026, 7, 17),
+            type = LogType.VACCINE,
+            note = "Rabies given · Provider: Vet clinic",
+            medicalRecordId = recordId
+        )
+        val synchronized = testLog(
+            id = "linked-log",
+            date = syncDraft.date,
+            type = LogType.VACCINE,
+            categoryCode = null,
+            numericValue = null,
+            note = syncDraft.note
+        ).copy(medicalRecordId = recordId)
+        memoryStore.add(synchronized.copy(note = "Old title given"))
+        coEvery { remoteDataSource.syncMedicalRecordLog(syncDraft) } returns Result.success(synchronized)
+
+        val result = repository.syncMedicalRecordLog(syncDraft)
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(synchronized), repository.logs.value)
+    }
+
+    @Test
     fun `should not add a log after remote failure`() =
         runTest {
             coEvery {

@@ -14,9 +14,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.ui.theme.FursightTheme
 
 @Composable
 fun SlimPetCareOverviewCard(
@@ -26,7 +26,7 @@ fun SlimPetCareOverviewCard(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val successColor = Color(0xFF22C55E)
+    val successColor = FursightTheme.colors.success
 
     Surface(
         modifier = modifier.fillMaxWidth(),

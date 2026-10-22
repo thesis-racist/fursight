@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -48,7 +48,7 @@ fun CalendarEmptyStateCard(
                 color = colors.primary.copy(alpha = 0.14f)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Pets,
+                    imageVector = Icons.Rounded.Pets,
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.padding(14.dp)

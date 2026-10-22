@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,11 +37,11 @@ internal fun MonthHeaderModern(
             fontWeight = FontWeight.Bold)
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onPrev) {
-            Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month",
+            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month",
                 tint = colors.onSurface)
         }
         IconButton(onClick = onNext) {
-            Icon(Icons.Filled.ChevronRight, contentDescription = "Next month",
+            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month",
                 tint = colors.onSurface)
         }
     }

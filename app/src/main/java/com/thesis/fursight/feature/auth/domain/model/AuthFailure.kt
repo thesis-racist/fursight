@@ -14,4 +14,6 @@ sealed class AuthFailure(message: String) : Exception(message) {
     class NetworkUnavailable : AuthFailure("network_unavailable")
     class WeakPassword : AuthFailure("weak_password")
     class EmailAlreadyRegistered : AuthFailure("email_already_registered")
+    /** The user dismissed a provider picker; not an error, so no message is shown. */
+    class Cancelled : AuthFailure("cancelled")
 }

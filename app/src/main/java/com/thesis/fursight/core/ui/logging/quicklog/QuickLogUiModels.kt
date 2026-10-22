@@ -36,9 +36,15 @@ internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion
     )
     PetEmotion.FEAR -> EmotionUiModel(
         emotion = emotion,
-        title = "Fear",
-        description = "Sad, uneasy, or needing comfort.",
+        title = "Sad",
+        description = "Down, uneasy, or needing comfort.",
         accent = Color(0xFF7AA2F7)
+    )
+    PetEmotion.ENERGETIC -> EmotionUiModel(
+        emotion = emotion,
+        title = "Energetic",
+        description = "Zoomies, bouncy, and ready to play.",
+        accent = Color(0xFF6FCF97)
     )
     PetEmotion.ANGER -> EmotionUiModel(
         emotion = emotion,
@@ -54,7 +60,7 @@ internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion
     )
     PetEmotion.LOVE -> EmotionUiModel(
         emotion = emotion,
-        title = "Affection",
+        title = "Love",
         description = "Clingy, sweet, and seeking comfort.",
         accent = Color(0xFFF48FB1)
     )
@@ -141,22 +147,29 @@ internal fun stoolUiModel(level: StoolLevel): StoolUiModel = when (level) {
 internal fun emotionImageRes(
     pet: Pet,
     emotion: PetEmotion
+): Int = emotionImageRes(pet.species, emotion)
+
+internal fun emotionImageRes(
+    species: Species,
+    emotion: PetEmotion
 ): Int {
-    return when (pet.species) {
+    return when (species) {
         Species.CAT -> when (emotion) {
             PetEmotion.JOY -> R.drawable.cat_joy
-            PetEmotion.FEAR -> R.drawable.cat_sad
-            PetEmotion.ANGER -> R.drawable.cat_anger
-            PetEmotion.ANXIETY -> R.drawable.cat_anxiety
             PetEmotion.LOVE -> R.drawable.cat_love
+            PetEmotion.FEAR -> R.drawable.cat_sad
+            PetEmotion.ANXIETY -> R.drawable.cat_anxiety
+            PetEmotion.ENERGETIC -> R.drawable.cat_energetic
+            PetEmotion.ANGER -> R.drawable.cat_anger
         }
 
         Species.DOG -> when (emotion) {
             PetEmotion.JOY -> R.drawable.dog_joy
-            PetEmotion.FEAR -> R.drawable.dog_sad
-            PetEmotion.ANGER -> R.drawable.dog_anger
-            PetEmotion.ANXIETY -> R.drawable.dog_anxiety
             PetEmotion.LOVE -> R.drawable.dog_love
+            PetEmotion.FEAR -> R.drawable.dog_sad
+            PetEmotion.ANXIETY -> R.drawable.dog_anxiety
+            PetEmotion.ENERGETIC -> R.drawable.dog_energetic
+            PetEmotion.ANGER -> R.drawable.dog_anger
         }
     }
 }

@@ -1,8 +1,13 @@
 package com.thesis.fursight.core.ui.logging
 
 import com.thesis.fursight.R
+import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.Species
-import java.time.Instant import java.time.ZoneId
+import com.thesis.fursight.core.ui.logging.quicklog.PetEmotion
+import com.thesis.fursight.core.ui.logging.quicklog.emotionImageRes
+import com.thesis.fursight.core.ui.logging.quicklog.energyIconResForSpecies
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal fun formatLogType(raw: String): String {
@@ -25,6 +30,17 @@ internal fun formatLogTime(createdAtMillis: Long): String {
         .toLocalDateTime()
     return dateTime.format(DateTimeFormatter.ofPattern("h:mm a"))
 }
+
+internal fun formatLogTime(log: LogEntry): String =
+    log.loggedAtTime?.format(DateTimeFormatter.ofPattern("h:mm a"))
+        ?: formatLogTime(log.createdAtMillis)
+
+internal fun formatLogDate(log: LogEntry): String =
+    if (log.loggedAtTime == null) {
+        formatLogDate(log.createdAtMillis)
+    } else {
+        log.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
+    }
 
 internal fun appetiteIconFromNote(note: String): Int {
     val value = note.lowercase()
@@ -52,28 +68,31 @@ internal fun stoolIconFromNote(note: String): Int {
     }
 }
 
-internal fun energyEmotionIconFromNote(
+/**
+ * Mood icon for an ENERGY log. The stored [categoryCode] decides the mood, so label
+ * changes never break old rows; the note text is only a fallback for rows without one.
+ */
+internal fun energyEmotionIcon(
+    categoryCode: String?,
     note: String,
     species: Species?
 ): Int {
+    val resolvedSpecies = species ?: Species.DOG
+    val emotion = PetEmotion.entries.firstOrNull { it.name == categoryCode }
+        ?: emotionFromNote(note)
+    return emotion?.let { emotionImageRes(resolvedSpecies, it) }
+        ?: energyIconResForSpecies(resolvedSpecies)
+}
+
+private fun emotionFromNote(note: String): PetEmotion? {
     val value = note.lowercase()
-    return when (species) {
-        Species.CAT -> when {
-            "joy" in value -> R.drawable.cat_joy
-            "fear" in value -> R.drawable.cat_sad
-            "anger" in value -> R.drawable.cat_anger
-            "anxiety" in value -> R.drawable.cat_anxiety
-            "love" in value || "affection" in value -> R.drawable.cat_love
-            else -> R.drawable.ic_energy_cat
-        }
-        Species.DOG -> when {
-            "joy" in value -> R.drawable.dog_joy
-            "fear" in value -> R.drawable.dog_sad
-            "anger" in value -> R.drawable.dog_anger
-            "anxiety" in value -> R.drawable.dog_anxiety
-            "love" in value || "affection" in value -> R.drawable.dog_love
-            else -> R.drawable.ic_energy_dog
-        }
-        else -> R.drawable.ic_energy_dog
+    return when {
+        "joy" in value -> PetEmotion.JOY
+        "fear" in value || "sad" in value -> PetEmotion.FEAR
+        "anger" in value -> PetEmotion.ANGER
+        "anxiety" in value -> PetEmotion.ANXIETY
+        "energetic" in value -> PetEmotion.ENERGETIC
+        "love" in value || "affection" in value -> PetEmotion.LOVE
+        else -> null
     }
 }
