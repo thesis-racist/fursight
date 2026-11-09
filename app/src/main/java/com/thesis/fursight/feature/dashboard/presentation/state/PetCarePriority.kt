@@ -25,10 +25,17 @@ internal data class PetCareCardState(
     val sortScore: Int,
     val hasScheduledDueCare: Boolean = false,
     val sourceLogId: String? = null,
-    val weightAssessment: PetWeightAssessment? = null
+    val weightAssessment: PetWeightAssessment? = null,
+    // Actionable guidance for an ATTENTION pet ("Needs a closer look"); null otherwise.
+    val recommendation: String? = null
 )
 
-private data class CareSignal(val score: Int, val detail: String, val sourceLogId: String?)
+private data class CareSignal(
+    val score: Int,
+    val detail: String,
+    val sourceLogId: String?,
+    val recommendation: String
+)
 
 internal fun prioritizePetsForCare(
     pets: List<Pet>,
@@ -74,20 +81,62 @@ internal fun prioritizePetsForCare(
         val concern = latestByType.mapNotNull { log ->
             when (log.type) {
                 LogType.STOOL -> when (log.categoryCode) {
-                    "BLOOD_PRESENT" -> CareSignal(100, "The latest stool log notes blood.", log.id)
-                    "DIARRHEA" -> CareSignal(90, "The latest stool log notes diarrhea.", log.id)
-                    "MUCUS_PRESENT" -> CareSignal(75, "The latest stool log notes mucus.", log.id)
-                    "LOOSE" -> CareSignal(65, "The latest stool log notes a change.", log.id)
+                    "BLOOD_PRESENT" -> CareSignal(
+                        100,
+                        "The latest stool log notes blood.",
+                        log.id,
+                        "Blood in stool can be serious. Contact your vet soon and keep " +
+                            "${pet.name} hydrated and comfortable in the meantime."
+                    )
+                    "DIARRHEA" -> CareSignal(
+                        90,
+                        "The latest stool log notes diarrhea.",
+                        log.id,
+                        "Make sure ${pet.name} has plenty of fresh water and a gentle diet. " +
+                            "If the diarrhea lasts more than a day, check in with your vet."
+                    )
+                    "MUCUS_PRESENT" -> CareSignal(
+                        75,
+                        "The latest stool log notes mucus.",
+                        log.id,
+                        "Mucus can point to an upset tummy. Keep an eye on ${pet.name}'s next " +
+                            "few stools and call your vet if it keeps showing up."
+                    )
+                    "LOOSE" -> CareSignal(
+                        65,
+                        "The latest stool log notes a change.",
+                        log.id,
+                        "Stick to ${pet.name}'s regular food and watch the next few stools. " +
+                            "Reach out to your vet if things don't settle soon."
+                    )
                     else -> null
                 }
                 LogType.APPETITE -> when (log.categoryCode) {
-                    "VERY_POOR" -> CareSignal(85, "The latest appetite log shows very poor intake.", log.id)
-                    "LOW" -> CareSignal(60, "The latest appetite log shows a change.", log.id)
+                    "VERY_POOR" -> CareSignal(
+                        85,
+                        "The latest appetite log shows very poor intake.",
+                        log.id,
+                        "${pet.name} has barely eaten. Offer a favourite food, keep an eye on " +
+                            "water intake, and contact your vet if it continues."
+                    )
+                    "LOW" -> CareSignal(
+                        60,
+                        "The latest appetite log shows a change.",
+                        log.id,
+                        "Try smaller, tempting meals for ${pet.name} and keep an eye on their " +
+                            "appetite over the next day."
+                    )
                     else -> null
                 }
                 LogType.ENERGY -> when (log.categoryCode) {
                     "FEAR", "ANXIETY", "ANGER" ->
-                        CareSignal(50, "The latest behavior log shows a change.", log.id)
+                        CareSignal(
+                            50,
+                            "The latest behavior log shows a change.",
+                            log.id,
+                            "${pet.name} seems a little off. Offer a calm, quiet space and gentle " +
+                                "reassurance, and watch for any other changes."
+                        )
                     else -> null
                 }
                 else -> null
@@ -98,7 +147,9 @@ internal fun prioritizePetsForCare(
                 PetWeightStatus.BELOW_EXPECTED_RANGE -> CareSignal(
                     70,
                     "${pet.name}'s weight looks low for this breed.",
-                    latestWeightLog?.id
+                    latestWeightLog?.id,
+                    "${pet.name}'s weight looks low for this breed. Review meal portions and " +
+                        "check with your vet if it keeps dropping."
                 )
                 PetWeightStatus.ABOVE_EXPECTED_RANGE -> CareSignal(
                     70,
@@ -107,7 +158,14 @@ internal fun prioritizePetsForCare(
                     } else {
                         "${pet.name}'s weight looks high for this breed."
                     },
-                    latestWeightLog?.id
+                    latestWeightLog?.id,
+                    if (assessment.expectedRange == null) {
+                        "${pet.name}'s weight looks unusually high. Double-check the figure, then " +
+                            "review portions and daily activity with your vet."
+                    } else {
+                        "${pet.name}'s weight looks high for this breed. Review portions and daily " +
+                            "activity, and ask your vet for a healthy target weight."
+                    }
                 )
                 else -> null
             }
@@ -126,7 +184,8 @@ internal fun prioritizePetsForCare(
                 detail = highestConcern.detail,
                 sortScore = highestConcern.score,
                 sourceLogId = highestConcern.sourceLogId,
-                weightAssessment = weightAssessment
+                weightAssessment = weightAssessment,
+                recommendation = highestConcern.recommendation
             )
             dueCare != null -> PetCareCardState(
                 pet = pet,

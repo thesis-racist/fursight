@@ -129,6 +129,17 @@ internal fun PetCareStatusPanel(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                card.recommendation?.let { recommendation ->
+                    Text(
+                        "Recommendation: $recommendation",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
                 if (actionLabel != null) {
                     Surface(
                         modifier = Modifier.padding(top = 8.dp),

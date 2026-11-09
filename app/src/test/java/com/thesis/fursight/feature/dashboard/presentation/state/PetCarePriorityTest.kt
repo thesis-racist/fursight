@@ -43,6 +43,92 @@ class PetCarePriorityTest {
     }
 
     @Test
+    fun `an attention stool concern carries an actionable recommendation`() {
+        val pet = testPet(id = "pet", name = "Daisy")
+        val logs = listOf(
+            testLog(
+                id = "concern-log",
+                petId = pet.id,
+                date = today,
+                type = LogType.STOOL,
+                categoryCode = "BLOOD_PRESENT"
+            )
+        )
+
+        val card = prioritizePetsForCare(listOf(pet), logs, today).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        val recommendation = card.recommendation
+        assertTrue("expected a recommendation", recommendation != null)
+        assertTrue(recommendation!!.contains("vet"))
+        assertTrue(recommendation.contains("Daisy"))
+    }
+
+    @Test
+    fun `a very poor appetite concern recommends monitoring and a vet`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val logs = listOf(
+            testLog(
+                id = "appetite-log",
+                petId = pet.id,
+                date = today,
+                type = LogType.APPETITE,
+                categoryCode = "VERY_POOR",
+                numericValue = 1.0
+            )
+        )
+
+        val card = prioritizePetsForCare(listOf(pet), logs, today).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertTrue(card.recommendation?.contains("vet") == true)
+    }
+
+    @Test
+    fun `an above range weight concern recommends reviewing portions`() {
+        val pet = testPet(name = "Bella").copy(breed = "Beagle", weightKg = 12.0)
+        val weightLog = testLog(
+            id = "high-weight",
+            petId = pet.id,
+            date = today,
+            type = LogType.WEIGHT,
+            numericValue = 600.0,
+            unit = "kg"
+        )
+
+        val card = prioritizePetsForCare(
+            pets = listOf(pet),
+            logs = listOf(weightLog),
+            today = today,
+            weightRangeForPet = { BreedWeightRange(9.0, 14.0) }
+        ).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertEquals(PetWeightStatus.ABOVE_EXPECTED_RANGE, card.weightAssessment?.status)
+        assertTrue(card.recommendation?.contains("portions") == true)
+    }
+
+    @Test
+    fun `non attention cards carry no recommendation`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val onTrack = prioritizePetsForCare(
+            listOf(pet),
+            listOf(testLog(id = "today", petId = pet.id, date = today)),
+            today
+        ).single()
+        val checkIn = prioritizePetsForCare(
+            listOf(pet),
+            listOf(testLog(id = "yesterday", petId = pet.id, date = today.minusDays(1))),
+            today
+        ).single()
+
+        assertEquals(CarePriority.ON_TRACK, onTrack.priority)
+        assertEquals(null, onTrack.recommendation)
+        assertEquals(CarePriority.CHECK_IN, checkIn.priority)
+        assertEquals(null, checkIn.recommendation)
+    }
+
+    @Test
     fun `latest unresolved care signal remains active beyond the routine check in window`() {
         val pets = listOf(
             testPet(id = "lower", name = "Zoe"),
