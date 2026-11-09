@@ -434,20 +434,20 @@ async function loadPetCareContext(
     status: number;
   }
 > {
-  // Load the user's pets once (RLS scopes this to the authenticated user).
-  // These rows are used both to validate the explicit selection and to
-  // resolve pets the user mentions by name in the message.
+  // Load a lightweight (id, name) list of the user's pets (RLS scopes this to
+  // the authenticated user) to resolve pets mentioned by name. This is
+  // best-effort for name matching only; it is capped and not used to validate
+  // the explicit selection, so a user with more pets than the cap can still
+  // select any owned pet below.
   const {
-    data: petRows,
-    error: petError,
+    data: nameRows,
+    error: nameError,
   } = await userClient
     .from("pets")
-    .select(
-      "id,species,name,breed,sex,birth_date_millis,weight_kg,vaccinated,reproductive_status",
-    )
+    .select("id,name")
     .limit(MAX_PETS);
 
-  if (petError || !Array.isArray(petRows)) {
+  if (nameError || !Array.isArray(nameRows)) {
     return {
       ok: false,
       error: "Service unavailable",
@@ -455,32 +455,16 @@ async function loadPetCareContext(
     };
   }
 
-  const userPets = petRows
-    .map(toPetContext)
-    .filter(
-      (pet): pet is PetContext => pet !== null,
+  const namedPets = nameRows
+    .filter(isRecord)
+    .flatMap((row) =>
+      typeof row.id === "string" && typeof row.name === "string"
+        ? [{ id: row.id, name: row.name }]
+        : []
     );
 
-  const userPetIds = new Set(userPets.map((pet) => pet.id));
-
-  // Preserve the existing ownership guard: every explicitly selected id must
-  // belong to the authenticated user.
-  if (
-    input.selectedPetIds.some((id) => !userPetIds.has(id))
-  ) {
-    return {
-      ok: false,
-      error: "Invalid pet context",
-      status: 400,
-    };
-  }
-
-  // Union the explicit selection with any pets mentioned by name. Matched ids
-  // come from the user's own rows, so they need no further validation.
-  const matchedPetIds = matchPetNameIds(
-    input.userMessage,
-    userPets.map((pet) => ({ id: pet.id, name: pet.name })),
-  );
+  // Union the explicit selection with any pets mentioned by name.
+  const matchedPetIds = matchPetNameIds(input.userMessage, namedPets);
 
   const contextPetIds = [
     ...new Set([
@@ -498,8 +482,45 @@ async function loadPetCareContext(
     };
   }
 
-  const contextPetIdSet = new Set(contextPetIds);
-  const pets = userPets.filter((pet) => contextPetIdSet.has(pet.id));
+  // Authoritatively fetch the context pets by id. RLS returns only rows the
+  // user owns, so this both loads the full profile and validates ownership.
+  const {
+    data: petRows,
+    error: petError,
+  } = await userClient
+    .from("pets")
+    .select(
+      "id,species,name,breed,sex,birth_date_millis,weight_kg,vaccinated,reproductive_status",
+    )
+    .in("id", contextPetIds)
+    .limit(contextPetIds.length);
+
+  if (petError || !Array.isArray(petRows)) {
+    return {
+      ok: false,
+      error: "Service unavailable",
+      status: 503,
+    };
+  }
+
+  const pets = petRows
+    .map(toPetContext)
+    .filter(
+      (pet): pet is PetContext => pet !== null,
+    );
+
+  // Every explicitly selected id must resolve to an owned pet.
+  const resolvedPetIds = new Set(pets.map((pet) => pet.id));
+
+  if (
+    input.selectedPetIds.some((id) => !resolvedPetIds.has(id))
+  ) {
+    return {
+      ok: false,
+      error: "Invalid pet context",
+      status: 400,
+    };
+  }
 
   const {
     data: logRows,
