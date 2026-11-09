@@ -205,9 +205,22 @@ internal fun HomeScreen(
             pets.find { it.id == pet.id } ?: pet
 
         quickLogCategory?.let { category ->
+            // Only surface a recommendation when reviewing the actual concern log for this pet.
+            val reviewRecommendation = quickLogRespondsToId?.let { respondsId ->
+                careCards.firstOrNull { it.pet.id == latestPet.id }
+                    ?.takeIf { it.sourceLogId == respondsId }
+                    ?.recommendation
+            }
             PremiumQuickLogSheet(
                 pet = latestPet,
                 category = category,
+                recommendation = reviewRecommendation,
+                onAskAi = {
+                    quickLogPet = null
+                    quickLogCategory = null
+                    quickLogRespondsToId = null
+                    onOpenAi(latestPet.id)
+                },
                 onDismiss = {
                     quickLogPet = null
                     quickLogCategory = null

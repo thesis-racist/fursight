@@ -9,8 +9,10 @@ import {
   buildProviderMessages,
   type HistoryMessage,
   type LogContext,
+  type MedicalRecordContext,
   type PetContext,
 } from "./prompt.ts";
+import { matchPetNameIds } from "./petMatch.ts";
 
 import { requestSpaceCompletion } from "./provider.ts";
 
@@ -44,7 +46,14 @@ const preflightHeaders = {
 };
 
 const MAX_PETS = 20;
-const MAX_LOGS = 12;
+// Context budget. These ceilings guard the model's finite context window
+// rather than restrict data on purpose — they are deliberately generous so a
+// pet's full recent history reaches the model while a pet with an unusually
+// large log/record history cannot overflow the prompt.
+const MAX_LOGS = 60;
+const MAX_LOGS_PER_PET = 40;
+const MAX_LOG_FETCH = 200;
+const MAX_RECORDS = 60;
 const MAX_HISTORY_MESSAGES = 12;
 const DEFAULT_REQUESTS_PER_HOUR = 20;
 
@@ -232,6 +241,7 @@ Deno.serve(async (request) => {
     body.value.userMessage,
     contextResult.pets,
     contextResult.logs,
+    contextResult.records,
     historyResult.messages,
   );
 
@@ -416,6 +426,7 @@ async function loadPetCareContext(
     ok: true;
     pets: PetContext[];
     logs: LogContext[];
+    records: MedicalRecordContext[];
   }
   | {
     ok: false;
@@ -423,22 +434,66 @@ async function loadPetCareContext(
     status: number;
   }
 > {
-  if (input.selectedPetIds.length === 0) {
-    return { ok: true, pets: [], logs: [] };
-  }
-
-  const petQuery = userClient
+  // Load a lightweight (id, name) list of the user's pets (RLS scopes this to
+  // the authenticated user) to resolve pets mentioned by name. This is
+  // best-effort for name matching only; it is capped and not used to validate
+  // the explicit selection, so a user with more pets than the cap can still
+  // select any owned pet below.
+  const {
+    data: nameRows,
+    error: nameError,
+  } = await userClient
     .from("pets")
-    .select(
-      "id,species,name,breed,sex,birth_date_millis,weight_kg",
-    )
-    .in("id", input.selectedPetIds)
+    .select("id,name")
     .limit(MAX_PETS);
 
+  if (nameError || !Array.isArray(nameRows)) {
+    return {
+      ok: false,
+      error: "Service unavailable",
+      status: 503,
+    };
+  }
+
+  const namedPets = nameRows
+    .filter(isRecord)
+    .flatMap((row) =>
+      typeof row.id === "string" && typeof row.name === "string"
+        ? [{ id: row.id, name: row.name }]
+        : []
+    );
+
+  // Union the explicit selection with any pets mentioned by name.
+  const matchedPetIds = matchPetNameIds(input.userMessage, namedPets);
+
+  const contextPetIds = [
+    ...new Set([
+      ...input.selectedPetIds,
+      ...matchedPetIds,
+    ]),
+  ];
+
+  if (contextPetIds.length === 0) {
+    return {
+      ok: true,
+      pets: [],
+      logs: [],
+      records: [],
+    };
+  }
+
+  // Authoritatively fetch the context pets by id. RLS returns only rows the
+  // user owns, so this both loads the full profile and validates ownership.
   const {
     data: petRows,
     error: petError,
-  } = await petQuery;
+  } = await userClient
+    .from("pets")
+    .select(
+      "id,species,name,breed,sex,birth_date_millis,weight_kg,vaccinated,reproductive_status",
+    )
+    .in("id", contextPetIds)
+    .limit(contextPetIds.length);
 
   if (petError || !Array.isArray(petRows)) {
     return {
@@ -454,24 +509,16 @@ async function loadPetCareContext(
       (pet): pet is PetContext => pet !== null,
     );
 
+  // Every explicitly selected id must resolve to an owned pet.
+  const resolvedPetIds = new Set(pets.map((pet) => pet.id));
+
   if (
-    input.selectedPetIds.length > 0 &&
-    pets.length !== input.selectedPetIds.length
+    input.selectedPetIds.some((id) => !resolvedPetIds.has(id))
   ) {
     return {
       ok: false,
       error: "Invalid pet context",
       status: 400,
-    };
-  }
-
-  const contextPetIds = input.selectedPetIds;
-
-  if (contextPetIds.length === 0) {
-    return {
-      ok: true,
-      pets: [],
-      logs: [],
     };
   }
 
@@ -490,7 +537,7 @@ async function loadPetCareContext(
     .order("created_at", {
       ascending: false,
     })
-    .limit(MAX_LOGS);
+    .limit(MAX_LOG_FETCH);
 
   if (logError || !Array.isArray(logRows)) {
     return {
@@ -500,15 +547,77 @@ async function loadPetCareContext(
     };
   }
 
-  return {
-    ok: true,
-    pets,
-    logs: logRows
+  const logs = capLogsPerPet(
+    logRows
       .map(toLogContext)
       .filter(
         (log): log is LogContext => log !== null,
       ),
+  );
+
+  const {
+    data: recordRows,
+    error: recordError,
+  } = await userClient
+    .from("medical_records")
+    .select(
+      "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes",
+    )
+    .in("pet_id", contextPetIds)
+    .order("occurred_on", {
+      ascending: false,
+    })
+    .order("created_at", {
+      ascending: false,
+    })
+    .limit(MAX_RECORDS);
+
+  if (recordError || !Array.isArray(recordRows)) {
+    return {
+      ok: false,
+      error: "Service unavailable",
+      status: 503,
+    };
+  }
+
+  const records = recordRows
+    .map(toMedicalRecordContext)
+    .filter(
+      (record): record is MedicalRecordContext => record !== null,
+    );
+
+  return {
+    ok: true,
+    pets,
+    logs,
+    records,
   };
+}
+
+// Keeps the overall log budget bounded while guaranteeing each pet in context
+// gets its own recent logs, so one pet cannot crowd out another.
+function capLogsPerPet(
+  logs: LogContext[],
+): LogContext[] {
+  const perPetCounts = new Map<string, number>();
+  const capped: LogContext[] = [];
+
+  for (const log of logs) {
+    if (capped.length >= MAX_LOGS) {
+      break;
+    }
+
+    const count = perPetCounts.get(log.petId) ?? 0;
+
+    if (count >= MAX_LOGS_PER_PET) {
+      continue;
+    }
+
+    perPetCounts.set(log.petId, count + 1);
+    capped.push(log);
+  }
+
+  return capped;
 }
 
 async function loadConversationHistory(
@@ -634,6 +743,10 @@ function toPetContext(
     ? value.weight_kg
     : null;
 
+  const reproductiveStatus = typeof value.reproductive_status === "string"
+    ? value.reproductive_status
+    : null;
+
   return {
     id: value.id,
     species: value.species,
@@ -642,6 +755,39 @@ function toPetContext(
     sex: value.sex,
     birthDateMillis: value.birth_date_millis,
     weightKg,
+    vaccinated: value.vaccinated === true,
+    reproductiveStatus,
+  };
+}
+
+function toMedicalRecordContext(
+  value: unknown,
+): MedicalRecordContext | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  if (
+    typeof value.pet_id !== "string" ||
+    typeof value.record_type !== "string" ||
+    typeof value.title !== "string" ||
+    typeof value.occurred_on !== "string"
+  ) {
+    return null;
+  }
+
+  return {
+    petId: value.pet_id,
+    recordType: value.record_type,
+    title: value.title,
+    occurredOn: value.occurred_on,
+    providerName: typeof value.provider_name === "string"
+      ? value.provider_name
+      : null,
+    nextDueOn: typeof value.next_due_on === "string"
+      ? value.next_due_on
+      : null,
+    notes: typeof value.notes === "string" ? value.notes : "",
   };
 }
 
