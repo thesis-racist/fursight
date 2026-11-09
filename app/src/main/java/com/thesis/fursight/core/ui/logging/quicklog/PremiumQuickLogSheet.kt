@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +59,9 @@ internal fun PremiumQuickLogSheet(
     onSaveAppetite: (AppetiteLevel, String) -> Unit,
     onSaveWeight: (String, String) -> Unit,
     onSaveStool: (StoolLevel, String) -> Unit,
-    onSaveVaccine: (VaccineLogAction, String) -> Unit
+    onSaveVaccine: (VaccineLogAction, String) -> Unit,
+    recommendation: String? = null,
+    onAskAi: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -110,6 +114,38 @@ internal fun PremiumQuickLogSheet(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                recommendation?.let { advice ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.primaryContainer
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                "💡 Recommendation",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onPrimaryContainer
+                            )
+                            Text(
+                                advice,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onPrimaryContainer
+                            )
+                            if (onAskAi != null) {
+                                TextButton(
+                                    onClick = onAskAi,
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Ask FurSight AI", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
                 Text(
                     when (category) {
                         QuickLogCategory.EMOTION -> "How is ${pet.name} feeling today?"
