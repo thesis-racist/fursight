@@ -46,10 +46,14 @@ const preflightHeaders = {
 };
 
 const MAX_PETS = 20;
-const MAX_LOGS = 12;
-const MAX_LOGS_PER_PET = 8;
-const MAX_LOG_FETCH = 60;
-const MAX_RECORDS = 24;
+// Context budget. These ceilings guard the model's finite context window
+// rather than restrict data on purpose — they are deliberately generous so a
+// pet's full recent history reaches the model while a pet with an unusually
+// large log/record history cannot overflow the prompt.
+const MAX_LOGS = 60;
+const MAX_LOGS_PER_PET = 40;
+const MAX_LOG_FETCH = 200;
+const MAX_RECORDS = 60;
 const MAX_HISTORY_MESSAGES = 12;
 const DEFAULT_REQUESTS_PER_HOUR = 20;
 
@@ -539,7 +543,6 @@ async function loadPetCareContext(
       "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes",
     )
     .in("pet_id", contextPetIds)
-    .in("record_type", ["VACCINATION", "DEWORMING"])
     .order("occurred_on", {
       ascending: false,
     })

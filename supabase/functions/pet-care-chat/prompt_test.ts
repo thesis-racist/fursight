@@ -86,10 +86,33 @@ test("vaccination and deworming records are included per pet", () => {
     [],
   );
 
-  assert.match(messages[1].content, /Vaccination\/deworming records:/);
+  assert.match(messages[1].content, /Medical records/);
   assert.match(messages[1].content, /Type: DEWORMING/);
   assert.match(messages[1].content, /Title: Drontal/);
   assert.match(messages[1].content, /Next due: 2027-01-01/);
+});
+
+test("non-vaccination medical records are included", () => {
+  const messages = buildProviderMessages(
+    "What happened at Kobe's last vet visit?",
+    [kobe()],
+    [],
+    [
+      {
+        petId: "pet-1",
+        recordType: "VET_VISIT",
+        title: "Annual checkup",
+        occurredOn: "2026-09-15",
+        providerName: "Happy Paws Clinic",
+        nextDueOn: null,
+        notes: "Healthy, mild tartar noted",
+      },
+    ],
+    [],
+  );
+
+  assert.match(messages[1].content, /Type: VET_VISIT/);
+  assert.match(messages[1].content, /Annual checkup/);
 });
 
 test("pets without records state none on file", () => {
@@ -103,7 +126,7 @@ test("pets without records state none on file", () => {
 
   assert.match(
     messages[1].content,
-    /Vaccination\/deworming records: No records on file\./,
+    /Medical records: No records on file\./,
   );
 });
 
