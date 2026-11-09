@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildProviderMessages } from "./prompt.ts";
+import { buildProviderMessages, type PetContext } from "./prompt.ts";
 
 test("general guidance does not inherit an earlier pet-specific topic", () => {
   const messages = buildProviderMessages(
     "How can I prepare for a first vet visit?",
+    [],
     [],
     [],
     [
@@ -17,7 +18,7 @@ test("general guidance does not inherit an earlier pet-specific topic", () => {
   assert.match(messages[1].content, /Current scope: General guidance/);
   assert.match(
     messages[1].content,
-    /No pet profiles or health logs were selected/,
+    /No pet profiles or health logs are available/,
   );
   assert.equal(
     messages.at(-1)?.content,
@@ -28,22 +29,141 @@ test("general guidance does not inherit an earlier pet-specific topic", () => {
 test("selected pets retain their own context", () => {
   const messages = buildProviderMessages(
     "How is Kobe doing?",
-    [{
-      id: "pet-1",
-      species: "DOG",
-      name: "Kobe",
-      breed: "Beagle",
-      sex: "Male",
-      birthDateMillis: 1_700_000_000_000,
-      weightKg: 12,
-    }],
+    [kobe()],
+    [],
     [],
     [],
   );
 
   assert.match(
     messages[1].content,
-    /Current scope: Only the selected pet profiles/,
+    /Current scope: The pet profiles below/,
   );
   assert.match(messages[1].content, /Name: Kobe/);
 });
+
+test("pet profile includes reproductive status and vaccination flag", () => {
+  const messages = buildProviderMessages(
+    "How is Kobe doing?",
+    [kobe({ reproductiveStatus: "NEUTERED", vaccinated: true })],
+    [],
+    [],
+    [],
+  );
+
+  assert.match(messages[1].content, /Reproductive status: Neutered/);
+  assert.match(messages[1].content, /Vaccinated \(profile flag\): Yes/);
+});
+
+test("unknown reproductive status is not inferred", () => {
+  const messages = buildProviderMessages(
+    "How is Kobe doing?",
+    [kobe({ reproductiveStatus: null })],
+    [],
+    [],
+    [],
+  );
+
+  assert.match(messages[1].content, /Reproductive status: Unknown/);
+});
+
+test("vaccination and deworming records are included per pet", () => {
+  const messages = buildProviderMessages(
+    "Is Kobe's deworming up to date?",
+    [kobe()],
+    [],
+    [
+      {
+        petId: "pet-1",
+        recordType: "DEWORMING",
+        title: "Drontal",
+        occurredOn: "2026-10-01",
+        providerName: "Happy Paws Clinic",
+        nextDueOn: "2027-01-01",
+        notes: "Well tolerated",
+      },
+    ],
+    [],
+  );
+
+  assert.match(messages[1].content, /Medical records/);
+  assert.match(messages[1].content, /Type: DEWORMING/);
+  assert.match(messages[1].content, /Title: Drontal/);
+  assert.match(messages[1].content, /Next due: 2027-01-01/);
+});
+
+test("non-vaccination medical records are included", () => {
+  const messages = buildProviderMessages(
+    "What happened at Kobe's last vet visit?",
+    [kobe()],
+    [],
+    [
+      {
+        petId: "pet-1",
+        recordType: "VET_VISIT",
+        title: "Annual checkup",
+        occurredOn: "2026-09-15",
+        providerName: "Happy Paws Clinic",
+        nextDueOn: null,
+        notes: "Healthy, mild tartar noted",
+      },
+    ],
+    [],
+  );
+
+  assert.match(messages[1].content, /Type: VET_VISIT/);
+  assert.match(messages[1].content, /Annual checkup/);
+});
+
+test("pets without records state none on file", () => {
+  const messages = buildProviderMessages(
+    "How is Kobe doing?",
+    [kobe()],
+    [],
+    [],
+    [],
+  );
+
+  assert.match(
+    messages[1].content,
+    /Medical records: No records on file\./,
+  );
+});
+
+test("logs reference the pet by name label", () => {
+  const messages = buildProviderMessages(
+    "How is Kobe doing?",
+    [kobe()],
+    [
+      {
+        petId: "pet-1",
+        loggedOn: "2026-11-08",
+        type: "STOOL",
+        categoryCode: "DIARRHEA",
+        numericValue: null,
+        unit: null,
+        note: "Loose stool this morning",
+      },
+    ],
+    [],
+    [],
+  );
+
+  assert.match(messages[1].content, /Pet: Pet 1 \(Kobe\)/);
+  assert.match(messages[1].content, /Loose stool this morning/);
+});
+
+function kobe(overrides: Partial<PetContext> = {}): PetContext {
+  return {
+    id: "pet-1",
+    species: "DOG",
+    name: "Kobe",
+    breed: "Beagle",
+    sex: "Male",
+    birthDateMillis: 1_700_000_000_000,
+    weightKg: 12,
+    vaccinated: false,
+    reproductiveStatus: null,
+    ...overrides,
+  };
+}
