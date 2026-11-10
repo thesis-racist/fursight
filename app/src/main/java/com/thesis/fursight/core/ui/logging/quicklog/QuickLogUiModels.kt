@@ -58,6 +58,12 @@ internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion
         description = "Restless, worried, or stressed.",
         accent = Color(0xFF9FA8DA)
     )
+    PetEmotion.LETHARGIC -> EmotionUiModel(
+        emotion = emotion,
+        title = "Tired",
+        description = "Sluggish, sleepy, or low on energy.",
+        accent = Color(0xFF8C9BB8)
+    )
     PetEmotion.LOVE -> EmotionUiModel(
         emotion = emotion,
         title = "Love",
@@ -161,6 +167,7 @@ internal fun emotionImageRes(
             PetEmotion.ANXIETY -> R.drawable.cat_anxiety
             PetEmotion.ENERGETIC -> R.drawable.cat_energetic
             PetEmotion.ANGER -> R.drawable.cat_anger
+            PetEmotion.LETHARGIC -> R.drawable.cat_tired
         }
 
         Species.DOG -> when (emotion) {
@@ -170,6 +177,7 @@ internal fun emotionImageRes(
             PetEmotion.ANXIETY -> R.drawable.dog_anxiety
             PetEmotion.ENERGETIC -> R.drawable.dog_energetic
             PetEmotion.ANGER -> R.drawable.dog_anger
+            PetEmotion.LETHARGIC -> R.drawable.dog_tired
         }
     }
 }

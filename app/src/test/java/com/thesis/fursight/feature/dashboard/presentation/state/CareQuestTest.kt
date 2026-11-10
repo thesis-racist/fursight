@@ -8,66 +8,84 @@ import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CareQuestTest {
     private val today = LocalDate.of(2026, 9, 28)
+    private val bella = testPet(id = "bella", name = "Bella")
+    private val luna = testPet(id = "luna", name = "Luna")
 
-    @Test
-    fun `dated care and recent health hints are ordered by what needs review`() {
-        val pet = testPet(id = "bella", name = "Bella")
-        val cards = prioritizePetsForCare(
-            listOf(pet),
-            listOf(testLog(id = "stool", petId = pet.id, date = today,
-                type = LogType.STOOL, categoryCode = "DIARRHEA")),
-            today
-        )
-        val dueTime = LocalTime.of(15, 30)
-        val care = UpcomingCare("vaccine", pet.id, "Vaccine review", "VACCINE",
-            today.plusDays(14), dueTime = dueTime)
-
-        val quests = buildCareQuests(cards, listOf(care), today)
-
-        assertEquals(listOf(CareQuestStage.REVIEW, CareQuestStage.UPCOMING), quests.map { it.stage })
-        assertEquals(listOf(false, true), quests.map { it.isScheduled })
-        assertEquals(dueTime, quests.last().dueTime)
+    private fun fullDay(petId: String) = listOf(LogType.APPETITE, LogType.STOOL, LogType.ENERGY).map {
+        testLog(id = "$petId-$it", petId = petId, date = today, type = it,
+            categoryCode = if (it == LogType.ENERGY) "JOY" else "NORMAL", numericValue = null)
     }
 
     @Test
-    fun `normal follow up removes the suggested concern automatically`() {
-        val pet = testPet(id = "bella", name = "Bella")
+    fun `quests are ranked concern, overdue, weakest pet, today, this week, then checks`() {
+        val logs = listOf(testLog(id = "stool", petId = bella.id, date = today,
+            type = LogType.STOOL, categoryCode = "DIARRHEA", numericValue = null))
+        val cards = prioritizePetsForCare(listOf(bella, luna), logs, today)
+        val care = listOf(
+            UpcomingCare("soon", bella.id, "Grooming", "OTHER", today.plusDays(3)),
+            UpcomingCare("late", luna.id, "Deworming", "DEWORMING", today.minusDays(3)),
+            UpcomingCare("today", bella.id, "Vet visit", "VET_VISIT", today, dueTime = LocalTime.of(15, 0)),
+            UpcomingCare("far", bella.id, "Booster", "VACCINATION", today.plusDays(30))
+        )
+
+        val quests = buildCareQuests(cards, care, today, logs, mapOf(bella.id to 80, luna.id to 40))
+
+        assertEquals(
+            listOf("concern_bella", "care_late", "checks_luna", "care_today", "care_soon", "checks_bella"),
+            quests.map { it.id }
+        )
+        assertEquals("Your weakest pet · Care 40", quests.single { it.id == "checks_luna" }.detail)
+        assertEquals("stool", quests.single { it.id == "concern_bella" }.sourceLogId)
+        assertFalse("One diarrhea log is amber, not red", quests.single { it.id == "concern_bella" }.isUrgent)
+    }
+
+    @Test
+    fun `dates more than a week away stay in the calendar only`() {
+        val care = UpcomingCare("far", bella.id, "Booster", "VACCINATION", today.plusDays(8))
+
+        val quests = buildCareQuests(prioritizePetsForCare(listOf(bella), fullDay(bella.id), today),
+            listOf(care), today, fullDay(bella.id))
+
+        assertTrue(quests.isEmpty())
+    }
+
+    @Test
+    fun `normal follow up removes the concern automatically`() {
         val logs = listOf(
-            testLog(id = "old", petId = pet.id, date = today.minusDays(1),
+            testLog(id = "old", petId = bella.id, date = today.minusDays(1),
                 type = LogType.STOOL, categoryCode = "DIARRHEA", createdAtMillis = 100L),
-            testLog(id = "new", petId = pet.id, date = today,
+            testLog(id = "new", petId = bella.id, date = today,
                 type = LogType.STOOL, categoryCode = "NORMAL", createdAtMillis = 200L)
         )
 
-        val quests = buildCareQuests(prioritizePetsForCare(listOf(pet), logs, today), emptyList(), today)
+        val quests = buildCareQuests(prioritizePetsForCare(listOf(bella), logs, today), emptyList(), today, logs)
 
-        assertFalse(quests.any { it.stage == CareQuestStage.REVIEW })
+        assertFalse(quests.any { it.kind == CareQuestKind.CONCERN })
     }
 
     @Test
-    fun `pet with nothing logged today gets a log today's care suggestion`() {
-        val pet = testPet(id = "bella", name = "Bella")
-        val logs = listOf(testLog(id = "yesterday", petId = pet.id, date = today.minusDays(1)))
+    fun `missing checks become one quest that names what is left`() {
+        val logs = listOf(testLog(id = "a", petId = bella.id, date = today, type = LogType.APPETITE))
 
-        val quest = buildCareQuests(prioritizePetsForCare(listOf(pet), logs, today), emptyList(), today).single()
+        val quest = buildCareQuests(prioritizePetsForCare(listOf(bella), logs, today), emptyList(), today, logs)
+            .single()
 
-        assertEquals(CareQuestStage.CHECK_IN, quest.stage)
-        assertEquals("Log today's care", quest.title)
+        assertEquals(CareQuestKind.DAILY_CHECKS, quest.kind)
+        assertEquals("Log Bella's stool and energy", quest.title)
+        assertEquals(listOf(LogType.STOOL, LogType.ENERGY), quest.missingChecks)
+        assertEquals("1 of 3 daily checks done", quest.detail)
     }
 
     @Test
-    fun `dated vaccine care appears once without a profile follow up`() {
-        val pet = testPet(id = "bella", name = "Bella").copy(vaccinated = false)
-        val care = UpcomingCare("vaccine", pet.id, "Vaccine review", "VACCINE", today)
-        val cards = prioritizePetsForCare(listOf(pet), emptyList(), today, listOf(care))
+    fun `a pet with every check done gets no checks quest`() {
+        val quests = buildCareQuests(prioritizePetsForCare(listOf(bella), fullDay(bella.id), today),
+            emptyList(), today, fullDay(bella.id))
 
-        val quests = buildCareQuests(cards, listOf(care), today)
-
-        assertEquals(1, quests.size)
-        assertEquals(CareQuestStage.TODAY, quests.single().stage)
+        assertTrue(quests.isEmpty())
     }
 }

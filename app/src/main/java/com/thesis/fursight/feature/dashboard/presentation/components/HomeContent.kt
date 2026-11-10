@@ -25,9 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
+import com.thesis.fursight.feature.dashboard.presentation.state.CareBadge
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
+import com.thesis.fursight.feature.dashboard.presentation.state.OwnerCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
 import java.time.LocalDate
 
 @Composable
@@ -40,7 +42,11 @@ internal fun HomeContent(
     onGoManage: () -> Unit,
     onOpenAi: () -> Unit,
     onViewAll: () -> Unit,
-    onPetSelected: (PetCareCardState) -> Unit
+    onPetSelected: (PetCareCardState) -> Unit,
+    moodByPetId: Map<String, PetMoodState> = emptyMap(),
+    ownerCare: OwnerCareScore? = null,
+    badges: Set<CareBadge> = emptySet(),
+    onQuestAction: (CareQuest) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val backgroundBrush = Brush.verticalGradient(
@@ -57,18 +63,24 @@ internal fun HomeContent(
                     cards = cards,
                     onPetSelected = onPetSelected,
                     onViewAll = onViewAll,
-                    onAddPet = onGoManage
+                    onAddPet = onGoManage,
+                    moodByPetId = moodByPetId
                 )
+            }
+            if (ownerCare != null && cards.isNotEmpty()) {
+                item(key = "care_trophy") {
+                    CareTrophyCard(owner = ownerCare, badges = badges, pets = cards.map { it.pet })
+                }
             }
             if (cards.isNotEmpty()) {
                 item(key = "care_quests") {
                     CareQuestCard(
                         quests = quests,
                         petPhotos = cards.associate { it.pet.id to it.pet.imageUri },
-                        onTrackCount = cards.count { it.priority == CarePriority.ON_TRACK },
                         today = today,
                         isLoading = isCareLoading,
-                        hasError = hasCareError
+                        hasError = hasCareError,
+                        onQuestAction = onQuestAction
                     )
                 }
             }

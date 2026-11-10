@@ -30,7 +30,8 @@ internal enum class PetEmotion(
     FEAR("Sad", "😿", "😢"),
     ANXIETY("Anxiety", "🙀", "😬"),
     ENERGETIC("Energetic", "😸", "🤩"),
-    ANGER("Anger", "😾", "😠")
+    ANGER("Anger", "😾", "😠"),
+    LETHARGIC("Tired", "😴", "😴")
 }
 
 internal enum class AppetiteLevel(

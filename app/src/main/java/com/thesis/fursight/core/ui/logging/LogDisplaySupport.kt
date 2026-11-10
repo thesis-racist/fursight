@@ -92,6 +92,7 @@ private fun emotionFromNote(note: String): PetEmotion? {
         "anger" in value -> PetEmotion.ANGER
         "anxiety" in value -> PetEmotion.ANXIETY
         "energetic" in value -> PetEmotion.ENERGETIC
+        "tired" in value || "lethargic" in value -> PetEmotion.LETHARGIC
         "love" in value || "affection" in value -> PetEmotion.LOVE
         else -> null
     }

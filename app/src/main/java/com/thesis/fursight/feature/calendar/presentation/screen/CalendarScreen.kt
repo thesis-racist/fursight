@@ -1,6 +1,21 @@
 package com.thesis.fursight.feature.calendar.presentation.screen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import coil.compose.AsyncImage
+import com.thesis.fursight.feature.calendar.presentation.components.CalendarCareEditSheet
+import com.thesis.fursight.feature.calendar.presentation.components.CalendarCareRemoveDialog
+import com.thesis.fursight.feature.calendar.presentation.state.CalendarMarker
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +90,10 @@ internal fun CalendarScreen(
     onCareSaved: () -> Unit,
     onGoManage: () -> Unit,
     isLoading: Boolean = false,
-    careViewModel: CalendarCareViewModel = koinViewModel()
+    careViewModel: CalendarCareViewModel = koinViewModel(),
+    focusPetId: String? = null,
+    focusDate: LocalDate? = null,
+    onFocusConsumed: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
@@ -85,6 +103,24 @@ internal fun CalendarScreen(
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var historyExpanded by rememberSaveable(dateText, filterType, selectedPetId) { mutableStateOf(false) }
+    var editingCareId by rememberSaveable { mutableStateOf<String?>(null) }
+    var removingCareId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(focusPetId, focusDate) {
+        if (focusPetId == null && focusDate == null) return@LaunchedEffect
+        if (focusPetId != null && pets.any { it.id == focusPetId }) {
+            filterType = CalendarPetFilterType.SINGLE
+            selectedPetId = focusPetId
+        }
+        val target = focusDate ?: care.asSequence()
+            .filter { focusPetId == null || it.petId == focusPetId }
+            .map { it.dueOn }
+            .filter { !it.isBefore(LocalDate.now()) }
+            .minOrNull()
+            ?: LocalDate.now()
+        dateText = target.toString()
+        monthText = YearMonth.from(target).toString()
+        onFocusConsumed()
+    }
     val careSaving by careViewModel.isSaving.collectAsState()
     val careError by careViewModel.errorMessage.collectAsState()
     val month = remember(monthText) { YearMonth.parse(monthText) }
@@ -102,6 +138,7 @@ internal fun CalendarScreen(
         agendaForDate(selectedDate, visiblePetIds, logs, care)
     }
     val petsById = remember(pets) { pets.associateBy { it.id } }
+    val careById = remember(care) { care.associateBy { it.id } }
     val filterLabel = when (filterType) {
         CalendarPetFilterType.ALL -> "All pets"
         CalendarPetFilterType.DOGS -> "Dogs"
@@ -134,21 +171,34 @@ internal fun CalendarScreen(
             item(key = "controls") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Surface(onClick = { showFilter = true },
-                        shape = RoundedCornerShape(50), color = colors.surface,
-                        shadowElevation = 3.dp) {
-                        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Icon(Icons.Rounded.Pets, contentDescription = null,
-                                tint = colors.onSurfaceVariant, modifier = Modifier.size(19.dp))
-                            Text(filterLabel, style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium)
-                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null,
-                                modifier = Modifier.size(18.dp))
+                    LazyRow(
+                        modifier = Modifier.weight(1f).testTag("calendar_pet_chips"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item(key = "all") {
+                            CalendarPetChip(
+                                label = if (filterType == CalendarPetFilterType.DOGS ||
+                                    filterType == CalendarPetFilterType.CATS) filterLabel else "All pets",
+                                imageUri = null,
+                                selected = filterType != CalendarPetFilterType.SINGLE,
+                                onClick = { filterType = CalendarPetFilterType.ALL; selectedPetId = null }
+                            )
+                        }
+                        items(pets, key = { it.id }) { pet ->
+                            CalendarPetChip(
+                                label = pet.name,
+                                imageUri = pet.imageUri,
+                                selected = filterType == CalendarPetFilterType.SINGLE && selectedPetId == pet.id,
+                                onClick = {
+                                    filterType = CalendarPetFilterType.SINGLE
+                                    selectedPetId = pet.id
+                                }
+                            )
                         }
                     }
-                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { showFilter = true }) {
+                        Icon(Icons.Rounded.Tune, contentDescription = "More pet filters")
+                    }
                     TextButton(onClick = {
                         dateText = LocalDate.now().toString()
                         monthText = YearMonth.now().toString()
@@ -185,7 +235,14 @@ internal fun CalendarScreen(
             } else {
                 items(agenda.take(if (historyExpanded) agenda.size else INITIAL_CALENDAR_HISTORY_COUNT),
                     key = { it.id }) { item ->
-                    CalendarAgendaCard(item, petsById[item.petId], selectedDate)
+                    val careItem = if (item.marker == CalendarMarker.CARE) careById[item.id.removePrefix("care:")] else null
+                    CalendarAgendaCard(
+                        item = item,
+                        pet = petsById[item.petId],
+                        date = selectedDate,
+                        onEdit = careItem?.let { { careViewModel.clearError(); editingCareId = it.id } },
+                        onRemove = careItem?.let { { careViewModel.clearError(); removingCareId = it.id } }
+                    )
                 }
                 if (agenda.size > INITIAL_CALENDAR_HISTORY_COUNT) {
                     item(key = "history_expansion") {
@@ -239,6 +296,7 @@ internal fun CalendarScreen(
         }
         if (showAdd) {
             CalendarAddSheet(pets = pets, initialDate = selectedDate,
+                initialPetId = selectedPetId.takeIf { filterType == CalendarPetFilterType.SINGLE },
                 isSaving = isNoteSaving || careSaving, errorMessage = careError ?: noteError,
                 onDismiss = { showAdd = false },
                 onSchedule = { draft ->
@@ -251,6 +309,70 @@ internal fun CalendarScreen(
                     onAddNote(LogDraft(petId = petId, date = date,
                         type = LogType.NOTES, note = text, loggedAtTime = time)) { showAdd = false }
                 })
+        }
+        editingCareId?.let { id -> careById[id] }?.let { item ->
+            CalendarCareEditSheet(
+                item = item,
+                petName = petsById[item.petId]?.name ?: "Pet",
+                isSaving = careSaving,
+                errorMessage = careError,
+                onDismiss = { editingCareId = null },
+                onSave = { edit ->
+                    careViewModel.update(edit) {
+                        editingCareId = null
+                        dateText = edit.dueOn.toString()
+                        monthText = YearMonth.from(edit.dueOn).toString()
+                        onCareSaved()
+                    }
+                }
+            )
+        }
+        removingCareId?.let { id -> careById[id] }?.let { item ->
+            CalendarCareRemoveDialog(
+                item = item,
+                petName = petsById[item.petId]?.name ?: "this pet",
+                isSaving = careSaving,
+                errorMessage = careError,
+                onDismiss = { removingCareId = null },
+                onConfirm = {
+                    careViewModel.remove(item.id, item.recordType) {
+                        removingCareId = null
+                        onCareSaved()
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarPetChip(label: String, imageUri: String?, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) colors.primary else colors.surface,
+        border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier.semantics { this.selected = selected }
+    ) {
+        Row(
+            modifier = Modifier.padding(start = if (imageUri.isNullOrBlank()) 12.dp else 4.dp, end = 14.dp,
+                top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (imageUri.isNullOrBlank()) {
+                Icon(Icons.Rounded.Pets, contentDescription = null,
+                    tint = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp).padding(vertical = 1.dp))
+            } else {
+                AsyncImage(model = imageUri, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(28.dp).clip(CircleShape))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) colors.onPrimary else colors.onSurface,
+                modifier = Modifier.padding(vertical = if (imageUri.isNullOrBlank()) 6.dp else 0.dp))
         }
     }
 }

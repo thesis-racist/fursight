@@ -66,13 +66,16 @@ internal fun CalendarAddSheet(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSchedule: (CalendarCareDraft) -> Unit,
-    onAddNote: (String, LocalDate, LocalTime, String) -> Unit
+    onAddNote: (String, LocalDate, LocalTime, String) -> Unit,
+    initialPetId: String? = null
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var type by rememberSaveable { mutableStateOf(CalendarAddType.CARE) }
-    var petId by rememberSaveable { mutableStateOf(pets.firstOrNull()?.id.orEmpty()) }
+    var petId by rememberSaveable {
+        mutableStateOf(initialPetId?.takeIf { id -> pets.any { it.id == id } } ?: pets.firstOrNull()?.id.orEmpty())
+    }
     var dateText by rememberSaveable { mutableStateOf(initialDate.toString()) }
     var timeText by rememberSaveable { mutableStateOf(LocalTime.of(9, 0).toString()) }
     var title by rememberSaveable { mutableStateOf("") }

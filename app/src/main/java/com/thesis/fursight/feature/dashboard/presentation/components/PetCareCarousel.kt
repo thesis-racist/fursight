@@ -48,13 +48,15 @@ import coil.compose.AsyncImage
 import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
 
 @Composable
 internal fun PetCareCarousel(
     cards: List<PetCareCardState>,
     onPetSelected: (PetCareCardState) -> Unit,
     onViewAll: () -> Unit,
-    onAddPet: () -> Unit
+    onAddPet: () -> Unit,
+    moodByPetId: Map<String, PetMoodState> = emptyMap()
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -72,7 +74,8 @@ internal fun PetCareCarousel(
                     if (it != currentIndex) hasSwiped = true
                     currentIndex = it
                 },
-                onPetSelected = onPetSelected
+                onPetSelected = onPetSelected,
+                moodByPetId = moodByPetId
             )
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (cards.size > 1) {
@@ -130,10 +133,11 @@ internal fun PetCareCard(
     card: PetCareCardState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    mood: PetMoodState? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = careAccent(card.priority)
+    val accent = careAccent(card)
     val hasPhoto = !card.pet.imageUri.isNullOrBlank()
     val headlineColor = if (hasPhoto) FursightTheme.colors.onImage else colors.onSurface
     val detailColor = if (hasPhoto) FursightTheme.colors.onImage.copy(alpha = 0.9f) else colors.onSurfaceVariant
@@ -210,6 +214,10 @@ internal fun PetCareCard(
                 modifier = Modifier.fillMaxSize().padding(18.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) {
                 Surface(
                     modifier = Modifier.drawWithContent {
                         drawContent()
@@ -239,12 +247,19 @@ internal fun PetCareCard(
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            card.priority.sectionTitle,
+                            card.statusTitle,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = accent,
                             maxLines = 1
                         )
+                    }
+                }
+                    Spacer(modifier = Modifier.weight(1f))
+                    mood?.let { state ->
+                        Surface(shape = CircleShape, color = colors.surface.copy(alpha = 0.96f)) {
+                            PetMoodFace(state = state, modifier = Modifier.padding(3.dp))
+                        }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -357,3 +372,9 @@ internal fun careAccent(priority: CarePriority): Color {
         CarePriority.ON_TRACK -> MaterialTheme.colorScheme.primary
     }
 }
+
+/** Card accent on the urgency scale: amber for something to watch, red only when it is urgent. */
+@Composable
+internal fun careAccent(card: PetCareCardState): Color =
+    if (card.priority == CarePriority.ATTENTION && !card.isUrgent) FursightTheme.colors.warning
+    else careAccent(card.priority)

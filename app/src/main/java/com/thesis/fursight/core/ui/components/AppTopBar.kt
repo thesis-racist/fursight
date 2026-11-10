@@ -1,5 +1,11 @@
 package com.thesis.fursight.core.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.thesis.fursight.core.ui.theme.FursightTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +41,8 @@ fun AppTopBar(
     avatarUrl: String?,
     notificationCount: Int,
     onNotificationsClick: () -> Unit,
-    onProfileClick: () -> Unit
+    onProfileClick: () -> Unit,
+    streakDays: Int? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val firstName = displayName?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
@@ -84,12 +91,46 @@ fun AppTopBar(
                     )
                 }
             }
+            if (isHome && streakDays != null) {
+                StreakChip(streakDays)
+            }
             TopBarIconButton(
                 icon = Icons.Rounded.NotificationsNone,
                 contentDescription = "Notifications",
                 badgeCount = notificationCount,
                 onClick = onNotificationsClick
             )
+        }
+    }
+}
+
+/** Days in a row with the daily checks done. Zero shows a cool, outlined flame instead of hiding. */
+@Composable
+private fun StreakChip(days: Int) {
+    val colors = MaterialTheme.colorScheme
+    val active = days > 0
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier.semantics {
+            contentDescription = if (active) "Care streak: $days day${if (days == 1) "" else "s"}"
+            else "No care streak yet"
+        }
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 8.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                Icons.Rounded.LocalFireDepartment,
+                contentDescription = null,
+                tint = if (active) FursightTheme.colors.warning else colors.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(19.dp)
+            )
+            Text(days.toString(), style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
         }
     }
 }

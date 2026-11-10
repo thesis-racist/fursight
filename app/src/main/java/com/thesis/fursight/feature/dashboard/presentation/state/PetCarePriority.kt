@@ -17,6 +17,12 @@ internal enum class CarePriority(val sectionTitle: String) {
     ON_TRACK("On track")
 }
 
+/**
+ * How strongly a concern should be shown. A single off day is something to watch (amber);
+ * only a serious sign, a sign that repeats on another day, or several signs at once is urgent (red).
+ */
+internal enum class ConcernLevel { WATCH, URGENT }
+
 internal data class PetCareCardState(
     val pet: Pet,
     val priority: CarePriority,
@@ -27,15 +33,40 @@ internal data class PetCareCardState(
     val sourceLogId: String? = null,
     val weightAssessment: PetWeightAssessment? = null,
     // Actionable guidance for an ATTENTION pet ("Needs a closer look"); null otherwise.
-    val recommendation: String? = null
-)
+    val recommendation: String? = null,
+    val concernLevel: ConcernLevel? = null
+) {
+    val isUrgent: Boolean get() = concernLevel == ConcernLevel.URGENT
+
+    val statusTitle: String get() = when {
+        priority != CarePriority.ATTENTION -> priority.sectionTitle
+        isUrgent -> "Needs a closer look"
+        else -> "Worth watching"
+    }
+}
 
 private data class CareSignal(
     val score: Int,
     val detail: String,
     val sourceLogId: String?,
-    val recommendation: String
+    val recommendation: String,
+    val level: ConcernLevel = ConcernLevel.WATCH
 )
+
+/** A sign seen again within this many days is a pattern, not a one-off. */
+private const val RECURRENCE_WINDOW_DAYS = 2L
+
+/** Mucus, diarrhea, very poor appetite and blood; two of these at once are urgent. */
+private const val SEVERE_SIGN_SCORE = 75
+
+private fun recursOnAnotherDay(
+    latest: LogEntry,
+    history: List<LogEntry>,
+    codes: Set<String>
+): Boolean = history.any {
+    it.type == latest.type && it.categoryCode in codes && it.date != latest.date &&
+        !it.date.isBefore(latest.date.minusDays(RECURRENCE_WINDOW_DAYS)) && !it.date.isAfter(latest.date)
+}
 
 internal fun prioritizePetsForCare(
     pets: List<Pet>,
@@ -78,7 +109,8 @@ internal fun prioritizePetsForCare(
                     .thenBy { it.id }
             )
         }
-        val concern = latestByType.mapNotNull { log ->
+        val history = historyByPet[pet.id].orEmpty()
+        val signals = latestByType.mapNotNull { log ->
             when (log.type) {
                 LogType.STOOL -> when (log.categoryCode) {
                     "BLOOD_PRESENT" -> CareSignal(
@@ -86,15 +118,27 @@ internal fun prioritizePetsForCare(
                         "The latest stool log notes blood.",
                         log.id,
                         "Blood in stool can be serious. Contact your vet soon and keep " +
-                            "${pet.name} hydrated and comfortable in the meantime."
+                            "${pet.name} hydrated and comfortable in the meantime.",
+                        ConcernLevel.URGENT
                     )
-                    "DIARRHEA" -> CareSignal(
-                        90,
-                        "The latest stool log notes diarrhea.",
-                        log.id,
-                        "Make sure ${pet.name} has plenty of fresh water and a gentle diet. " +
-                            "If the diarrhea lasts more than a day, check in with your vet."
-                    )
+                    "DIARRHEA" -> if (recursOnAnotherDay(log, history, setOf("DIARRHEA", "BLOOD_PRESENT"))) {
+                        CareSignal(
+                            95,
+                            "Diarrhea has been logged on more than one day.",
+                            log.id,
+                            "Diarrhea that keeps coming back needs a vet's advice. Keep ${pet.name} " +
+                                "drinking and call your vet today.",
+                            ConcernLevel.URGENT
+                        )
+                    } else {
+                        CareSignal(
+                            90,
+                            "The latest stool log notes diarrhea.",
+                            log.id,
+                            "Make sure ${pet.name} has plenty of fresh water and a gentle diet. " +
+                                "If the diarrhea lasts more than a day, check in with your vet."
+                        )
+                    }
                     "MUCUS_PRESENT" -> CareSignal(
                         75,
                         "The latest stool log notes mucus.",
@@ -112,13 +156,18 @@ internal fun prioritizePetsForCare(
                     else -> null
                 }
                 LogType.APPETITE -> when (log.categoryCode) {
-                    "VERY_POOR" -> CareSignal(
-                        85,
-                        "The latest appetite log shows very poor intake.",
-                        log.id,
-                        "${pet.name} has barely eaten. Offer a favourite food, keep an eye on " +
-                            "water intake, and contact your vet if it continues."
-                    )
+                    "VERY_POOR" -> {
+                        val recurring = recursOnAnotherDay(log, history, setOf("VERY_POOR"))
+                        CareSignal(
+                            if (recurring) 92 else 85,
+                            if (recurring) "${pet.name} has eaten very little on more than one day."
+                            else "The latest appetite log shows very poor intake.",
+                            log.id,
+                            "${pet.name} has barely eaten. Offer a favourite food, keep an eye on " +
+                                "water intake, and contact your vet if it continues.",
+                            if (recurring) ConcernLevel.URGENT else ConcernLevel.WATCH
+                        )
+                    }
                     "LOW" -> CareSignal(
                         60,
                         "The latest appetite log shows a change.",
@@ -129,6 +178,18 @@ internal fun prioritizePetsForCare(
                     else -> null
                 }
                 LogType.ENERGY -> when (log.categoryCode) {
+                    "LETHARGIC" -> {
+                        val recurring = recursOnAnotherDay(log, history, setOf("LETHARGIC"))
+                        CareSignal(
+                            if (recurring) 80 else 55,
+                            if (recurring) "${pet.name} has been tired on more than one day."
+                            else "The latest energy log shows ${pet.name} is tired.",
+                            log.id,
+                            "Let ${pet.name} rest with water nearby. Contact your vet if the " +
+                                "tiredness lasts more than a day or comes with other changes.",
+                            if (recurring) ConcernLevel.URGENT else ConcernLevel.WATCH
+                        )
+                    }
                     "FEAR", "ANXIETY", "ANGER" ->
                         CareSignal(
                             50,
@@ -141,7 +202,12 @@ internal fun prioritizePetsForCare(
                 }
                 else -> null
             }
-        }.maxByOrNull { it.score }
+        }
+        // Two clear signs at once (for example diarrhea and very poor appetite) are urgent together.
+        val severeSigns = signals.count { it.score >= SEVERE_SIGN_SCORE }
+        val concern = signals.maxByOrNull { it.score }?.let { top ->
+            if (severeSigns >= 2) top.copy(level = ConcernLevel.URGENT) else top
+        }
         val weightConcern = weightAssessment?.let { assessment ->
             when (assessment.status) {
                 PetWeightStatus.BELOW_EXPECTED_RANGE -> CareSignal(
@@ -185,7 +251,8 @@ internal fun prioritizePetsForCare(
                 sortScore = highestConcern.score,
                 sourceLogId = highestConcern.sourceLogId,
                 weightAssessment = weightAssessment,
-                recommendation = highestConcern.recommendation
+                recommendation = highestConcern.recommendation,
+                concernLevel = highestConcern.level
             )
             dueCare != null -> PetCareCardState(
                 pet = pet,

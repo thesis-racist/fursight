@@ -61,6 +61,7 @@ import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
 import com.thesis.fursight.feature.dashboard.presentation.components.AllPetCareScreen
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
+import com.thesis.fursight.feature.dashboard.presentation.state.careStreak
 import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowPetsSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
@@ -252,6 +253,8 @@ internal fun DashboardScaffold(
     var vaccinationInitialNote by rememberSaveable { mutableStateOf("") }
     var vaccinationRespondsToId by rememberSaveable { mutableStateOf<String?>(null) }
     var passportLogType by rememberSaveable { mutableStateOf(LogType.VACCINE) }
+    var calendarFocusPetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var calendarFocusDateText by rememberSaveable { mutableStateOf<String?>(null) }
 
     val today by produceState(initialValue = LocalDate.now()) {
         while (true) {
@@ -270,6 +273,7 @@ internal fun DashboardScaffold(
     val careCards = remember(petsState.pets, logs, upcomingCare, today, weightRangeForPet) {
         prioritizePetsForCare(petsState.pets, logs, today, upcomingCare, weightRangeForPet)
     }
+    val careStreakDays = remember(petsState.pets, logs, today) { careStreak(petsState.pets, logs, today) }
     val calendarCare = remember(upcomingCare) {
         upcomingCare.map { item ->
             CalendarCareItem(item.id, item.petId, item.title, item.recordType, item.dueOn, item.dueTime)
@@ -500,7 +504,8 @@ internal fun DashboardScaffold(
                         },
                         onProfileClick = {
                             route = DashboardRoute.Profile
-                        }
+                        },
+                        streakDays = careStreakDays.takeIf { petsState.pets.isNotEmpty() }
                     )
                 },
                 bottomBar = {
@@ -562,7 +567,13 @@ internal fun DashboardScaffold(
                             onOpenPetLogs = { openPetLogsId = it },
                             onClosePetLogs = { openPetLogsId = null },
                             today = today,
-                            careVm = careVm
+                            careVm = careVm,
+                            onOpenCalendar = { petId, date ->
+                                calendarFocusPetId = petId
+                                calendarFocusDateText = date?.toString()
+                                openPetLogsId = null
+                                tab = BottomTab.Calendar
+                            }
                         )
 
                         BottomTab.Calendar -> CalendarScreen(
@@ -574,7 +585,13 @@ internal fun DashboardScaffold(
                             onAddNote = logsVm::addLog,
                             onCareSaved = careVm::refresh,
                             onGoManage = { tab = BottomTab.Pets },
-                            isLoading = showPetsSkeleton
+                            isLoading = showPetsSkeleton,
+                            focusPetId = calendarFocusPetId,
+                            focusDate = calendarFocusDateText?.let(LocalDate::parse),
+                            onFocusConsumed = {
+                                calendarFocusPetId = null
+                                calendarFocusDateText = null
+                            }
                         )
 
                         BottomTab.Pets -> ManagePetsScreen(

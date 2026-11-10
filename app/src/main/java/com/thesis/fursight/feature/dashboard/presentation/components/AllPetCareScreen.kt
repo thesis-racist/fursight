@@ -238,7 +238,7 @@ internal fun AllPetCareScreen(
 @Composable
 private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val accent = careAccent(card.priority)
+    val accent = careAccent(card)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -304,7 +304,7 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
 @Composable
 private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val accent = careAccent(card.priority)
+    val accent = careAccent(card)
     val hasCareCue = card.priority != CarePriority.ON_TRACK
     val pulse = careHintPulseState(hasCareCue)
     val interactionSource = remember { MutableInteractionSource() }
@@ -350,7 +350,7 @@ private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
                 Text(card.pet.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(card.pet.breed, style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(card.priority.sectionTitle, style = MaterialTheme.typography.labelMedium, color = accent)
+                Text(card.statusTitle, style = MaterialTheme.typography.labelMedium, color = accent)
             }
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.primary)
         }
@@ -359,7 +359,7 @@ private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
 
 @Composable
 private fun PetGalleryPhoto(card: PetCareCardState, modifier: Modifier = Modifier) {
-    val accent = careAccent(card.priority)
+    val accent = careAccent(card)
     if (card.pet.imageUri.isNullOrBlank()) {
         Box(
             modifier = modifier.background(

@@ -27,6 +27,13 @@ import org.koin.androidx.compose.koinViewModel
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.buildCareQuests
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestKind
+import com.thesis.fursight.feature.dashboard.presentation.state.WellnessWindow
+import com.thesis.fursight.feature.dashboard.presentation.state.careStreak
+import com.thesis.fursight.feature.dashboard.presentation.state.earnedBadges
+import com.thesis.fursight.feature.dashboard.presentation.state.ownerCareScore
+import com.thesis.fursight.feature.dashboard.presentation.state.petMood
 import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowHomeSkeleton
 import java.time.LocalDate
 
@@ -52,7 +59,8 @@ internal fun HomeScreen(
     onOpenPetLogs: (String) -> Unit,
     onClosePetLogs: () -> Unit,
     today: LocalDate = LocalDate.now(),
-    careVm: HomeCareViewModel = koinViewModel()
+    careVm: HomeCareViewModel = koinViewModel(),
+    onOpenCalendar: (petId: String, date: LocalDate?) -> Unit = { _, _ -> }
 ) {
     val upcomingCare by careVm.items.collectAsState()
     val isCareLoading by careVm.isLoading.collectAsState()
@@ -75,8 +83,54 @@ internal fun HomeScreen(
     val careCards = remember(pets, logs, upcomingCare, today, weightRangeForPet) {
         prioritizePetsForCare(pets, logs, today, upcomingCare, weightRangeForPet)
     }
-    val quests = remember(careCards, upcomingCare, today) {
-        buildCareQuests(careCards, upcomingCare, today)
+    val ownerCare = remember(pets, logs, upcomingCare, today) {
+        ownerCareScore(pets, WellnessWindow.WEEK, logs, upcomingCare, today)
+    }
+    val streak = remember(pets, logs, today) { careStreak(pets, logs, today) }
+    val badges = remember(pets, ownerCare, streak, logs, upcomingCare, today) {
+        earnedBadges(pets, ownerCare, streak, logs, upcomingCare, today)
+    }
+    val moodByPetId = remember(pets, logs, upcomingCare, today, weightRangeForPet) {
+        pets.associate { pet -> pet.id to petMood(pet, logs, today, upcomingCare, weightRangeForPet(pet)) }
+    }
+    val quests = remember(careCards, upcomingCare, today, logs, ownerCare) {
+        buildCareQuests(
+            careCards, upcomingCare, today, logs,
+            ownerCare?.pets?.associate { it.petId to it.score }.orEmpty()
+        )
+    }
+
+    fun openQuickLog(pet: Pet, category: QuickLogCategory, respondsToId: String? = null) {
+        quickLogPet = pet
+        quickLogRespondsToId = respondsToId
+        quickLogCategory = category
+    }
+
+    fun reviewLog(pet: Pet, log: LogEntry) {
+        if (log.type == LogType.VACCINE || log.type == LogType.DEWORM) {
+            onSelectPet(pet.id)
+            onOpenVaccination(pet, "", log.id, log.type)
+        } else {
+            when (log.type) {
+                LogType.APPETITE -> QuickLogCategory.APPETITE
+                LogType.ENERGY -> QuickLogCategory.EMOTION
+                LogType.WEIGHT -> QuickLogCategory.WEIGHT
+                LogType.STOOL -> QuickLogCategory.STOOL
+                else -> null
+            }?.let { openQuickLog(pet, it, log.id) }
+        }
+    }
+
+    // Reminders only redirect: a care date opens the Calendar, everything else opens the pet's
+    // profile, where the owner reviews and logs.
+    fun handleQuest(quest: CareQuest) {
+        val pet = pets.firstOrNull { it.id == quest.petId } ?: return
+        if (quest.kind == CareQuestKind.CARE_DATE) {
+            onOpenCalendar(pet.id, quest.dueOn)
+        } else {
+            onSelectPet(pet.id)
+            onOpenPetLogs(pet.id)
+        }
     }
 
     if (selectedPet == null) {
@@ -107,6 +161,10 @@ internal fun HomeScreen(
                         onSelectPet(card.pet.id)
                         onOpenPetLogs(card.pet.id)
                     },
+                    moodByPetId = moodByPetId,
+                    ownerCare = ownerCare,
+                    badges = badges,
+                    onQuestAction = ::handleQuest
                 )
             }
         }
@@ -122,7 +180,13 @@ internal fun HomeScreen(
             logs = logs,
             upcomingCare = upcomingCare,
             careCard = careCards.firstOrNull { it.pet.id == latestPet.id },
+            weightRange = weightRangeForPet(latestPet),
             today = today,
+            onOpenCareDates = {
+                onClosePetLogs()
+                savedMessage = null
+                onOpenCalendar(latestPet.id, null)
+            },
             savedMessage = savedMessage,
             isSavingFollowUp = isSavingFollowUp,
             followUpError = followUpError,
@@ -142,23 +206,7 @@ internal fun HomeScreen(
             onEditLog = {
                 editingLog = it
             },
-            onReviewLog = { log ->
-                if (log.type == LogType.VACCINE || log.type == LogType.DEWORM) {
-                    onSelectPet(latestPet.id)
-                    onOpenVaccination(latestPet, "", log.id, log.type)
-                } else {
-                    quickLogPet = latestPet
-                    quickLogRespondsToId = log.id
-                    quickLogCategory = when (log.type) {
-                    LogType.APPETITE -> QuickLogCategory.APPETITE
-                    LogType.ENERGY -> QuickLogCategory.EMOTION
-                    LogType.WEIGHT -> QuickLogCategory.WEIGHT
-                    LogType.STOOL -> QuickLogCategory.STOOL
-                    LogType.NOTES -> null
-                    LogType.VACCINE, LogType.DEWORM -> null
-                    }
-                }
-            },
+            onReviewLog = { log -> reviewLog(latestPet, log) },
             onDeleteLog = {
                 onDeleteLog(it.id)
             },

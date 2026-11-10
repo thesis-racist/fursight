@@ -207,6 +207,91 @@ class PetCarePriorityTest {
     }
 
     @Test
+    fun `one diarrhea log is worth watching, not urgent`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val log = testLog(id = "d1", petId = pet.id, date = today, type = LogType.STOOL,
+            categoryCode = "DIARRHEA", numericValue = null)
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(log), today).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertEquals(ConcernLevel.WATCH, card.concernLevel)
+        assertEquals("Worth watching", card.statusTitle)
+    }
+
+    @Test
+    fun `diarrhea on a second day becomes urgent`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val logs = listOf(
+            testLog(id = "d1", petId = pet.id, date = today.minusDays(1), type = LogType.STOOL,
+                categoryCode = "DIARRHEA", numericValue = null, createdAtMillis = 100L),
+            testLog(id = "d2", petId = pet.id, date = today, type = LogType.STOOL,
+                categoryCode = "DIARRHEA", numericValue = null, createdAtMillis = 200L)
+        )
+
+        val card = prioritizePetsForCare(listOf(pet), logs, today).single()
+
+        assertTrue(card.isUrgent)
+        assertEquals("Needs a closer look", card.statusTitle)
+        assertEquals("Diarrhea has been logged on more than one day.", card.detail)
+    }
+
+    @Test
+    fun `an old diarrhea log outside the window does not escalate a new one`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val logs = listOf(
+            testLog(id = "d1", petId = pet.id, date = today.minusDays(5), type = LogType.STOOL,
+                categoryCode = "DIARRHEA", numericValue = null, createdAtMillis = 100L),
+            testLog(id = "d2", petId = pet.id, date = today, type = LogType.STOOL,
+                categoryCode = "DIARRHEA", numericValue = null, createdAtMillis = 200L)
+        )
+
+        assertEquals(ConcernLevel.WATCH, prioritizePetsForCare(listOf(pet), logs, today).single().concernLevel)
+    }
+
+    @Test
+    fun `blood is urgent at once and two severe signs together are urgent`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val blood = testLog(id = "b", petId = pet.id, date = today, type = LogType.STOOL,
+            categoryCode = "BLOOD_PRESENT", numericValue = null)
+        assertTrue(prioritizePetsForCare(listOf(pet), listOf(blood), today).single().isUrgent)
+
+        val combined = listOf(
+            testLog(id = "d", petId = pet.id, date = today, type = LogType.STOOL,
+                categoryCode = "DIARRHEA", numericValue = null),
+            testLog(id = "a", petId = pet.id, date = today, type = LogType.APPETITE,
+                categoryCode = "VERY_POOR", numericValue = 1.0)
+        )
+        assertTrue(prioritizePetsForCare(listOf(pet), combined, today).single().isUrgent)
+    }
+
+    @Test
+    fun `mild signs together stay worth watching`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val logs = listOf(
+            testLog(id = "l", petId = pet.id, date = today, type = LogType.APPETITE,
+                categoryCode = "LOW", numericValue = 2.0),
+            testLog(id = "x", petId = pet.id, date = today, type = LogType.ENERGY,
+                categoryCode = "ANXIETY", numericValue = null)
+        )
+
+        assertEquals(ConcernLevel.WATCH, prioritizePetsForCare(listOf(pet), logs, today).single().concernLevel)
+    }
+
+    @Test
+    fun `a tired energy log asks for a closer look`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val tired = testLog(id = "tired", petId = pet.id, date = today, type = LogType.ENERGY,
+            categoryCode = "LETHARGIC", numericValue = null)
+
+        val card = prioritizePetsForCare(listOf(pet), listOf(tired), today).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertEquals("tired", card.sourceLogId)
+        assertEquals("The latest energy log shows Bella is tired.", card.detail)
+    }
+
+    @Test
     fun `any non concerning log today puts the pet on track`() {
         val pet = testPet(id = "pet", name = "Bella")
         val todayLog = testLog(id = "today", petId = pet.id, date = today, type = LogType.ENERGY,

@@ -7,25 +7,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,41 +37,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.core.ui.theme.FursightTheme
-import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
-import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestStage
 import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestKind
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestStage
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
+private const val VISIBLE_QUESTS = 4
+
+/** Home reminders: today's quests and nearby care dates, ranked by the Wellness and Care Scores. */
 @Composable
 internal fun CareQuestCard(
     quests: List<CareQuest>,
     petPhotos: Map<String, String?>,
-    onTrackCount: Int,
     today: LocalDate,
     isLoading: Boolean,
-    hasError: Boolean
+    hasError: Boolean,
+    onQuestAction: (CareQuest) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val motionEnabled = rememberAmbientMotionEnabled()
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val reviewCount = quests.count { it.stage == CareQuestStage.REVIEW || it.stage == CareQuestStage.TODAY }
-    val comingUpCount = quests.count { it.stage == CareQuestStage.UPCOMING }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -82,54 +76,57 @@ internal fun CareQuestCard(
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f)),
         shadowElevation = 3.dp
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text("Reminders", style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold, color = colors.onSurface)
-                Text("Care quests", style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant)
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Reminders", style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, color = colors.onSurface)
+                    Text("Today's quests and care dates", style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
+                }
+                if (quests.isNotEmpty()) {
+                    Surface(shape = RoundedCornerShape(50), color = colors.surfaceContainerHigh) {
+                        Text("${quests.size} open", style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
+                }
             }
-            QuestTrail(
-                hasReview = reviewCount > 0,
-                hasUpcoming = comingUpCount > 0,
-                onTrackCount = onTrackCount
-            )
             when {
                 quests.isNotEmpty() -> {
-                    QuestInfoRow(quests.first(), petPhotos[quests.first().petId], today)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quests.take(VISIBLE_QUESTS).forEach { quest ->
+                            QuestRow(quest, petPhotos[quest.petId], today, onQuestAction)
+                        }
+                    }
                     AnimatedVisibility(
-                        visible = expanded,
+                        visible = expanded && quests.size > VISIBLE_QUESTS,
                         enter = fadeIn(tween(if (motionEnabled) 180 else 0)) +
                             expandVertically(tween(if (motionEnabled) 260 else 0)),
                         exit = fadeOut(tween(if (motionEnabled) 120 else 0)) +
                             shrinkVertically(tween(if (motionEnabled) 220 else 0))
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            quests.drop(1).forEach { quest ->
-                                QuestInfoRow(quest, petPhotos[quest.petId], today)
+                            quests.drop(VISIBLE_QUESTS).forEach { quest ->
+                                QuestRow(quest, petPhotos[quest.petId], today, onQuestAction)
                             }
                         }
                     }
-                    if (quests.size > 1) {
+                    if (quests.size > VISIBLE_QUESTS) {
                         TextButton(
                             onClick = { expanded = !expanded },
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
-                            Text(if (expanded) "Show less" else "View all " + quests.size.toString())
-                            Icon(
-                                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = null
-                            )
+                            Text(if (expanded) "Show less" else "View all ${quests.size}")
+                            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null)
                         }
                     }
                 }
                 isLoading -> Text("Checking care dates and pet updates…",
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 else -> Text(
-                    "No reminders right now. Care dates and pet updates will appear here automatically.",
+                    "All caught up. Great day for your pets!",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant
                 )
@@ -145,137 +142,62 @@ internal fun CareQuestCard(
     }
 }
 
+/** Red is reserved for urgent concerns; one-off concerns and overdue dates are amber. */
 @Composable
-private fun QuestTrail(hasReview: Boolean, hasUpcoming: Boolean, onTrackCount: Int) {
-    val colors = MaterialTheme.colorScheme
+private fun questAccent(quest: CareQuest): Color {
     val status = FursightTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        QuestTrailNode(
-            icon = Icons.Rounded.Pets,
-            label = "Review now",
-            active = hasReview,
-            tint = status.attention
-        )
-        DottedTrail(modifier = Modifier.weight(1f).padding(top = 18.dp))
-        QuestTrailNode(
-            icon = Icons.Rounded.CalendarMonth,
-            label = "Coming up",
-            active = hasUpcoming,
-            tint = status.info
-        )
-        DottedTrail(modifier = Modifier.weight(1f).padding(top = 18.dp))
-        QuestTrailNode(
-            icon = Icons.Rounded.CheckCircle,
-            label = "On track",
-            active = onTrackCount > 0,
-            tint = colors.primary
-        )
+    return when {
+        quest.isUrgent -> status.attention
+        quest.stage == CareQuestStage.REVIEW || quest.stage == CareQuestStage.TODAY -> status.warning
+        quest.stage == CareQuestStage.UPCOMING -> status.info
+        else -> MaterialTheme.colorScheme.primary
     }
 }
 
 @Composable
-private fun QuestTrailNode(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    tint: Color
+private fun QuestRow(
+    quest: CareQuest,
+    photoUri: String?,
+    today: LocalDate,
+    onQuestAction: (CareQuest) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(
-            shape = CircleShape,
-            color = if (active) tint.copy(alpha = 0.20f) else colors.surfaceContainerLow,
-            border = BorderStroke(1.dp, if (active) tint.copy(alpha = 0.72f) else colors.outlineVariant)
-        ) {
-            Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null,
-                    tint = if (active) tint else colors.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp))
-            }
-        }
-        Text(label, modifier = Modifier.padding(top = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (active) tint else colors.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun DottedTrail(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        repeat(6) {
-            Box(Modifier.size(3.dp).background(colors.outlineVariant, CircleShape))
-        }
-    }
-}
-
-@Composable
-private fun QuestInfoRow(quest: CareQuest, photoUri: String?, today: LocalDate) {
-    val colors = MaterialTheme.colorScheme
-    val status = FursightTheme.colors
-    val accent = when (quest.stage) {
-        CareQuestStage.REVIEW -> status.attention
-        CareQuestStage.TODAY -> status.warning
-        CareQuestStage.UPCOMING -> status.info
-        CareQuestStage.CHECK_IN -> colors.primary
-    }
-    val hasCareCue = quest.stage == CareQuestStage.REVIEW ||
-        quest.stage == CareQuestStage.TODAY || quest.stage == CareQuestStage.CHECK_IN
-    val pulse = careHintPulseState(hasCareCue)
+    val accent = questAccent(quest)
+    val isDate = quest.kind == CareQuestKind.CARE_DATE
     Surface(
-        modifier = Modifier.fillMaxWidth().drawWithContent {
-            drawContent()
-            if (hasCareCue && pulse.value > 0f) {
-                val inset = 2.dp.toPx()
-                drawRoundRect(
-                    color = accent.copy(alpha = 0.25f * pulse.value),
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                    cornerRadius = CornerRadius(16.dp.toPx()),
-                    style = Stroke(width = 6.dp.toPx())
-                )
-            }
-        },
-        shape = RoundedCornerShape(17.dp),
+        onClick = { onQuestAction(quest) },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
         color = colors.surfaceContainerLow,
-        border = BorderStroke(1.5.dp, accent.copy(alpha = if (hasCareCue) 0.72f else 0.42f))
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(shape = RoundedCornerShape(12.dp), color = accent.copy(alpha = 0.12f)) {
-                Box(
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (photoUri.isNullOrBlank()) {
-                        Icon(
-                            if (quest.isScheduled) Icons.Rounded.CalendarMonth else Icons.Rounded.Pets,
-                            contentDescription = null, tint = accent, modifier = Modifier.size(22.dp)
-                        )
-                    } else {
-                        AsyncImage(
-                            model = photoUri,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Surface(shape = CircleShape, color = accent.copy(alpha = 0.14f)) {
+                    Box(Modifier.size(44.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                        if (photoUri.isNullOrBlank()) {
+                            Icon(questIcon(quest.kind), contentDescription = null, tint = accent,
+                                modifier = Modifier.size(22.dp))
+                        } else {
+                            AsyncImage(model = photoUri, contentDescription = null,
+                                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+                if (!photoUri.isNullOrBlank()) {
+                    Surface(shape = CircleShape, color = accent) {
+                        Icon(questIcon(quest.kind), contentDescription = null, tint = colors.surface,
+                            modifier = Modifier.padding(3.dp).size(12.dp))
                     }
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    quest.petName + " · " + quest.title,
+                    if (isDate) "${quest.title} · ${quest.petName}" else quest.title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
@@ -285,38 +207,38 @@ private fun QuestInfoRow(quest: CareQuest, photoUri: String?, today: LocalDate) 
                 Text(
                     questStatus(quest, today),
                     style = MaterialTheme.typography.labelSmall,
-                    color = accent,
-                    maxLines = 1
+                    color = if (quest.stage == CareQuestStage.REVIEW || quest.stage == CareQuestStage.TODAY)
+                        accent else colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (quest.detail.isNotBlank()) {
-                    Text(
-                        quest.detail,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = if (isDate) "Open in Calendar" else "Open ${quest.petName}'s profile",
+                tint = colors.onSurfaceVariant
+            )
         }
     }
 }
 
+private fun questIcon(kind: CareQuestKind) = when (kind) {
+    CareQuestKind.CONCERN -> Icons.Rounded.PriorityHigh
+    CareQuestKind.CARE_DATE -> Icons.Rounded.CalendarMonth
+    CareQuestKind.DAILY_CHECKS -> Icons.Rounded.Checklist
+}
+
 private fun questStatus(quest: CareQuest, today: LocalDate): String {
-    val status = when {
-        !quest.isScheduled -> when (quest.stage) {
-            CareQuestStage.REVIEW -> "Suggested review"
-            CareQuestStage.CHECK_IN -> "Ready for your care"
-            else -> "Care suggestion"
-        }
-        quest.dueOn == null -> "Scheduled care"
-        quest.dueOn.isBefore(today) -> "Overdue · " + quest.dueOn.format(DateTimeFormatter.ofPattern("MMM d"))
-        quest.dueOn == today -> "Due today"
-        else -> quest.dueOn.format(DateTimeFormatter.ofPattern("MMM d")) + " · Coming up"
+    if (quest.kind != CareQuestKind.CARE_DATE) {
+        return if (quest.isUrgent) "Urgent · ${quest.detail}" else quest.detail
     }
-    return status + (quest.dueTime?.let {
-        " · " + it.format(
-            DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault())
-        )
+    val dueOn = quest.dueOn ?: return quest.detail
+    val date = when {
+        dueOn == today -> "Due today"
+        dueOn.isBefore(today) -> quest.detail
+        else -> dueOn.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+    }
+    return date + (quest.dueTime?.let {
+        " · " + it.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()))
     } ?: "")
 }

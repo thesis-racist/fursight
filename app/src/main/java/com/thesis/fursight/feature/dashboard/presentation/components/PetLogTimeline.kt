@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Species
@@ -107,11 +108,13 @@ internal fun PetLogTimelineCard(
     onViewFollowUp: (() -> Unit)?,
     onReview: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    highlightUrgent: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = when {
-        highlighted && !resolved -> colors.error
+        highlighted && !resolved && highlightUrgent -> colors.error
+        highlighted && !resolved -> FursightTheme.colors.warning
         isScheduledCareOutcome(log) -> colors.tertiary
         log.type == LogType.VACCINE || log.type == LogType.DEWORM -> colors.tertiary
         else -> colors.primary

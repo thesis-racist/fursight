@@ -1,14 +1,28 @@
 package com.thesis.fursight.feature.dashboard.presentation.state
 
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 
 internal enum class CareQuestStage {
     REVIEW,
     TODAY,
     UPCOMING,
     CHECK_IN
+}
+
+internal enum class CareQuestKind {
+    /** A logged concern that needs a follow-up look. */
+    CONCERN,
+
+    /** A scheduled care date from the calendar. */
+    CARE_DATE,
+
+    /** Today's appetite, stool or energy checks that are still missing. */
+    DAILY_CHECKS
 }
 
 internal data class CareQuest(
@@ -18,68 +32,120 @@ internal data class CareQuest(
     val title: String,
     val detail: String,
     val stage: CareQuestStage,
+    val kind: CareQuestKind,
+    val priority: Int,
     val dueOn: LocalDate? = null,
-    val isScheduled: Boolean,
-    val dueTime: LocalTime? = null
-)
+    val dueTime: LocalTime? = null,
+    val sourceLogId: String? = null,
+    val missingChecks: List<LogType> = emptyList(),
+    /** Only an urgent concern is shown in red; everything else stays on the amber or calm scale. */
+    val isUrgent: Boolean = false
+) {
+    val isScheduled: Boolean get() = kind == CareQuestKind.CARE_DATE
+}
 
+/** Dates further out than this live only in the Calendar, not in today's reminders. */
+private const val REMINDER_HORIZON_DAYS = 7L
+private const val WEAKEST_PET_THRESHOLD = 70
+private val dailyCheckOrder = listOf(LogType.APPETITE, LogType.STOOL, LogType.ENERGY)
+
+/**
+ * Today's ranked reminders. A logged concern comes first, then overdue care dates, the weakest
+ * pet's missing checks, care due today, dates within a week, and finally other missing checks.
+ */
 internal fun buildCareQuests(
     cards: List<PetCareCardState>,
     upcomingCare: List<UpcomingCare>,
-    today: LocalDate
+    today: LocalDate,
+    logs: List<LogEntry> = emptyList(),
+    careScoreByPetId: Map<String, Int> = emptyMap()
 ): List<CareQuest> {
     val namesById = cards.associate { it.pet.id to it.pet.name }
-    val scheduled = upcomingCare.mapNotNull { care ->
+    val concerns = cards.filter { it.priority == CarePriority.ATTENTION }.map { card ->
+        CareQuest(
+            id = "concern_${card.pet.id}",
+            petId = card.pet.id,
+            petName = card.pet.name,
+            title = card.headline,
+            detail = card.detail,
+            stage = CareQuestStage.REVIEW,
+            kind = CareQuestKind.CONCERN,
+            priority = 90 + (card.sortScore / 20).coerceAtMost(9),
+            sourceLogId = card.sourceLogId,
+            isUrgent = card.isUrgent
+        )
+    }
+    val careDates = upcomingCare.mapNotNull { care ->
         val petName = namesById[care.petId] ?: return@mapNotNull null
-        val stage = when {
-            care.dueOn.isBefore(today) -> CareQuestStage.REVIEW
-            care.dueOn == today -> CareQuestStage.TODAY
-            else -> CareQuestStage.UPCOMING
+        val days = ChronoUnit.DAYS.between(today, care.dueOn)
+        if (days > REMINDER_HORIZON_DAYS) return@mapNotNull null
+        val (stage, priority) = when {
+            days < 0 -> CareQuestStage.REVIEW to 80 + minOf(-days, 9L).toInt()
+            days == 0L -> CareQuestStage.TODAY to 70
+            else -> CareQuestStage.UPCOMING to 50 - days.toInt()
         }
         CareQuest(
             id = "care_${care.id}",
             petId = care.petId,
             petName = petName,
             title = care.title,
-            detail = if (care.dueOn.isBefore(today)) "Overdue care date" else "Scheduled care date",
+            detail = when (stage) {
+                CareQuestStage.REVIEW -> "Overdue ${-days} day${if (days == -1L) "" else "s"}"
+                CareQuestStage.TODAY -> "Due today"
+                else -> "Coming up"
+            },
             stage = stage,
+            kind = CareQuestKind.CARE_DATE,
+            priority = priority,
             dueOn = care.dueOn,
-            isScheduled = true,
             dueTime = care.dueTime
         )
     }
-    val suggested = cards.mapNotNull { card ->
-        if (card.priority == CarePriority.ON_TRACK) return@mapNotNull null
-        if (card.hasScheduledDueCare) return@mapNotNull null
-        val hasDatedVaccineCare = upcomingCare.any {
-            it.petId == card.pet.id &&
-                (it.recordType.contains("vaccine", ignoreCase = true) ||
-                    it.title.contains("vaccine", ignoreCase = true))
-        }
-        if (card.priority == CarePriority.FOLLOW_UP && hasDatedVaccineCare) return@mapNotNull null
+    val weakestPetId = careScoreByPetId.takeIf { it.size >= 2 }
+        ?.minByOrNull { it.value }
+        ?.takeIf { it.value < WEAKEST_PET_THRESHOLD }
+        ?.key
+    val dailyChecks = cards.mapNotNull { card ->
+        val logged = logs.asSequence()
+            .filter { it.petId == card.pet.id && it.date == today }
+            .map { it.type }
+            .toSet()
+        val missing = dailyCheckOrder.filterNot { it in logged }
+        if (missing.isEmpty()) return@mapNotNull null
+        val care = careScoreByPetId[card.pet.id]
+        val isWeakest = card.pet.id == weakestPetId
         CareQuest(
-            id = "hint_${card.pet.id}",
+            id = "checks_${card.pet.id}",
             petId = card.pet.id,
             petName = card.pet.name,
-            title = when (card.priority) {
-                CarePriority.ATTENTION -> "Check in after a recent update"
-                CarePriority.FOLLOW_UP -> "Review vaccine status"
-                CarePriority.CHECK_IN -> "Log today's care"
-                CarePriority.ON_TRACK -> error("On-track pets do not create care quests")
+            title = "Log ${card.pet.name}'s ${missingChecksLabel(missing)}",
+            detail = when {
+                isWeakest && care != null -> "Your weakest pet · Care $care"
+                else -> "${DAILY_CHECK_COUNT - missing.size} of $DAILY_CHECK_COUNT daily checks done"
             },
-            detail = card.detail,
-            stage = when (card.priority) {
-                CarePriority.ATTENTION, CarePriority.FOLLOW_UP -> CareQuestStage.REVIEW
-                CarePriority.CHECK_IN -> CareQuestStage.CHECK_IN
-                CarePriority.ON_TRACK -> error("On-track pets do not create care quests")
-            },
-            isScheduled = false
+            stage = CareQuestStage.CHECK_IN,
+            kind = CareQuestKind.DAILY_CHECKS,
+            priority = if (isWeakest) 75 else 30 + ((100 - (care ?: 100)) / 10),
+            missingChecks = missing
         )
     }
-    return (scheduled + suggested).sortedWith(
-        compareBy<CareQuest> { it.stage.ordinal }
+    return (concerns + careDates + dailyChecks).sortedWith(
+        compareByDescending<CareQuest> { it.priority }
             .thenBy { it.dueOn ?: LocalDate.MAX }
+            .thenBy { it.dueTime ?: LocalTime.MAX }
             .thenBy { it.petName.lowercase() }
             .thenBy { it.id }
     )
+}
+
+private fun missingChecksLabel(missing: List<LogType>): String {
+    if (missing.size == DAILY_CHECK_COUNT) return "daily checks"
+    val names = missing.map {
+        when (it) {
+            LogType.APPETITE -> "appetite"
+            LogType.STOOL -> "stool"
+            else -> "energy"
+        }
+    }
+    return names.joinToString(" and ")
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -35,7 +36,8 @@ internal fun StackedPetCards(
     cards: List<PetCareCardState>,
     currentIndex: Int,
     onIndexChange: (Int) -> Unit,
-    onPetSelected: (PetCareCardState) -> Unit
+    onPetSelected: (PetCareCardState) -> Unit,
+    moodByPetId: Map<String, PetMoodState> = emptyMap()
 ) {
     val cardIds = cards.map { it.pet.id }
     val activeIndex = currentIndex.coerceIn(0, cards.lastIndex)
@@ -72,6 +74,7 @@ internal fun StackedPetCards(
             val side = if (isNext) 1f else -1f
             PetCareCard(
                 card = cards[backIndex],
+                mood = moodByPetId[cards[backIndex].pet.id],
                 onClick = {},
                 enabled = false,
                 modifier = Modifier
@@ -151,6 +154,7 @@ internal fun StackedPetCards(
 
         PetCareCard(
             card = cards[activeIndex],
+            mood = moodByPetId[cards[activeIndex].pet.id],
             onClick = { onPetSelected(cards[activeIndex]) },
             modifier = Modifier
                 .width(cardWidth)
