@@ -7,6 +7,7 @@ import {
 } from "./request.ts";
 import {
   buildProviderMessages,
+  cleanReply,
   type HistoryMessage,
   type LogContext,
   type MedicalRecordContext,
@@ -272,7 +273,7 @@ Deno.serve(async (request) => {
     );
   }
 
-  const normalizedReply = providerResult.reply;
+  const normalizedReply = cleanReply(providerResult.reply);
   let conversationId = body.value.conversationId;
   let messageId: string | null = null;
 

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildProviderMessages, type PetContext } from "./prompt.ts";
+import {
+  buildProviderMessages,
+  cleanReply,
+  type PetContext,
+} from "./prompt.ts";
 
 test("general guidance does not inherit an earlier pet-specific topic", () => {
   const messages = buildProviderMessages(
@@ -234,4 +238,27 @@ test("the prompt asks for a short, fixed answer shape with examples", () => {
   assert.match(messages[0].content, /See a vet if/);
   assert.match(messages[0].content, /Example answers/);
   assert.match(messages[0].content, /Health state: Quiet|health state: Quiet/);
+});
+
+test("the prompt tells the AI to describe states in plain words", () => {
+  const messages = buildProviderMessages("How is Kobe?", [kobe()], [], [], []);
+
+  assert.match(messages[0].content, /Never repeat the state name/);
+  assert.match(messages[0].content, /Steady = "doing well"/);
+});
+
+test("an invented follow-up question copied from the examples is removed", () => {
+  const raw =
+    "Snowie looks to be doing well.\n\n- Keep meals regular.\nSee a vet if she stops eating.\n\nQuestion: How can I make my cat more active?\nAnswer: Short bursts of play.";
+
+  assert.equal(
+    cleanReply(raw),
+    "Snowie looks to be doing well.\n\n- Keep meals regular.\nSee a vet if she stops eating.",
+  );
+});
+
+test("a leading Answer label is dropped and a normal reply is untouched", () => {
+  assert.equal(cleanReply("Answer: Keep her hydrated."), "Keep her hydrated.");
+  assert.equal(cleanReply("Keep her hydrated."), "Keep her hydrated.");
+  assert.equal(cleanReply("  "), "");
 });

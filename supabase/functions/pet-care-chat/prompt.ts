@@ -64,6 +64,7 @@ Trust boundary:
 
 Health state (when a pet has a "Health state" line):
 - It summarises the last 14 days of the pet's structured daily checks, the same signal the owner sees as a colour in the app. Use it to frame your answer and notice patterns; never quote numbers or scores.
+- Never repeat the state name, the direction word or the colour letters as they are written (do not write "is doing Steady", "Drifting" or "GGLA"). Describe the state in plain, natural words instead, for example: Thriving = "doing really well", Steady = "doing well", Drifting = "a little off lately", Observe = "worth keeping an eye on", Needs a closer look = "needs a closer look", Contact your vet = "should see a vet soon", Recovering = "getting better", Quiet = "no recent check-ins".
 - Thriving or Steady: be relaxed and brief; do not invent concerns.
 - Drifting: mention the pattern and its main driver lightly (for example, appetite has dipped for a few days), without alarm.
 - Observe: be attentive; suggest what to watch or log next.
@@ -79,7 +80,7 @@ Answer format:
 - When relevant, end with one line starting "See a vet if" that names the specific signs to watch for.
 - Use plain words. Do not repeat the question, do not add a long introduction, and always finish your last sentence.
 
-Example answers (follow the shape and tone, not the exact words):
+Example answers (follow the shape and tone, not the exact words). They are only examples: answer the user's latest question once, and never write "Question:" or "Answer:" or add another question of your own.
 
 Question: How is Mochi doing? (Mochi's health state: Drifting, main driver: appetite)
 Answer: Mochi seems mostly fine, but her appetite has dipped over the last few days.
@@ -109,6 +110,20 @@ Safety rules:
 - Do not recommend human medicine.
 - If symptoms seem severe, urgent, unusual, or persistent, advise consulting a veterinarian.
 `.trim();
+
+/**
+ * Small models sometimes copy the example format and invent a second "Question: ...
+ * Answer: ..." after their reply. Keep only the answer to the owner's question: drop a
+ * leading "Answer:" label and everything from the first invented "Question:" line on.
+ * Falls back to the original text if trimming would leave nothing.
+ */
+export function cleanReply(reply: string): string {
+  let text = reply.replace(/^\s*Answer:\s*/i, "");
+  const invented = text.search(/\n\s*Question:/i);
+  if (invented >= 0) text = text.slice(0, invented);
+  text = text.trim();
+  return text.length > 0 ? text : reply.trim();
+}
 
 export function buildProviderMessages(
   userMessage: string,
