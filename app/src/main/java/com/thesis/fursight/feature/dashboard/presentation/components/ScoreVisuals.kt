@@ -42,12 +42,16 @@ internal fun wellnessBandColor(band: WellnessBand?): Color {
     return when (band) {
         WellnessBand.THRIVING -> status.success
         WellnessBand.FAIR -> MaterialTheme.colorScheme.primary
-        WellnessBand.WATCH -> status.warning
+        WellnessBand.OBSERVE -> status.warning
         WellnessBand.NEEDS_ATTENTION -> status.attention
         null -> status.neutral
     }
 }
 
+/**
+ * Care is owner effort, not pet health, so it never borrows the health warning colours:
+ * amber and red stay reserved for how the pet is doing. Low effort is calm blue-violet.
+ */
 @Composable
 @ReadOnlyComposable
 internal fun careBandColor(band: CareBand): Color {
@@ -55,8 +59,7 @@ internal fun careBandColor(band: CareBand): Color {
     return when (band) {
         CareBand.EXCELLENT -> status.success
         CareBand.GOOD -> MaterialTheme.colorScheme.primary
-        CareBand.NEEDS_CONSISTENCY -> status.warning
-        CareBand.FALLING_BEHIND -> status.attention
+        CareBand.NEEDS_CONSISTENCY, CareBand.FALLING_BEHIND -> status.info
     }
 }
 
@@ -67,8 +70,7 @@ internal fun careBandContainer(band: CareBand): Color {
     return when (band) {
         CareBand.EXCELLENT -> status.successContainer
         CareBand.GOOD -> MaterialTheme.colorScheme.primaryContainer
-        CareBand.NEEDS_CONSISTENCY -> status.warningContainer
-        CareBand.FALLING_BEHIND -> status.attentionContainer
+        CareBand.NEEDS_CONSISTENCY, CareBand.FALLING_BEHIND -> status.infoContainer
     }
 }
 
@@ -88,7 +90,7 @@ internal fun moodColor(mood: PetMood): Color {
 internal fun moodDescription(state: PetMoodState): String = when (state.mood) {
     PetMood.HAPPY -> "Wellness ${state.score}, thriving"
     PetMood.SMILE -> "Wellness ${state.score}, fair"
-    PetMood.NEUTRAL -> "Wellness ${state.score}, watch"
+    PetMood.NEUTRAL -> "Wellness ${state.score}, observe"
     PetMood.SAD -> "Wellness ${state.score}, needs attention"
     PetMood.UNKNOWN -> "No wellness score yet"
 }

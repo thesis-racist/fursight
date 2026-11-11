@@ -39,7 +39,9 @@ internal data class CareQuest(
     val sourceLogId: String? = null,
     val missingChecks: List<LogType> = emptyList(),
     /** Only an urgent concern is shown in red; everything else stays on the amber or calm scale. */
-    val isUrgent: Boolean = false
+    val isUrgent: Boolean = false,
+    /** The household's lowest-Care pet; its check-in row stays separate when rows are grouped. */
+    val isWeakestPet: Boolean = false
 ) {
     val isScheduled: Boolean get() = kind == CareQuestKind.CARE_DATE
 }
@@ -126,7 +128,8 @@ internal fun buildCareQuests(
             stage = CareQuestStage.CHECK_IN,
             kind = CareQuestKind.DAILY_CHECKS,
             priority = if (isWeakest) 75 else 30 + ((100 - (care ?: 100)) / 10),
-            missingChecks = missing
+            missingChecks = missing,
+            isWeakestPet = isWeakest
         )
     }
     return (concerns + careDates + dailyChecks).sortedWith(

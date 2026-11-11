@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ internal fun CareQuestCard(
     val colors = MaterialTheme.colorScheme
     val motionEnabled = rememberAmbientMotionEnabled()
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var checksExpanded by rememberSaveable { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -94,30 +96,41 @@ internal fun CareQuestCard(
             }
             when {
                 quests.isNotEmpty() -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        quests.take(VISIBLE_QUESTS).forEach { quest ->
-                            QuestRow(quest, petPhotos[quest.petId], today, onQuestAction)
+                    val rows = remember(quests) { groupQuestRows(quests) }
+                    val rowContent: @Composable (QuestListRow) -> Unit = { row ->
+                        when (row) {
+                            is QuestListRow.Single ->
+                                QuestRow(row.quest, petPhotos[row.quest.petId], today, onQuestAction)
+                            is QuestListRow.Checks -> DailyChecksGroupRow(
+                                quests = row.quests,
+                                petPhotos = petPhotos,
+                                expanded = checksExpanded,
+                                onToggle = { checksExpanded = !checksExpanded },
+                                today = today,
+                                onQuestAction = onQuestAction
+                            )
                         }
                     }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows.take(VISIBLE_QUESTS).forEach { rowContent(it) }
+                    }
                     AnimatedVisibility(
-                        visible = expanded && quests.size > VISIBLE_QUESTS,
+                        visible = expanded && rows.size > VISIBLE_QUESTS,
                         enter = fadeIn(tween(if (motionEnabled) 180 else 0)) +
                             expandVertically(tween(if (motionEnabled) 260 else 0)),
                         exit = fadeOut(tween(if (motionEnabled) 120 else 0)) +
                             shrinkVertically(tween(if (motionEnabled) 220 else 0))
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            quests.drop(VISIBLE_QUESTS).forEach { quest ->
-                                QuestRow(quest, petPhotos[quest.petId], today, onQuestAction)
-                            }
+                            rows.drop(VISIBLE_QUESTS).forEach { rowContent(it) }
                         }
                     }
-                    if (quests.size > VISIBLE_QUESTS) {
+                    if (rows.size > VISIBLE_QUESTS) {
                         TextButton(
                             onClick = { expanded = !expanded },
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
-                            Text(if (expanded) "Show less" else "View all ${quests.size}")
+                            Text(if (expanded) "Show less" else "View all ${rows.size}")
                             Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                 contentDescription = null)
                         }
@@ -218,6 +231,103 @@ private fun QuestRow(
                 contentDescription = if (isDate) "Open in Calendar" else "Open ${quest.petName}'s profile",
                 tint = colors.onSurfaceVariant
             )
+        }
+    }
+}
+
+internal sealed interface QuestListRow {
+    data class Single(val quest: CareQuest) : QuestListRow
+    data class Checks(val quests: List<CareQuest>) : QuestListRow
+}
+
+/**
+ * With many pets, identical "Log X's daily checks" rows used to push concerns and dates out of
+ * view. Two or more are grouped into one row at the first one's rank. The weakest pet keeps its
+ * own row because it carries a reason ("Your weakest pet").
+ */
+internal fun groupQuestRows(quests: List<CareQuest>): List<QuestListRow> {
+    val groupable = quests.filter { it.kind == CareQuestKind.DAILY_CHECKS && !it.isWeakestPet }
+    if (groupable.size < 2) return quests.map { QuestListRow.Single(it) }
+    val firstGrouped = groupable.first()
+    return quests.mapNotNull { quest ->
+        when {
+            quest === firstGrouped -> QuestListRow.Checks(groupable)
+            quest in groupable -> null
+            else -> QuestListRow.Single(quest)
+        }
+    }
+}
+
+@Composable
+private fun DailyChecksGroupRow(
+    quests: List<CareQuest>,
+    petPhotos: Map<String, String?>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    today: LocalDate,
+    onQuestAction: (CareQuest) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val accent = colors.primary
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            onClick = onToggle,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surfaceContainerLow,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+        ) {
+            Row(
+                modifier = Modifier.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PetAvatarStack(quests.map { petPhotos[it.petId] }, accent)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Daily checks · ${quests.size} pets left", style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                    Text(quests.joinToString(", ") { it.petName }, style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Hide pets" else "Show each pet",
+                    tint = colors.onSurfaceVariant
+                )
+            }
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                modifier = Modifier.padding(start = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                quests.forEach { QuestRow(it, petPhotos[it.petId], today, onQuestAction) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PetAvatarStack(photos: List<String?>, accent: Color) {
+    val shown = photos.take(3)
+    Box(Modifier.size(width = (44 + (shown.size - 1) * 16).dp, height = 44.dp)) {
+        shown.forEachIndexed { index, uri ->
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.14f),
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface),
+                modifier = Modifier.padding(start = (index * 16).dp).size(44.dp)
+            ) {
+                Box(Modifier.fillMaxSize().clip(CircleShape), contentAlignment = Alignment.Center) {
+                    if (uri.isNullOrBlank()) {
+                        Icon(Icons.Rounded.Checklist, contentDescription = null, tint = accent,
+                            modifier = Modifier.size(20.dp))
+                    } else {
+                        AsyncImage(model = uri, contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
         }
     }
 }

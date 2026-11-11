@@ -215,8 +215,9 @@ class PetCarePriorityTest {
         val card = prioritizePetsForCare(listOf(pet), listOf(log), today).single()
 
         assertEquals(CarePriority.ATTENTION, card.priority)
-        assertEquals(ConcernLevel.WATCH, card.concernLevel)
-        assertEquals("Worth watching", card.statusTitle)
+        assertEquals(ConcernLevel.OBSERVE, card.concernLevel)
+        assertEquals("Observe", card.statusTitle)
+        assertEquals("Bella's stool is a little off", card.headline)
     }
 
     @Test
@@ -233,6 +234,7 @@ class PetCarePriorityTest {
 
         assertTrue(card.isUrgent)
         assertEquals("Needs a closer look", card.statusTitle)
+        assertEquals("Bella's stool needs a closer look", card.headline)
         assertEquals("Diarrhea has been logged on more than one day.", card.detail)
     }
 
@@ -246,7 +248,7 @@ class PetCarePriorityTest {
                 categoryCode = "DIARRHEA", numericValue = null, createdAtMillis = 200L)
         )
 
-        assertEquals(ConcernLevel.WATCH, prioritizePetsForCare(listOf(pet), logs, today).single().concernLevel)
+        assertEquals(ConcernLevel.OBSERVE, prioritizePetsForCare(listOf(pet), logs, today).single().concernLevel)
     }
 
     @Test
@@ -275,7 +277,7 @@ class PetCarePriorityTest {
                 categoryCode = "ANXIETY", numericValue = null)
         )
 
-        assertEquals(ConcernLevel.WATCH, prioritizePetsForCare(listOf(pet), logs, today).single().concernLevel)
+        assertEquals(ConcernLevel.OBSERVE, prioritizePetsForCare(listOf(pet), logs, today).single().concernLevel)
     }
 
     @Test

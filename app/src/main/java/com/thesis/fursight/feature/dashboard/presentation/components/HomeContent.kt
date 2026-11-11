@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.dashboard.presentation.state.CareBadge
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestKind
 import com.thesis.fursight.feature.dashboard.presentation.state.OwnerCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
@@ -67,11 +68,7 @@ internal fun HomeContent(
                     moodByPetId = moodByPetId
                 )
             }
-            if (ownerCare != null && cards.isNotEmpty()) {
-                item(key = "care_trophy") {
-                    CareTrophyCard(owner = ownerCare, badges = badges, pets = cards.map { it.pet })
-                }
-            }
+            // What to do next comes before how well it has been going.
             if (cards.isNotEmpty()) {
                 item(key = "care_quests") {
                     CareQuestCard(
@@ -81,6 +78,16 @@ internal fun HomeContent(
                         isLoading = isCareLoading,
                         hasError = hasCareError,
                         onQuestAction = onQuestAction
+                    )
+                }
+            }
+            if (ownerCare != null && cards.isNotEmpty()) {
+                item(key = "care_trophy") {
+                    CareTrophyCard(
+                        owner = ownerCare,
+                        badges = badges,
+                        pets = cards.map { it.pet },
+                        nextStep = quests.firstOrNull { it.kind == CareQuestKind.DAILY_CHECKS }
                     )
                 }
             }

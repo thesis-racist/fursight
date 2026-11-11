@@ -42,15 +42,15 @@ internal enum class WellnessFactor(val label: String, val logType: LogType) {
 internal enum class WellnessBand(val label: String) {
     THRIVING("Thriving"),
     FAIR("Fair"),
-    WATCH("Watch"),
+    OBSERVE("Observe"),
     NEEDS_ATTENTION("Needs attention")
 }
 
-/** Health signs that cap the day. Only blood is urgent (red); the others hold the day at Watch (amber). */
+/** Health signs that cap the day. Only blood is urgent (red); the others hold the day at Observe (amber). */
 internal enum class RedFlag(val cap: Int, val message: String, val isUrgent: Boolean) {
     BLOOD_IN_STOOL(39, "Blood in stool is a red flag. Contact your vet soon.", true),
-    DIARRHEA(59, "Diarrhea keeps the score at Watch until a normal stool is logged.", false),
-    VERY_POOR_APPETITE(59, "Very poor appetite keeps the score at Watch.", false)
+    DIARRHEA(59, "Diarrhea keeps the score at Observe until a normal stool is logged.", false),
+    VERY_POOR_APPETITE(59, "Very poor appetite keeps the score at Observe.", false)
 }
 
 /** One scored day for one pet. [score] is null when none of the daily checks were logged. */
@@ -91,7 +91,7 @@ internal data class WellnessSummary(
 internal fun wellnessBand(score: Int): WellnessBand = when {
     score >= 80 -> WellnessBand.THRIVING
     score >= 60 -> WellnessBand.FAIR
-    score >= 40 -> WellnessBand.WATCH
+    score >= 40 -> WellnessBand.OBSERVE
     else -> WellnessBand.NEEDS_ATTENTION
 }
 

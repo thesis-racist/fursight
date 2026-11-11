@@ -129,8 +129,10 @@ private fun StreakChip(days: Int) {
                 tint = if (active) FursightTheme.colors.warning else colors.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(19.dp)
             )
-            Text(days.toString(), style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            // A bare "0" reads as failure; an empty streak invites the first day instead.
+            Text(if (active) days.toString() else "Start", style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (active) colors.onSurface else colors.onSurfaceVariant)
         }
     }
 }

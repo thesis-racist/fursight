@@ -48,6 +48,7 @@ import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
 import com.thesis.fursight.feature.dashboard.presentation.state.CareBadge
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
 import com.thesis.fursight.feature.dashboard.presentation.state.OwnerCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.careBand
@@ -58,7 +59,8 @@ internal fun CareTrophyCard(
     owner: OwnerCareScore,
     badges: Set<CareBadge>,
     pets: List<Pet>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nextStep: CareQuest? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = careBandColor(owner.band)
@@ -111,11 +113,18 @@ internal fun CareTrophyCard(
                                 maxLines = 1)
                         }
                     }
+                    // Point at the next action, not at a tier name: "39 points to Needs
+                    // consistency" told owners where they were short, not what to do.
                     Text(
-                        owner.nextBand?.let { "${owner.pointsToNextBand} points to ${it.label}" }
-                            ?: "Top tier reached. Keep it up!",
+                        when {
+                            owner.nextBand == null -> "Top tier reached. Keep it up!"
+                            nextStep != null -> "Next: ${nextStep.title.replaceFirstChar { it.lowercase() }}"
+                            else -> "${owner.pointsToNextBand} points to the next tier"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Text("7 days", style = MaterialTheme.typography.labelMedium,

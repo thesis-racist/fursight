@@ -21,7 +21,7 @@ internal enum class CarePriority(val sectionTitle: String) {
  * How strongly a concern should be shown. A single off day is something to watch (amber);
  * only a serious sign, a sign that repeats on another day, or several signs at once is urgent (red).
  */
-internal enum class ConcernLevel { WATCH, URGENT }
+internal enum class ConcernLevel { OBSERVE, URGENT }
 
 internal data class PetCareCardState(
     val pet: Pet,
@@ -41,7 +41,7 @@ internal data class PetCareCardState(
     val statusTitle: String get() = when {
         priority != CarePriority.ATTENTION -> priority.sectionTitle
         isUrgent -> "Needs a closer look"
-        else -> "Worth watching"
+        else -> "Observe"
     }
 }
 
@@ -50,7 +50,7 @@ private data class CareSignal(
     val detail: String,
     val sourceLogId: String?,
     val recommendation: String,
-    val level: ConcernLevel = ConcernLevel.WATCH
+    val level: ConcernLevel = ConcernLevel.OBSERVE
 )
 
 /** A sign seen again within this many days is a pattern, not a one-off. */
@@ -66,6 +66,24 @@ private fun recursOnAnotherDay(
 ): Boolean = history.any {
     it.type == latest.type && it.categoryCode in codes && it.date != latest.date &&
         !it.date.isBefore(latest.date.minusDays(RECURRENCE_WINDOW_DAYS)) && !it.date.isAfter(latest.date)
+}
+
+/**
+ * Names what is off instead of a generic "Check in", so the headline matches the status chip:
+ * an Observe concern is "a little off", an urgent one "needs a closer look".
+ */
+internal fun concernHeadline(name: String, type: LogType?, level: ConcernLevel): String {
+    val subject = when (type) {
+        LogType.STOOL -> "$name's stool"
+        LogType.APPETITE -> "$name's appetite"
+        else -> null
+    }
+    return when {
+        level == ConcernLevel.URGENT && subject != null -> "$subject needs a closer look"
+        level == ConcernLevel.URGENT -> "$name needs a closer look"
+        subject != null -> "$subject is a little off"
+        else -> "$name seems a little off"
+    }
 }
 
 internal fun prioritizePetsForCare(
@@ -165,7 +183,7 @@ internal fun prioritizePetsForCare(
                             log.id,
                             "${pet.name} has barely eaten. Offer a favourite food, keep an eye on " +
                                 "water intake, and contact your vet if it continues.",
-                            if (recurring) ConcernLevel.URGENT else ConcernLevel.WATCH
+                            if (recurring) ConcernLevel.URGENT else ConcernLevel.OBSERVE
                         )
                     }
                     "LOW" -> CareSignal(
@@ -187,7 +205,7 @@ internal fun prioritizePetsForCare(
                             log.id,
                             "Let ${pet.name} rest with water nearby. Contact your vet if the " +
                                 "tiredness lasts more than a day or comes with other changes.",
-                            if (recurring) ConcernLevel.URGENT else ConcernLevel.WATCH
+                            if (recurring) ConcernLevel.URGENT else ConcernLevel.OBSERVE
                         )
                     }
                     "FEAR", "ANXIETY", "ANGER" ->
@@ -245,7 +263,8 @@ internal fun prioritizePetsForCare(
                 headline = if (highestConcern === weightConcern) {
                     "Review ${pet.name}'s weight"
                 } else {
-                    "Check in on ${pet.name}"
+                    concernHeadline(pet.name, history.firstOrNull { it.id == highestConcern.sourceLogId }?.type,
+                        highestConcern.level)
                 },
                 detail = highestConcern.detail,
                 sortScore = highestConcern.score,
