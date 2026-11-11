@@ -71,6 +71,10 @@ test("overview lists every pet briefly, most in need of attention first", () => 
   const context = messages[1].content;
   assert.match(context, /Current scope: Household overview/);
   assert.match(context, /All 3 of their pets/);
+  assert.match(context, /The owner's pets are exactly: Cardo, Luna, Mochi\./);
+  // The household example uses placeholders only, so a copied answer cannot invent real-looking pets.
+  assert.match(messages[0].content, /PET_A/);
+  assert.doesNotMatch(messages[0].content, /Mochi and Kobe/);
   assert.ok(context.indexOf("Cardo") < context.indexOf("Luna"));
   assert.ok(context.indexOf("Luna") < context.indexOf("Mochi"));
   assert.match(
