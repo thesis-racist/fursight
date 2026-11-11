@@ -58,23 +58,59 @@ class PhiRemoteDataSource(
         }
     }
 
+    /**
+     * Conversations with what the history screen needs to organise them: the pets they were
+     * about, the latest reply as a preview and the message count, in one request (PostgREST
+     * embeds the owner's own messages under RLS). If that richer request fails, the plain
+     * list is loaded instead so history never disappears.
+     */
     suspend fun getConversations(): Result<List<ChatConversation>> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = restUrl("chat_conversations")
-                .newBuilder()
-                .addQueryParameter("select", "id,title,last_message_at")
-                .addQueryParameter("order", "last_message_at.desc")
-                .addQueryParameter("limit", "100")
-                .build()
-            val rows = JSONArray(executeRaw(authorizedRequest(url.toString()).get().build()))
-            (0 until rows.length()).map { index ->
-                val row = rows.getJSONObject(index)
-                ChatConversation(
-                    id = row.getString("id"),
-                    title = row.getString("title"),
-                    lastMessageAt = row.getString("last_message_at")
-                )
+            runCatching { loadConversations(detailed = true) }
+                .getOrElse { loadConversations(detailed = false) }
+        }
+    }
+
+    private fun loadConversations(detailed: Boolean): List<ChatConversation> {
+        val url = restUrl("chat_conversations").newBuilder()
+            .addQueryParameter(
+                "select",
+                if (detailed) {
+                    "id,title,last_message_at," +
+                        "latest:chat_messages(content,role)," +
+                        "pets:chat_messages(context_pet_ids)"
+                } else {
+                    "id,title,last_message_at"
+                }
+            )
+            .addQueryParameter("order", "last_message_at.desc")
+            .addQueryParameter("limit", "100")
+            .apply {
+                if (detailed) {
+                    addQueryParameter("latest.order", "created_at.desc")
+                    addQueryParameter("latest.limit", "1")
+                }
             }
+            .build()
+        val rows = JSONArray(executeRaw(authorizedRequest(url.toString()).get().build()))
+        return (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            val petRows = row.optJSONArray("pets")
+            ChatConversation(
+                id = row.getString("id"),
+                title = row.getString("title"),
+                lastMessageAt = row.getString("last_message_at"),
+                petIds = petRows?.let { messages ->
+                    (0 until messages.length()).flatMap { i ->
+                        messages.optJSONObject(i)?.optJSONArray("context_pet_ids")
+                            ?.let { ids -> (0 until ids.length()).map(ids::getString) }
+                            .orEmpty()
+                    }.distinct()
+                }.orEmpty(),
+                preview = row.optJSONArray("latest")?.optJSONObject(0)
+                    ?.optString("content")?.takeIf { it.isNotBlank() },
+                messageCount = petRows?.length() ?: 0
+            )
         }
     }
 

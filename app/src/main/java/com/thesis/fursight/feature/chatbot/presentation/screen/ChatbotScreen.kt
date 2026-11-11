@@ -161,7 +161,8 @@ fun ChatbotScreen(
                 }
             },
             onRename = vm::renameConversation,
-            onDelete = vm::deleteConversation
+            onDelete = vm::deleteConversation,
+            pets = pets
         )
         return
     }

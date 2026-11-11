@@ -3,7 +3,13 @@ package com.thesis.fursight.feature.chatbot.domain.model
 data class ChatConversation(
     val id: String,
     val title: String,
-    val lastMessageAt: String
+    val lastMessageAt: String,
+    /** Every pet that was in context at any point of the conversation. */
+    val petIds: List<String> = emptyList(),
+    /** The latest reply, for a one-glance preview; null when it could not be loaded. */
+    val preview: String? = null,
+    /** Messages in the conversation (questions and replies); 0 when unknown. */
+    val messageCount: Int = 0
 )
 
 data class ChatReply(
