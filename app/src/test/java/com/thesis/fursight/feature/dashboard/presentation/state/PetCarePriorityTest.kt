@@ -233,7 +233,9 @@ class PetCarePriorityTest {
         val card = prioritizePetsForCare(listOf(pet), logs, today).single()
 
         assertTrue(card.isUrgent)
-        assertEquals("Needs a closer look", card.statusTitle)
+        // The chip reads the pet's state; an urgent concern makes the state urgent.
+        assertEquals(PetHealthState.URGENT, card.health?.state)
+        assertEquals("Contact your vet", card.statusTitle)
         assertEquals("Bella's stool needs a closer look", card.headline)
         assertEquals("Diarrhea has been logged on more than one day.", card.detail)
     }

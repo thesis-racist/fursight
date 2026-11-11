@@ -33,7 +33,7 @@ import com.thesis.fursight.feature.dashboard.presentation.state.WellnessWindow
 import com.thesis.fursight.feature.dashboard.presentation.state.careStreak
 import com.thesis.fursight.feature.dashboard.presentation.state.earnedBadges
 import com.thesis.fursight.feature.dashboard.presentation.state.ownerCareScore
-import com.thesis.fursight.feature.dashboard.presentation.state.petMood
+import com.thesis.fursight.feature.dashboard.presentation.components.moodState
 import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowHomeSkeleton
 import java.time.LocalDate
 
@@ -90,8 +90,9 @@ internal fun HomeScreen(
     val badges = remember(pets, ownerCare, streak, logs, upcomingCare, today) {
         earnedBadges(pets, ownerCare, streak, logs, upcomingCare, today)
     }
-    val moodByPetId = remember(pets, logs, upcomingCare, today, weightRangeForPet) {
-        pets.associate { pet -> pet.id to petMood(pet, logs, today, upcomingCare, weightRangeForPet(pet)) }
+    // The mood face reads the same tone as the card colour and chip (one health source).
+    val moodByPetId = remember(careCards) {
+        careCards.mapNotNull { card -> card.health?.let { card.pet.id to it.moodState() } }.toMap()
     }
     val quests = remember(careCards, upcomingCare, today, logs, ownerCare) {
         buildCareQuests(

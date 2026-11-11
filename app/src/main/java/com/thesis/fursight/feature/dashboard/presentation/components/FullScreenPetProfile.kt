@@ -261,6 +261,7 @@ internal fun FullScreenPetProfile(
                             }
                         },
                         careScore = petCare,
+                        tone = currentCare.health,
                         showCareDetails = showCareDetails,
                         onToggleCareDetails = { showCareDetails = !showCareDetails },
                         modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-12).dp)

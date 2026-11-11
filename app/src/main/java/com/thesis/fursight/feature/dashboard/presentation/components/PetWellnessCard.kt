@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.dashboard.presentation.state.DAILY_CHECK_COUNT
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareScore
+import com.thesis.fursight.feature.dashboard.presentation.state.PetTone
+import com.thesis.fursight.feature.dashboard.presentation.state.ToneGrade
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessFactor
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessSummary
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessWindow
@@ -69,7 +71,8 @@ internal fun PetWellnessCard(
     careScore: PetCareScore,
     showCareDetails: Boolean,
     onToggleCareDetails: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tone: PetTone? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val status = FursightTheme.colors
@@ -142,6 +145,7 @@ internal fun PetWellnessCard(
             gateText(summary)?.let {
                 Note(text = it, container = colors.surfaceContainerHigh, content = colors.onSurfaceVariant)
             }
+            tone?.let { ToneStrip(it) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 WellnessFactor.entries.forEach { factor ->
                     FactorChip(
@@ -281,6 +285,54 @@ private fun FactorChip(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/**
+ * Fourteen days of graded colour, oldest on the left, with today's state beside it. This is
+ * where the live colour comes from: a pet drifting from green to lime shows the days that did it.
+ */
+@Composable
+private fun ToneStrip(tone: PetTone) {
+    val colors = MaterialTheme.colorScheme
+    val stateColor = toneColor(tone)
+    val stateText = tone.state.label + (tone.driver?.let { " · ${it.label.lowercase()}" } ?: "")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Last 14 days", style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Surface(shape = RoundedCornerShape(50), color = stateColor.copy(alpha = 0.16f)) {
+                Text(stateText, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().semantics {
+                contentDescription = "Last 14 days of health colour. Today: $stateText"
+            },
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            tone.days.reversed().forEachIndexed { index, grade ->
+                val isToday = index == tone.days.lastIndex
+                Box(
+                    Modifier.weight(1f).height(if (isToday) 16.dp else 12.dp)
+                        .align(Alignment.Bottom)
+                        .background(
+                            grade?.let { toneColor(gradeTone(it)) } ?: colors.surfaceContainerHigh,
+                            RoundedCornerShape(4.dp)
+                        )
+                )
+            }
+        }
+    }
+}
+
+private fun gradeTone(grade: ToneGrade): Int = when (grade) {
+    ToneGrade.GREEN -> 92
+    ToneGrade.LIME -> 72
+    ToneGrade.AMBER -> 52
+    ToneGrade.ORANGE -> 35
+    ToneGrade.RED -> 10
 }
 
 private fun unloggedLabel(factor: WellnessFactor): String =

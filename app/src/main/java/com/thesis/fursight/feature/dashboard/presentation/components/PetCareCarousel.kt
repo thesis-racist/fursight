@@ -1,5 +1,7 @@
 package com.thesis.fursight.feature.dashboard.presentation.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -137,11 +139,13 @@ internal fun PetCareCard(
     mood: PetMoodState? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = careAccent(card)
+    // Animated so a new log visibly shifts the colour (green slowly toward lime, and back).
+    val accent by animateColorAsState(careAccent(card), tween(600), label = "Pet tone")
     val hasPhoto = !card.pet.imageUri.isNullOrBlank()
     val headlineColor = if (hasPhoto) FursightTheme.colors.onImage else colors.onSurface
     val detailColor = if (hasPhoto) FursightTheme.colors.onImage.copy(alpha = 0.9f) else colors.onSurfaceVariant
-    val isAttentionCue = card.priority != CarePriority.ON_TRACK
+    val isAttentionCue = card.isAttentionCue
+    val faceState = card.health?.moodState() ?: mood
     val pulse = careHintPulseState(enabled && isAttentionCue)
 
     Surface(
@@ -256,9 +260,13 @@ internal fun PetCareCard(
                     }
                 }
                     Spacer(modifier = Modifier.weight(1f))
-                    mood?.let { state ->
+                    faceState?.let { state ->
                         Surface(shape = CircleShape, color = colors.surface.copy(alpha = 0.96f)) {
-                            PetMoodFace(state = state, modifier = Modifier.padding(3.dp))
+                            PetMoodFace(
+                                state = state,
+                                modifier = Modifier.padding(3.dp),
+                                color = if (card.health != null) accent else moodColor(state.mood)
+                            )
                         }
                     }
                 }
@@ -373,8 +381,17 @@ internal fun careAccent(priority: CarePriority): Color {
     }
 }
 
-/** Card accent on the urgency scale: amber for something to watch, red only when it is urgent. */
+/**
+ * Card accent: the pet's live tone colour, so the card, chip and face share one health signal.
+ * Falls back to the urgency scale only for a card built without a tone.
+ */
 @Composable
-internal fun careAccent(card: PetCareCardState): Color =
-    if (card.priority == CarePriority.ATTENTION && !card.isUrgent) FursightTheme.colors.warning
-    else careAccent(card.priority)
+internal fun careAccent(card: PetCareCardState): Color = when {
+    card.health != null -> toneColor(card.health)
+    card.priority == CarePriority.ATTENTION && !card.isUrgent -> FursightTheme.colors.warning
+    else -> careAccent(card.priority)
+}
+
+/** Only states that ask the owner to look pulse; a pet that is simply unlogged stays calm. */
+internal val PetCareCardState.isAttentionCue: Boolean
+    get() = health?.state?.needsLook ?: (priority != CarePriority.ON_TRACK)

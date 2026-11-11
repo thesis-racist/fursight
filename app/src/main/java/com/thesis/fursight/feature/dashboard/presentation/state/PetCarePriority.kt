@@ -34,11 +34,13 @@ internal data class PetCareCardState(
     val weightAssessment: PetWeightAssessment? = null,
     // Actionable guidance for an ATTENTION pet ("Needs a closer look"); null otherwise.
     val recommendation: String? = null,
-    val concernLevel: ConcernLevel? = null
+    val concernLevel: ConcernLevel? = null,
+    /** The pet's tone and state: the one health signal every chip, colour and face reads. */
+    val health: PetTone? = null
 ) {
-    val isUrgent: Boolean get() = concernLevel == ConcernLevel.URGENT
+    val isUrgent: Boolean get() = concernLevel == ConcernLevel.URGENT || health?.state == PetHealthState.URGENT
 
-    val statusTitle: String get() = when {
+    val statusTitle: String get() = health?.state?.label ?: when {
         priority != CarePriority.ATTENTION -> priority.sectionTitle
         isUrgent -> "Needs a closer look"
         else -> "Observe"
@@ -301,6 +303,13 @@ internal fun prioritizePetsForCare(
                 weightAssessment = weightAssessment
             )
         }
+    }.map { card ->
+        card.copy(
+            health = petTone(
+                card.pet, historyByPet[card.pet.id].orEmpty(), today, upcomingCare,
+                weightRangeForPet(card.pet), card.concernLevel.takeIf { card.priority == CarePriority.ATTENTION }
+            )
+        )
     }.sortedWith(
         compareByDescending<PetCareCardState> { it.sortScore }
             .thenBy { it.pet.name.lowercase() }

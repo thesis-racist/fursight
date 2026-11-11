@@ -29,7 +29,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import androidx.compose.ui.graphics.lerp
 import com.thesis.fursight.feature.dashboard.presentation.state.CareBand
+import com.thesis.fursight.feature.dashboard.presentation.state.PetHealthState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetTone
 import com.thesis.fursight.feature.dashboard.presentation.state.PetMood
 import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessBand
@@ -47,6 +50,54 @@ internal fun wellnessBandColor(band: WellnessBand?): Color {
         null -> status.neutral
     }
 }
+
+/**
+ * The pet's live health colour. The tone (0-100) slides smoothly along green, lime, yellow,
+ * amber, orange and red (interpolated in Oklab by Compose's [lerp]), so a pet slowly turning
+ * from green to lime is visible. Low confidence (silent days) fades the colour toward grey:
+ * grey means "unknown", never "fine".
+ */
+@Composable
+@ReadOnlyComposable
+internal fun toneColor(tone: Int?, confidence: Float = 1f): Color {
+    val status = FursightTheme.colors
+    val dark = status.isDark
+    val stops = listOf(
+        100 to status.success,
+        80 to if (dark) Color(0xFFB5D77A) else Color(0xFF7CB342),
+        62 to if (dark) Color(0xFFF2D06B) else Color(0xFFD9A400),
+        45 to status.warning,
+        25 to if (dark) Color(0xFFF4A574) else Color(0xFFE0682A),
+        10 to status.attention
+    )
+    val value = tone ?: return status.neutral
+    val color = when {
+        value >= stops.first().first -> stops.first().second
+        value <= stops.last().first -> stops.last().second
+        else -> {
+            val upper = stops.last { it.first >= value }
+            val lower = stops.first { it.first <= value }
+            if (upper.first == lower.first) upper.second
+            else lerp(lower.second, upper.second, (value - lower.first).toFloat() / (upper.first - lower.first))
+        }
+    }
+    return lerp(status.neutral, color, confidence.coerceIn(0f, 1f))
+}
+
+@Composable
+@ReadOnlyComposable
+internal fun toneColor(tone: PetTone?): Color = toneColor(tone?.tone, tone?.confidence ?: 1f)
+
+/** The face follows the state, so it can never look sad while the colour says fine. */
+internal fun moodForState(state: PetHealthState): PetMood = when (state) {
+    PetHealthState.THRIVING -> PetMood.HAPPY
+    PetHealthState.STEADY, PetHealthState.RECOVERING -> PetMood.SMILE
+    PetHealthState.DRIFTING, PetHealthState.OBSERVE -> PetMood.NEUTRAL
+    PetHealthState.CONCERN, PetHealthState.URGENT -> PetMood.SAD
+    PetHealthState.QUIET -> PetMood.UNKNOWN
+}
+
+internal fun PetTone.moodState(): PetMoodState = PetMoodState(moodForState(state), tone)
 
 /**
  * Care is owner effort, not pet health, so it never borrows the health warning colours:
@@ -156,8 +207,12 @@ internal fun ScoreRingNumber(
 
 /** The pet's mood face: a ring for the score and a hand-drawn face for the mood. */
 @Composable
-internal fun PetMoodFace(state: PetMoodState, modifier: Modifier = Modifier, size: Dp = 58.dp) {
-    val color = moodColor(state.mood)
+internal fun PetMoodFace(
+    state: PetMoodState,
+    modifier: Modifier = Modifier,
+    size: Dp = 58.dp,
+    color: Color = moodColor(state.mood)
+) {
     val ink = MaterialTheme.colorScheme.onSurface
     val description = moodDescription(state)
     ScoreRing(
