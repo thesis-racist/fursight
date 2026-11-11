@@ -1,6 +1,9 @@
 # Pet Tone and State: Draft Spec
 
-Status: DRAFT for discussion. Nothing here is implemented. Numbers are starting values to be tuned.
+Status: Implemented 2026-11-11 in `feature/dashboard/presentation/state/PetTone.kt` and
+`supabase/functions/pet-care-chat/healthState.ts`. Numbers are starting values to be tuned with the adviser.
+Implementation notes: Drifting and Recovering also require two moves in a row (one bad day is only a nudge);
+hysteresis is applied on the tone (4 points) rather than as a 2-day delay, so the colour stays live.
 
 ## 1. Purpose
 
