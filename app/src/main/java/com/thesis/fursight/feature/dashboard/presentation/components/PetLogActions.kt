@@ -154,7 +154,7 @@ internal fun PetLogUpdateSheet(
                 )
                 LogCategoryTile(
                     title = "Stool", subtitle = "Condition & changes", icon = Icons.Rounded.Pets,
-                    accent = colors.error, suggested = suggestedType == LogType.STOOL,
+                    accent = colors.secondary, suggested = suggestedType == LogType.STOOL,
                     onClick = { onCategorySelected(ProfileQuickLogType.Stool) },
                     modifier = Modifier.weight(1f)
                 )

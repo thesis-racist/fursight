@@ -27,4 +27,20 @@ class PetLogTimelineTextTest {
         assertEquals("Diarrhea", logHeadline(log))
         assertEquals("Happened after changing food", logNotePreview(log))
     }
+
+    @Test
+    fun `old appetite rows hide the generated score of any level`() {
+        listOf("Good (4/5)", "Very good (5/5)", "Normal (3/5)", "Very poor (1/5)").forEach { note ->
+            val log = testLog(type = LogType.APPETITE, categoryCode = "GOOD", note = note)
+            assertNull(note, logNotePreview(log))
+        }
+    }
+
+    @Test
+    fun `new appetite rows show only the user's own note`() {
+        val log = testLog(type = LogType.APPETITE, categoryCode = "LOW", note = "Low • Ate half")
+
+        assertEquals("Low", logHeadline(log))
+        assertEquals("Ate half", logNotePreview(log))
+    }
 }

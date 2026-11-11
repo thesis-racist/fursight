@@ -201,8 +201,12 @@ internal fun dailyWellness(
     )
     val checks = listOfNotNull(appetite, stool, energy).size
     val points = (factors.values.sum() * 100.0 / (FACTOR_COUNT * FACTOR_MAX)).roundToInt()
+    // Points and the amber flags follow the latest log, so a normal stool resolves diarrhea.
+    // Blood is different: if it was logged at any time that day the day stays red, so a
+    // normal evening stool can never hide blood seen that morning.
+    val bloodToday = dayLogs.any { it.type == LogType.STOOL && it.categoryCode == "BLOOD_PRESENT" }
     val redFlag = when {
-        stool?.categoryCode == "BLOOD_PRESENT" -> RedFlag.BLOOD_IN_STOOL
+        bloodToday -> RedFlag.BLOOD_IN_STOOL
         stool?.categoryCode == "DIARRHEA" -> RedFlag.DIARRHEA
         appetite?.categoryCode == "VERY_POOR" -> RedFlag.VERY_POOR_APPETITE
         else -> null

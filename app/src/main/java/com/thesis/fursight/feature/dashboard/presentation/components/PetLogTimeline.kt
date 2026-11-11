@@ -55,10 +55,10 @@ import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Species
-import com.thesis.fursight.core.ui.logging.appetiteIconFromNote
+import com.thesis.fursight.core.ui.logging.appetiteIcon
 import com.thesis.fursight.core.ui.logging.energyEmotionIcon
 import com.thesis.fursight.core.ui.logging.formatLogTime
-import com.thesis.fursight.core.ui.logging.stoolIconFromNote
+import com.thesis.fursight.core.ui.logging.stoolIcon
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -129,8 +129,8 @@ internal fun PetLogTimelineCard(
     )
     val icon = if (isScheduledCareOutcome(log)) Icons.Rounded.EventRepeat else logTypeIcon(log.type)
     val iconRes = when (log.type) {
-        LogType.APPETITE -> appetiteIconFromNote(log.note)
-        LogType.STOOL -> stoolIconFromNote(log.note)
+        LogType.APPETITE -> appetiteIcon(log.categoryCode, log.note)
+        LogType.STOOL -> stoolIcon(log.categoryCode, log.note)
         LogType.ENERGY -> energyEmotionIcon(log.categoryCode, log.note, petSpecies)
         else -> null
     }
@@ -326,7 +326,9 @@ internal fun logNotePreview(log: LogEntry): String? {
         return raw.lineSequence().drop(1).joinToString(" ").trim().ifBlank { null }
     }
     if (log.type == LogType.WEIGHT && raw.contains(Regex("^\\d+(?:\\.\\d+)?\\s*kg$", RegexOption.IGNORE_CASE))) return null
-    if (raw.matches(Regex("^(Normal|Poor|Very poor|Low|High) \\(\\d/5\\)$", RegexOption.IGNORE_CASE))) return null
+    // Older appetite rows stored "Good (4/5)": the scale disagreed with the Wellness Score,
+    // so the generated label is hidden and the headline (from category_code) is shown alone.
+    if (raw.matches(Regex("^[A-Za-z ]+ \\(\\d/5\\)$"))) return null
     if (log.type == LogType.ENERGY && raw.endsWith("(dog)", ignoreCase = true)) return null
     if (log.type == LogType.ENERGY && raw.endsWith("(cat)", ignoreCase = true)) return null
     return raw

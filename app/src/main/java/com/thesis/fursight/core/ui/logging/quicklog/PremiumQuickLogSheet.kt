@@ -71,8 +71,20 @@ internal fun PremiumQuickLogSheet(
     var vaccineAction by remember { mutableStateOf(VaccineLogAction.VACCINATED) }
     var weight by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    val canSave = category != QuickLogCategory.WEIGHT ||
-        (weight.trim().toDoubleOrNull()?.let { it > 0.0 } == true)
+    // Nothing is pre-chosen: a one-tap save must never record a healthy value the owner did not pick.
+    var picked by remember { mutableStateOf(false) }
+    val needsPick = category == QuickLogCategory.EMOTION ||
+        category == QuickLogCategory.APPETITE || category == QuickLogCategory.STOOL
+    val canSave = when (category) {
+        QuickLogCategory.WEIGHT -> weight.trim().toDoubleOrNull()?.let { it > 0.0 } == true
+        else -> !needsPick || picked
+    }
+    val pickedLabel = when (category) {
+        QuickLogCategory.EMOTION -> emotion.label
+        QuickLogCategory.APPETITE -> appetite.label
+        QuickLogCategory.STOOL -> stool.label
+        else -> null
+    }
     val categoryName = when (category) {
         QuickLogCategory.EMOTION -> "Energy & mood"
         QuickLogCategory.APPETITE -> "Appetite"
@@ -160,13 +172,16 @@ internal fun PremiumQuickLogSheet(
                 )
                 when (category) {
                     QuickLogCategory.EMOTION -> EmotionSwipeSelector(
-                        pet = pet, selectedEmotion = emotion, onSelectedEmotion = { emotion = it }
+                        pet = pet, selectedEmotion = emotion, onSelectedEmotion = { emotion = it },
+                        onPick = { picked = true }
                     )
                     QuickLogCategory.APPETITE -> AppetiteSwipeSelector(
-                        selected = appetite, onSelected = { appetite = it }
+                        selected = appetite, onSelected = { appetite = it },
+                        onPick = { picked = true }
                     )
                     QuickLogCategory.STOOL -> StoolSwipeSelector(
-                        selected = stool, onSelected = { stool = it }
+                        selected = stool, onSelected = { stool = it },
+                        onPick = { picked = true }
                     )
                     QuickLogCategory.WEIGHT -> OutlinedTextField(
                         value = weight,
@@ -232,8 +247,13 @@ internal fun PremiumQuickLogSheet(
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null)
                     Text(
-                        if (category == QuickLogCategory.VACCINE &&
-                            vaccineAction == VaccineLogAction.VACCINATED) "Choose vaccine" else "Save update",
+                        when {
+                            category == QuickLogCategory.VACCINE &&
+                                vaccineAction == VaccineLogAction.VACCINATED -> "Choose vaccine"
+                            needsPick && !picked -> "Swipe or tap to choose"
+                            pickedLabel != null -> "Save · $pickedLabel"
+                            else -> "Save update"
+                        },
                         modifier = Modifier.padding(start = 7.dp)
                     )
                 }

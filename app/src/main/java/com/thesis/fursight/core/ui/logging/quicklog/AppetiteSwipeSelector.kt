@@ -1,6 +1,7 @@
 package com.thesis.fursight.core.ui.logging.quicklog
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +23,8 @@ import kotlin.math.absoluteValue
 @Composable
 internal fun AppetiteSwipeSelector(
     selected: AppetiteLevel,
-    onSelected: (AppetiteLevel) -> Unit
+    onSelected: (AppetiteLevel) -> Unit,
+    onPick: () -> Unit = {}
 ) {
     val levels = AppetiteLevel.entries
     val initialPage = levels.indexOf(selected).coerceAtLeast(0)
@@ -40,7 +42,10 @@ internal fun AppetiteSwipeSelector(
 
     LaunchedEffect(pagerState.currentPage) {
         val level = levels.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
-        if (level != selected) onSelected(level)
+        if (level != selected) {
+            onSelected(level)
+            onPick()
+        }
     }
 
     Column(
@@ -64,7 +69,10 @@ internal fun AppetiteSwipeSelector(
             AppetiteSwipeCard(
                 level = level,
                 selected = page == pagerState.currentPage,
-                modifier = Modifier.graphicsLayer {
+                modifier = Modifier.clickable(onClickLabel = "Choose ${level.label}") {
+                    onSelected(level)
+                    onPick()
+                }.graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                     this.alpha = alpha
@@ -82,7 +90,7 @@ internal fun AppetiteSwipeSelector(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Swipe left or right to choose appetite level",
+            text = "Swipe to find the level, then tap the card to choose it",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

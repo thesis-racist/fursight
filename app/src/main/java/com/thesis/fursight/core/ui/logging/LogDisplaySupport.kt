@@ -42,7 +42,32 @@ internal fun formatLogDate(log: LogEntry): String =
         log.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
     }
 
-internal fun appetiteIconFromNote(note: String): Int {
+/**
+ * Appetite icon from the stored [categoryCode]. Note text is only a fallback for old rows
+ * without one, so a free-text note such as "good walk" can never change the icon.
+ */
+internal fun appetiteIcon(categoryCode: String?, note: String): Int = when (categoryCode) {
+    "VERY_POOR" -> R.drawable.ic_appetite_very_poor
+    "LOW" -> R.drawable.ic_appetite_low
+    "NORMAL" -> R.drawable.ic_appetite_normal
+    "GOOD" -> R.drawable.ic_appetite_good
+    "VERY_GOOD" -> R.drawable.ic_appetite_very_good
+    else -> appetiteIconFromNote(note)
+}
+
+/** Stool icon from the stored [categoryCode]; note text is only a fallback for old rows. */
+internal fun stoolIcon(categoryCode: String?, note: String): Int = when (categoryCode) {
+    "BLOOD_PRESENT" -> R.drawable.ic_stool_blood
+    "MUCUS_PRESENT" -> R.drawable.ic_stool_mucus
+    "DIARRHEA" -> R.drawable.ic_stool_diarrhea
+    "LOOSE" -> R.drawable.ic_stool_loose
+    "SOFT" -> R.drawable.ic_stool_soft
+    "HARD" -> R.drawable.ic_stool_hard
+    "NORMAL" -> R.drawable.ic_stool_normal
+    else -> stoolIconFromNote(note)
+}
+
+private fun appetiteIconFromNote(note: String): Int {
     val value = note.lowercase()
     return when {
         "very poor" in value -> R.drawable.ic_appetite_very_poor
@@ -54,7 +79,7 @@ internal fun appetiteIconFromNote(note: String): Int {
     }
 }
 
-internal fun stoolIconFromNote(note: String): Int {
+private fun stoolIconFromNote(note: String): Int {
     val value = note.lowercase()
     return when {
         "blood" in value -> R.drawable.ic_stool_blood

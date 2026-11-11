@@ -89,6 +89,22 @@ class WellnessScoreTest {
     }
 
     @Test
+    fun `blood logged earlier in the day stays red after a normal stool`() {
+        val logs = listOf(
+            check(LogType.STOOL, "BLOOD_PRESENT", id = "morning", createdAt = 100L),
+            check(LogType.STOOL, "NORMAL", id = "evening", createdAt = 200L),
+            check(LogType.APPETITE, "GOOD"),
+            check(LogType.ENERGY, "JOY")
+        )
+
+        val day = dailyWellness(pet, today, logs)
+
+        assertEquals(RedFlag.BLOOD_IN_STOOL, day.redFlag)
+        assertEquals(39, day.score)
+        assertEquals("Points still use the latest stool", 5, day.factors[WellnessFactor.STOOL])
+    }
+
+    @Test
     fun `tired energy scores lowest and moods map to energy points`() {
         assertEquals(1, energyPoints("LETHARGIC"))
         assertEquals(2, energyPoints("FEAR"))

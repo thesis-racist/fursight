@@ -322,9 +322,10 @@ internal fun HomeScreen(
                 onSaveAppetite = {
                         appetite,
                         note ->
+                    // The level lives in category_code; the note never carries a score, so
+                    // the timeline cannot show a scale that disagrees with the Wellness Score.
                     val finalNote =
-                        "${appetite.label} " +
-                            "(${appetite.score}/5)" +
+                        appetite.label +
                             noteSuffix(note)
 
                     onAddLog(
