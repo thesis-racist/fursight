@@ -13,7 +13,11 @@ import {
   type PetContext,
 } from "./prompt.ts";
 import { matchPetNameIds } from "./petMatch.ts";
-import { type CheckRow, computePetHealth, type PetHealth } from "./healthState.ts";
+import {
+  type CheckRow,
+  computePetHealth,
+  type PetHealth,
+} from "./healthState.ts";
 
 import { requestSpaceCompletion } from "./provider.ts";
 
@@ -485,6 +489,7 @@ async function loadPetCareContext(
       pets: [],
       logs: [],
       records: [],
+      health: {},
     };
   }
 
@@ -634,7 +639,9 @@ async function loadPetHealth(
         petId: row.pet_id,
         loggedOn: row.logged_on,
         type: row.log_type,
-        categoryCode: typeof row.category_code === "string" ? row.category_code : null,
+        categoryCode: typeof row.category_code === "string"
+          ? row.category_code
+          : null,
         createdAt: typeof row.created_at === "string" ? row.created_at : "",
       }]
       : []
@@ -847,9 +854,7 @@ function toMedicalRecordContext(
     providerName: typeof value.provider_name === "string"
       ? value.provider_name
       : null,
-    nextDueOn: typeof value.next_due_on === "string"
-      ? value.next_due_on
-      : null,
+    nextDueOn: typeof value.next_due_on === "string" ? value.next_due_on : null,
     notes: typeof value.notes === "string" ? value.notes : "",
   };
 }

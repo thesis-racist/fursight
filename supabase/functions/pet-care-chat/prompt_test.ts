@@ -181,18 +181,42 @@ test("each pet carries its health state line and the prompt explains it", () => 
         direction: "FALLING",
         driver: "APPETITE",
         silentDays: 0,
-        days: ["A", "L", "G", "G", "G", "G", "G", "G", "G", "G", "G", "G", "G", "G"],
+        days: [
+          "A",
+          "L",
+          "G",
+          "G",
+          "G",
+          "G",
+          "G",
+          "G",
+          "G",
+          "G",
+          "G",
+          "G",
+          "G",
+          "G",
+        ],
       },
     },
   );
 
   assert.match(messages[0].content, /Drifting: mention the pattern/);
-  assert.match(messages[1].content, /Health state: Drifting \| Direction: falling \| Main driver: appetite/);
+  assert.match(
+    messages[1].content,
+    /Health state: Drifting \| Direction: falling \| Main driver: appetite/,
+  );
   assert.match(messages[1].content, /ALGGGGGGGGGGGG/);
 });
 
 test("a pet without a computed state says so instead of guessing", () => {
-  const messages = buildProviderMessages("How is Kobe doing?", [kobe()], [], [], []);
+  const messages = buildProviderMessages(
+    "How is Kobe doing?",
+    [kobe()],
+    [],
+    [],
+    [],
+  );
 
   assert.match(messages[1].content, /Health state: Not available/);
 });

@@ -149,7 +149,10 @@ const LEVELS: [HealthStateName, number][] = [
   ["URGENT", 0],
 ];
 
-function levelFor(tone: number, previous: HealthStateName | null): HealthStateName {
+function levelFor(
+  tone: number,
+  previous: HealthStateName | null,
+): HealthStateName {
   const raw = LEVELS.find(([, floor]) => tone >= floor)![0];
   const prevLevel: HealthStateName | null = previous === "DRIFTING"
     ? "STEADY"
@@ -184,8 +187,14 @@ export function computePetHealth(
   hasOverdueVaccination = false,
   hasVaccineLog = false,
 ): PetHealth {
-  const petRows = rows.filter((row) => row.petId === pet.id && row.loggedOn <= today);
-  const vaccines = pet.vaccinated && !hasOverdueVaccination ? 5 : pet.vaccinated || hasVaccineLog ? 3 : 1;
+  const petRows = rows.filter((row) =>
+    row.petId === pet.id && row.loggedOn <= today
+  );
+  const vaccines = pet.vaccinated && !hasOverdueVaccination
+    ? 5
+    : pet.vaccinated || hasVaccineLog
+    ? 3
+    : 1;
 
   let tone: number | null = null;
   let amberLock: Daily | null = null;
@@ -200,16 +209,22 @@ export function computePetHealth(
   for (let offset = WINDOW_DAYS - 1; offset >= 0; offset--) {
     const date = shiftDate(today, -offset);
     const dayRows = petRows.filter((row) => row.loggedOn === date);
-    const latest = Object.fromEntries(DAILY.map((type) => [type, latestOf(dayRows, type)])) as Record<
+    const latest = Object.fromEntries(
+      DAILY.map((type) => [type, latestOf(dayRows, type)]),
+    ) as Record<
       Daily,
       CheckRow | undefined
     >;
     const points = Object.fromEntries(
-      DAILY.map((type) => [type, POINTS[type](latest[type]?.categoryCode ?? null)]),
+      DAILY.map((
+        type,
+      ) => [type, POINTS[type](latest[type]?.categoryCode ?? null)]),
     ) as Record<Daily, number>;
     dayPoints.push(points);
 
-    const blood = dayRows.some((row) => row.type === "STOOL" && row.categoryCode === "BLOOD_PRESENT");
+    const blood = dayRows.some((row) =>
+      row.type === "STOOL" && row.categoryCode === "BLOOD_PRESENT"
+    );
     const redFlag = blood
       ? "BLOOD"
       : latest.STOOL?.categoryCode === "DIARRHEA"
@@ -219,10 +234,13 @@ export function computePetHealth(
       : null;
     const cap = redFlag === "BLOOD" ? 39 : redFlag ? 59 : 100;
 
-    const logged = DAILY.map((type) => points[type]).filter((value) => value > 0);
+    const logged = DAILY.map((type) => points[type]).filter((value) =>
+      value > 0
+    );
     let target: number | null = null;
     if (logged.length > 0) {
-      const checks = (logged.reduce((sum, value) => sum + value, 0) / logged.length) * 20;
+      const checks = (logged.reduce((sum, value) =>
+        sum + value, 0) / logged.length) * 20;
       target = Math.round(Math.min(0.8 * checks + 0.2 * vaccines * 20, cap));
     }
     grades.push(target === null ? "-" : grade(target));
@@ -234,7 +252,7 @@ export function computePetHealth(
       if (tone === null) {
         tone = target;
       } else {
-        const alpha = target < tone ? ALPHA_DOWN : ALPHA_UP;
+        const alpha: number = target < tone ? ALPHA_DOWN : ALPHA_UP;
         tone = tone + alpha * (target - tone);
       }
       if (redFlag === "DIARRHEA") amberLock = "STOOL";
@@ -251,21 +269,33 @@ export function computePetHealth(
     } else {
       const current = Math.round(tone);
       const back = tones[tones.length - 1 - SLOPE_DAYS];
-      const slope = back === null || back === undefined ? 0 : current - Math.round(back);
+      const slope = back === null || back === undefined
+        ? 0
+        : current - Math.round(back);
       const t1 = tones[tones.length - 2];
       const t2 = tones[tones.length - 3];
-      const falling = t1 != null && t2 != null && tone < t1 - 0.5 && t1 < t2 - 0.5;
-      const rising = t1 != null && t2 != null && tone > t1 + 0.5 && t1 > t2 + 0.5;
+      const falling = t1 != null && t2 != null && tone < t1 - 0.5 &&
+        t1 < t2 - 0.5;
+      const rising = t1 != null && t2 != null && tone > t1 + 0.5 &&
+        t1 > t2 + 0.5;
       let level = levelFor(current, state);
       observeRun = level === "OBSERVE" ? observeRun + 1 : 0;
-      if (level === "OBSERVE" && observeRun >= OBSERVE_TO_CONCERN_DAYS && slope <= 0) level = "CONCERN";
+      if (
+        level === "OBSERVE" && observeRun >= OBSERVE_TO_CONCERN_DAYS &&
+        slope <= 0
+      ) level = "CONCERN";
       worstRecent = NEEDS_LOOK.has(level) ? 7 : Math.max(0, worstRecent - 1);
       if (silent >= QUIET_AFTER_DAYS) next = "QUIET";
-      else if ((level === "THRIVING" || level === "STEADY") && falling && slope <= -SLOPE_TRIGGER) {
+      else if (
+        (level === "THRIVING" || level === "STEADY") && falling &&
+        slope <= -SLOPE_TRIGGER
+      ) {
         next = "DRIFTING";
       } else if (
-        level !== "URGENT" && level !== "CONCERN" && current < 80 && rising && slope >= SLOPE_TRIGGER &&
-        worstRecent > 0 && state !== null && (NEEDS_LOOK.has(state) || state === "RECOVERING")
+        level !== "URGENT" && level !== "CONCERN" && current < 80 && rising &&
+        slope >= SLOPE_TRIGGER &&
+        worstRecent > 0 && state !== null &&
+        (NEEDS_LOOK.has(state) || state === "RECOVERING")
       ) {
         next = "RECOVERING";
       } else next = level;
@@ -276,18 +306,21 @@ export function computePetHealth(
   // Concern overrides, mirroring the Android care-priority urgency rules.
   const recentStart = shiftDate(today, -2);
   const recent = petRows.filter((row) => row.loggedOn >= recentStart);
-  const bloodRecently = recent.some((row) => row.type === "STOOL" && row.categoryCode === "BLOOD_PRESENT");
+  const bloodRecently = recent.some((row) =>
+    row.type === "STOOL" && row.categoryCode === "BLOOD_PRESENT"
+  );
   const repeated = DAILY.some((type) => {
     const days = new Set(
-      recent.filter((row) => row.type === type && row.categoryCode === SERIOUS_REPEAT[type]).map((row) =>
-        row.loggedOn
-      ),
+      recent.filter((row) =>
+        row.type === type && row.categoryCode === SERIOUS_REPEAT[type]
+      ).map((row) => row.loggedOn),
     );
     return days.size >= 2;
   });
   const latestConcern = DAILY.some((type) => {
     const latest = latestOf(petRows, type);
-    return latest !== undefined && CONCERN_CODES[type].includes(latest.categoryCode ?? "");
+    return latest !== undefined &&
+      CONCERN_CODES[type].includes(latest.categoryCode ?? "");
   });
   let finalState: HealthStateName = state ?? "QUIET";
   if (bloodRecently || repeated) finalState = "URGENT";
@@ -298,12 +331,20 @@ export function computePetHealth(
   const slope = newest == null || back == null ? 0 : Math.round(newest - back);
   const recentPoints = dayPoints.slice(-5);
   const driverCounts = DAILY.map((type) =>
-    [type, recentPoints.filter((points) => points[type] >= 1 && points[type] <= 2).length] as const
+    [
+      type,
+      recentPoints.filter((points) => points[type] >= 1 && points[type] <= 2)
+        .length,
+    ] as const
   ).filter(([, count]) => count >= 3).sort((a, b) => b[1] - a[1]);
 
   return {
     state: finalState,
-    direction: slope >= SLOPE_TRIGGER ? "RISING" : slope <= -SLOPE_TRIGGER ? "FALLING" : "STEADY",
+    direction: slope >= SLOPE_TRIGGER
+      ? "RISING"
+      : slope <= -SLOPE_TRIGGER
+      ? "FALLING"
+      : "STEADY",
     driver: driverCounts[0]?.[0] ?? null,
     silentDays: newest == null ? WINDOW_DAYS : silent,
     days: grades.reverse(),

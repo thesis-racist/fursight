@@ -151,9 +151,13 @@ function buildContext(
             `Sex: ${pet.sex || "Unknown"}`,
             `Age: ${formatPetAge(pet.birthDateMillis)}`,
             `Weight (kg): ${pet.weightKg ?? "Unknown"}`,
-            `Reproductive status: ${formatReproductiveStatus(pet.reproductiveStatus)}`,
+            `Reproductive status: ${
+              formatReproductiveStatus(pet.reproductiveStatus)
+            }`,
             `Vaccinated (profile flag): ${pet.vaccinated ? "Yes" : "No"}`,
-            health[pet.id] ? formatPetHealth(health[pet.id]) : "Health state: Not available",
+            health[pet.id]
+              ? formatPetHealth(health[pet.id])
+              : "Health state: Not available",
             formatPetRecords(
               recordsByPet.get(pet.id) ?? [],
             ),
