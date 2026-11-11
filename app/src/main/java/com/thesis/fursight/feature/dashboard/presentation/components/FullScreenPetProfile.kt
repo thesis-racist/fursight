@@ -53,6 +53,7 @@ import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.core.util.PetWeightStatus
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessFactor
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessWindow
+import com.thesis.fursight.feature.dashboard.presentation.state.DAILY_CHECK_COUNT
 import com.thesis.fursight.feature.dashboard.presentation.state.dailyChecksLogged
 import com.thesis.fursight.feature.dashboard.presentation.state.petCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.wellnessSummary
@@ -391,6 +392,7 @@ internal fun FullScreenPetProfile(
                 PetLogUpdateSheet(
                     petName = currentPet.name,
                     suggestedType = suggestedType,
+                    missingChecks = DAILY_CHECK_COUNT - dailyChecksLogged(currentPet.id, today, petLogs),
                     onDismiss = { showLogSheet = false },
                     onCategorySelected = { selected ->
                         showLogSheet = false

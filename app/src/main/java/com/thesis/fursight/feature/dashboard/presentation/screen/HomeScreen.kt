@@ -15,7 +15,12 @@ import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.logging.EditLogDialog
+import com.thesis.fursight.core.ui.logging.quicklog.AppetiteLevel
+import com.thesis.fursight.core.ui.logging.quicklog.DailyCheckSheet
+import com.thesis.fursight.core.ui.logging.quicklog.DailyCheckStep
+import com.thesis.fursight.core.ui.logging.quicklog.PetEmotion
 import com.thesis.fursight.core.ui.logging.quicklog.QuickLogCategory
+import com.thesis.fursight.core.ui.logging.quicklog.StoolLevel
 import com.thesis.fursight.core.ui.logging.quicklog.PremiumQuickLogSheet
 import com.thesis.fursight.core.ui.logging.quicklog.VaccineLogAction
 import com.thesis.fursight.feature.dashboard.presentation.components.FullScreenPetProfile
@@ -48,6 +53,7 @@ internal fun HomeScreen(
     onSelectPet: (String) -> Unit,
     onUpdatePet: (Pet) -> Unit,
     onAddLog: (LogDraft, () -> Unit) -> Unit,
+    onAddLogs: (List<LogDraft>, (Int) -> Unit) -> Unit = { _, done -> done(0) },
     onUpdateLog: (LogEntry, () -> Unit) -> Unit,
     onDeleteLog: (String) -> Unit,
     onLogsRefresh: () -> Unit,
@@ -76,6 +82,8 @@ internal fun HomeScreen(
         mutableStateOf<QuickLogCategory?>(null)
     }
     var quickLogRespondsToId by remember { mutableStateOf<String?>(null) }
+    var dailyCheckPet by remember { mutableStateOf<Pet?>(null) }
+    var isSavingDailyCheck by remember { mutableStateOf(false) }
     var editingLog by remember {
         mutableStateOf<LogEntry?>(null)
     }
@@ -222,13 +230,17 @@ internal fun HomeScreen(
                 }
             },
             onLogClick = { logType ->
-                if (logType == ProfileQuickLogType.VaccineDeworm) {
+                if (logType == ProfileQuickLogType.DailyCheck) {
+                    dailyCheckPet = latestPet
+                } else if (logType == ProfileQuickLogType.VaccineDeworm) {
                     onSelectPet(latestPet.id)
                     onOpenVaccination(latestPet, "", null, LogType.VACCINE)
                 } else {
                     quickLogPet = latestPet
                     quickLogRespondsToId = null
                     quickLogCategory = when (logType) {
+                        ProfileQuickLogType.DailyCheck -> null
+
                         ProfileQuickLogType.Appetite ->
                             QuickLogCategory.APPETITE
 
@@ -243,6 +255,42 @@ internal fun HomeScreen(
 
                         ProfileQuickLogType.Stool ->
                             QuickLogCategory.STOOL
+                    }
+                }
+            }
+        )
+    }
+
+    dailyCheckPet?.let { pet ->
+        val latestPet = pets.find { it.id == pet.id } ?: pet
+        // Ask only the checks still missing today; the sheet was opened because one was.
+        val steps = remember(latestPet.id, logs, today) {
+            val logged = logs.filter { it.petId == latestPet.id && it.date == today }.map { it.type }.toSet()
+            buildList {
+                if (LogType.APPETITE !in logged) add(DailyCheckStep.APPETITE)
+                if (LogType.STOOL !in logged) add(DailyCheckStep.STOOL)
+                if (LogType.ENERGY !in logged) add(DailyCheckStep.ENERGY)
+            }.ifEmpty { DailyCheckStep.entries }
+        }
+        DailyCheckSheet(
+            pet = latestPet,
+            steps = steps,
+            isSaving = isSavingDailyCheck,
+            onDismiss = { if (!isSavingDailyCheck) dailyCheckPet = null },
+            onSave = { result ->
+                val drafts = listOfNotNull(
+                    result.appetite?.let { appetiteDraft(latestPet, it, "", null, today) },
+                    result.stool?.let { stoolDraft(latestPet, it, "", null, today) },
+                    result.emotion?.let { energyDraft(latestPet, it, "", null, today) }
+                )
+                isSavingDailyCheck = true
+                onAddLogs(drafts) { saved ->
+                    isSavingDailyCheck = false
+                    // A failure keeps the sheet open (the error banner explains it), unless some
+                    // checks were stored: then the sheet closes and a retry asks only the rest.
+                    if (saved > 0) {
+                        dailyCheckPet = null
+                        if (saved == drafts.size) savedMessage = "Daily check saved for ${latestPet.name}"
                     }
                 }
             }
@@ -278,41 +326,8 @@ internal fun HomeScreen(
                 onSaveEmotion = {
                         emotion,
                         note ->
-                    val speciesLabel =
-                        if (
-                            latestPet.species ==
-                                Species.CAT
-                        ) {
-                            "cat"
-                        } else {
-                            "dog"
-                        }
-
-                    val emoji =
-                        if (
-                            latestPet.species ==
-                                Species.CAT
-                        ) {
-                            emotion.catEmoji
-                        } else {
-                            emotion.dogEmoji
-                        }
-
-                    val finalNote =
-                        "$emoji ${emotion.label} " +
-                            "($speciesLabel)" +
-                            noteSuffix(note)
-
                     onAddLog(
-                        LogDraft(
-                            petId = latestPet.id,
-                            date = LocalDate.now(),
-                            type = LogType.ENERGY,
-                            categoryCode =
-                                emotion.name,
-                            note = finalNote,
-                            respondsToLogId = quickLogRespondsToId
-                        )
+                        energyDraft(latestPet, emotion, note, quickLogRespondsToId, LocalDate.now())
                     ) {
                         quickLogPet = null
                         quickLogCategory = null
@@ -323,25 +338,8 @@ internal fun HomeScreen(
                 onSaveAppetite = {
                         appetite,
                         note ->
-                    // The level lives in category_code; the note never carries a score, so
-                    // the timeline cannot show a scale that disagrees with the Wellness Score.
-                    val finalNote =
-                        appetite.label +
-                            noteSuffix(note)
-
                     onAddLog(
-                        LogDraft(
-                            petId = latestPet.id,
-                            date = LocalDate.now(),
-                            type = LogType.APPETITE,
-                            categoryCode =
-                                appetite.name,
-                            numericValue =
-                                appetite.score
-                                    .toDouble(),
-                            note = finalNote,
-                            respondsToLogId = quickLogRespondsToId
-                        )
+                        appetiteDraft(latestPet, appetite, note, quickLogRespondsToId, LocalDate.now())
                     ) {
                         quickLogPet = null
                         quickLogCategory = null
@@ -393,20 +391,8 @@ internal fun HomeScreen(
                 onSaveStool = {
                         stool,
                         note ->
-                    val finalNote =
-                        stool.label +
-                            noteSuffix(note)
-
                     onAddLog(
-                        LogDraft(
-                            petId = latestPet.id,
-                            date = LocalDate.now(),
-                            type = LogType.STOOL,
-                            categoryCode =
-                                stool.name,
-                            note = finalNote,
-                            respondsToLogId = quickLogRespondsToId
-                        )
+                        stoolDraft(latestPet, stool, note, quickLogRespondsToId, LocalDate.now())
                     ) {
                         quickLogPet = null
                         quickLogCategory = null
@@ -448,6 +434,33 @@ internal fun HomeScreen(
             }
         )
     }
+}
+
+/*
+ * One builder per daily check, shared by the single-check sheets and the Daily check, so both
+ * paths store the same structured row (category_code is the value; the note never carries a score).
+ */
+internal fun appetiteDraft(pet: Pet, level: AppetiteLevel, note: String, respondsTo: String?, date: LocalDate) =
+    LogDraft(
+        petId = pet.id, date = date, type = LogType.APPETITE, categoryCode = level.name,
+        numericValue = level.score.toDouble(), note = level.label + noteSuffix(note),
+        respondsToLogId = respondsTo
+    )
+
+internal fun stoolDraft(pet: Pet, level: StoolLevel, note: String, respondsTo: String?, date: LocalDate) =
+    LogDraft(
+        petId = pet.id, date = date, type = LogType.STOOL, categoryCode = level.name,
+        note = level.label + noteSuffix(note), respondsToLogId = respondsTo
+    )
+
+internal fun energyDraft(pet: Pet, emotion: PetEmotion, note: String, respondsTo: String?, date: LocalDate): LogDraft {
+    val isCat = pet.species == Species.CAT
+    val emoji = if (isCat) emotion.catEmoji else emotion.dogEmoji
+    return LogDraft(
+        petId = pet.id, date = date, type = LogType.ENERGY, categoryCode = emotion.name,
+        note = "$emoji ${emotion.label} (${if (isCat) "cat" else "dog"})" + noteSuffix(note),
+        respondsToLogId = respondsTo
+    )
 }
 
 private fun noteSuffix(note: String): String {

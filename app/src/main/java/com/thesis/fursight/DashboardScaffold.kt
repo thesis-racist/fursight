@@ -543,6 +543,7 @@ internal fun DashboardScaffold(
                                 onSelectPet = petsVm::selectPet,
                             onUpdatePet = petsVm::updatePet,
                             onAddLog = logsVm::addLog,
+                            onAddLogs = logsVm::addLogs,
                             onUpdateLog = logsVm::updateLog,
                             onDeleteLog = logsVm::deleteLog,
                             onLogsRefresh = logsVm::loadLogs,
