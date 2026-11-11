@@ -32,6 +32,7 @@ import org.koin.androidx.compose.koinViewModel
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.buildCareQuests
+import com.thesis.fursight.feature.dashboard.presentation.state.orderCardsByHealthState
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestKind
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessWindow
@@ -108,6 +109,8 @@ internal fun HomeScreen(
             ownerCare?.pets?.associate { it.petId to it.score }.orEmpty()
         )
     }
+    // The carousel leads with the pets whose health state most needs attention.
+    val carouselCards = remember(careCards) { orderCardsByHealthState(careCards) }
 
     fun openQuickLog(pet: Pet, category: QuickLogCategory, respondsToId: String? = null) {
         quickLogPet = pet
@@ -158,7 +161,7 @@ internal fun HomeScreen(
                 HomeSkeleton()
             } else {
                 HomeContent(
-                    cards = careCards,
+                    cards = carouselCards,
                     quests = quests,
                     today = today,
                     isCareLoading = isCareLoading,

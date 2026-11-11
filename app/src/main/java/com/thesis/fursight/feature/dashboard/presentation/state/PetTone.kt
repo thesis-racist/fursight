@@ -255,6 +255,31 @@ internal fun petTone(
     )
 }
 
+/**
+ * How urgently a state asks for the owner's attention, most urgent first. Recovering pets
+ * still need watching, and Quiet pets need a check-in, so both come before Steady and Thriving.
+ */
+internal val PetHealthState.attentionRank: Int
+    get() = when (this) {
+        PetHealthState.URGENT -> 0
+        PetHealthState.CONCERN -> 1
+        PetHealthState.OBSERVE -> 2
+        PetHealthState.DRIFTING -> 3
+        PetHealthState.RECOVERING -> 4
+        PetHealthState.QUIET -> 5
+        PetHealthState.STEADY -> 6
+        PetHealthState.THRIVING -> 7
+    }
+
+/**
+ * Orders the Home pet carousel by health state, most urgent first. Pets in the same state
+ * keep their care-priority order (concerns and overdue care first, then name).
+ */
+internal fun orderCardsByHealthState(cards: List<PetCareCardState>): List<PetCareCardState> =
+    cards.withIndex()
+        .sortedWith(compareBy({ it.value.health?.state?.attentionRank ?: PetHealthState.QUIET.attentionRank }, { it.index }))
+        .map { it.value }
+
 /** Full confidence for 0-1 silent days, then fading linearly to [MIN_CONFIDENCE] at 5. */
 internal fun toneConfidence(silentDays: Int): Float = when {
     silentDays <= 1 -> 1f

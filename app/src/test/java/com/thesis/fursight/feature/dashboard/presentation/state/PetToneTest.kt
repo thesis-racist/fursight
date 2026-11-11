@@ -141,4 +141,23 @@ class PetToneTest {
         assertEquals(MIN_CONFIDENCE, toneConfidence(5))
         assertTrue(toneConfidence(3) in MIN_CONFIDENCE..1f)
     }
+
+    @Test
+    fun `the carousel orders pets by how much their state needs attention`() {
+        val thriving = testPet(id = "thriving", name = "A")
+        val urgent = testPet(id = "urgent", name = "B")
+        val quiet = testPet(id = "quiet", name = "C")
+        val observe = testPet(id = "observe", name = "D")
+        val logs = (0..13).flatMap { d -> day(d, "GOOD", "NORMAL", "JOY").map { it.copy(petId = "thriving", id = "t$d${it.id}") } } +
+            testLog(id = "u", petId = "urgent", date = today, type = LogType.STOOL, categoryCode = "BLOOD_PRESENT",
+                numericValue = null) +
+            testLog(id = "o", petId = "observe", date = today, type = LogType.STOOL, categoryCode = "DIARRHEA",
+                numericValue = null)
+        val cards = prioritizePetsForCare(listOf(thriving, urgent, quiet, observe), logs, today)
+
+        val ordered = orderCardsByHealthState(cards)
+
+        assertEquals(listOf("urgent", "observe", "quiet", "thriving"), ordered.map { it.pet.id })
+        assertEquals(PetHealthState.THRIVING, ordered.last().health?.state)
+    }
 }
