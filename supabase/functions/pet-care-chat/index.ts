@@ -13,6 +13,7 @@ import {
   type PetContext,
 } from "./prompt.ts";
 import { matchPetNameIds } from "./petMatch.ts";
+import { type CheckRow, computePetHealth, type PetHealth } from "./healthState.ts";
 
 import { requestSpaceCompletion } from "./provider.ts";
 
@@ -55,6 +56,9 @@ const MAX_LOGS_PER_PET = 40;
 const MAX_LOG_FETCH = 200;
 const MAX_RECORDS = 60;
 const MAX_HISTORY_MESSAGES = 12;
+// Fourteen days of the three daily checks for up to MAX_PETS pets, with room for repeats.
+const HEALTH_WINDOW_DAYS = 14;
+const MAX_HEALTH_ROWS = 1000;
 const DEFAULT_REQUESTS_PER_HOUR = 20;
 
 Deno.serve(async (request) => {
@@ -243,6 +247,7 @@ Deno.serve(async (request) => {
     contextResult.logs,
     contextResult.records,
     historyResult.messages,
+    contextResult.health,
   );
 
   const providerResult = await requestSpaceCompletion({
@@ -427,6 +432,7 @@ async function loadPetCareContext(
     pets: PetContext[];
     logs: LogContext[];
     records: MedicalRecordContext[];
+    health: Record<string, PetHealth>;
   }
   | {
     ok: false;
@@ -586,12 +592,69 @@ async function loadPetCareContext(
       (record): record is MedicalRecordContext => record !== null,
     );
 
+  const health = await loadPetHealth(userClient, pets, logs, records);
+
   return {
     ok: true,
     pets,
     logs,
     records,
+    health,
   };
+}
+
+// The daily checks of the last 14 days, loaded separately from the capped log list so each
+// pet's tone is computed from its full fortnight. Best-effort: on failure the request still
+// answers, only without the health-state line. Codes only; notes are never selected here.
+async function loadPetHealth(
+  userClient: AppClient,
+  pets: PetContext[],
+  logs: LogContext[],
+  records: MedicalRecordContext[],
+): Promise<Record<string, PetHealth>> {
+  if (pets.length === 0) return {};
+  const today = new Date().toISOString().slice(0, 10);
+  const since = new Date(`${today}T00:00:00Z`);
+  since.setUTCDate(since.getUTCDate() - (HEALTH_WINDOW_DAYS - 1));
+
+  const { data, error } = await userClient
+    .from("health_logs")
+    .select("pet_id,logged_on,log_type,category_code,created_at")
+    .in("pet_id", pets.map((pet) => pet.id))
+    .in("log_type", ["APPETITE", "STOOL", "ENERGY"])
+    .gte("logged_on", since.toISOString().slice(0, 10))
+    .limit(MAX_HEALTH_ROWS);
+
+  if (error || !Array.isArray(data)) return {};
+
+  const rows: CheckRow[] = data.filter(isRecord).flatMap((row) =>
+    typeof row.pet_id === "string" && typeof row.logged_on === "string" &&
+      typeof row.log_type === "string"
+      ? [{
+        petId: row.pet_id,
+        loggedOn: row.logged_on,
+        type: row.log_type,
+        categoryCode: typeof row.category_code === "string" ? row.category_code : null,
+        createdAt: typeof row.created_at === "string" ? row.created_at : "",
+      }]
+      : []
+  );
+
+  return Object.fromEntries(
+    pets.map((pet) => [
+      pet.id,
+      computePetHealth(
+        pet,
+        rows,
+        today,
+        records.some((record) =>
+          record.petId === pet.id && record.recordType === "VACCINATION" &&
+          record.nextDueOn !== null && record.nextDueOn < today
+        ),
+        logs.some((log) => log.petId === pet.id && log.type === "VACCINE"),
+      ),
+    ]),
+  );
 }
 
 // Keeps the overall log budget bounded while guaranteeing each pet in context

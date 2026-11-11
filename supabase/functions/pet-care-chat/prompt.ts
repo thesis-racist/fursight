@@ -1,3 +1,5 @@
+import { formatPetHealth, type PetHealth } from "./healthState.ts";
+
 export type PetContext = {
   id: string;
   species: string;
@@ -60,6 +62,16 @@ Trust boundary:
 - Reproductive status, medical records, and recent logs appear only when supplied below. If a field says "Unknown" or "No records on file", do not infer or invent a value for it.
 - Past diagnoses or conditions may appear in the medical records as history. Treat them as background context only. Do not use them to make a new diagnosis, confirm an illness, or prescribe treatment; the safety rules below still apply.
 
+Health state (when a pet has a "Health state" line):
+- It summarises the last 14 days of the pet's structured daily checks, the same signal the owner sees as a colour in the app. Use it to frame your answer and notice patterns; never quote numbers or scores.
+- Thriving or Steady: be relaxed and brief; do not invent concerns.
+- Drifting: mention the pattern and its main driver lightly (for example, appetite has dipped for a few days), without alarm.
+- Observe: be attentive; suggest what to watch or log next.
+- Needs a closer look: be direct; recommend a vet visit if it continues.
+- Contact your vet: be calm and clear; advise contacting a veterinarian soon.
+- Recovering: acknowledge the improvement and ease your tone.
+- Quiet: say there is little recent data and gently suggest a daily check-in; do not guess the pet's current condition.
+
 Safety rules:
 - Do not diagnose diseases.
 - Do not confirm that a pet has a specific illness.
@@ -75,6 +87,7 @@ export function buildProviderMessages(
   logs: LogContext[],
   records: MedicalRecordContext[],
   history: HistoryMessage[],
+  health: Record<string, PetHealth> = {},
 ): ProviderMessage[] {
   return [
     {
@@ -83,7 +96,7 @@ export function buildProviderMessages(
     },
     {
       role: "system",
-      content: buildContext(pets, logs, records),
+      content: buildContext(pets, logs, records, health),
     },
     ...history.map((message) => ({
       role: message.role === "USER" ? "user" as const : "assistant" as const,
@@ -100,6 +113,7 @@ function buildContext(
   pets: PetContext[],
   logs: LogContext[],
   records: MedicalRecordContext[],
+  health: Record<string, PetHealth>,
 ): string {
   const petLabels = new Map(
     pets.map(
@@ -139,6 +153,7 @@ function buildContext(
             `Weight (kg): ${pet.weightKg ?? "Unknown"}`,
             `Reproductive status: ${formatReproductiveStatus(pet.reproductiveStatus)}`,
             `Vaccinated (profile flag): ${pet.vaccinated ? "Yes" : "No"}`,
+            health[pet.id] ? formatPetHealth(health[pet.id]) : "Health state: Not available",
             formatPetRecords(
               recordsByPet.get(pet.id) ?? [],
             ),
