@@ -17,6 +17,9 @@ class WellnessScoreTest {
     private val today = LocalDate.of(2026, 11, 11)
     private val pet = testPet(id = "mochi", name = "Mochi")
 
+    /** The test pet's 8.5 kg sits inside this range, so weight is measured and scores 5. */
+    private val inRange = BreedWeightRange(minimumKg = 5.0, maximumKg = 12.0)
+
     private fun check(type: LogType, code: String, date: LocalDate = today, id: String = "$type-$date-$code",
         createdAt: Long = 100L): LogEntry =
         testLog(id = id, petId = pet.id, date = date, type = type, categoryCode = code,
@@ -41,7 +44,7 @@ class WellnessScoreTest {
     fun `a missing daily check earns zero and caps the day at 79`() {
         val logs = fullDay(today).filterNot { it.type == LogType.ENERGY }
 
-        val day = dailyWellness(pet, today, logs)
+        val day = dailyWellness(pet, today, logs, weightRange = inRange)
 
         assertEquals(80, day.points)
         assertEquals(79, day.score)
@@ -50,7 +53,7 @@ class WellnessScoreTest {
 
     @Test
     fun `one check caps the day at 59 and no checks give no score`() {
-        val one = dailyWellness(pet, today, listOf(check(LogType.APPETITE, "GOOD")))
+        val one = dailyWellness(pet, today, listOf(check(LogType.APPETITE, "GOOD")), weightRange = inRange)
         val none = dailyWellness(pet, today, emptyList())
 
         assertEquals(59, one.score)
@@ -124,6 +127,21 @@ class WellnessScoreTest {
     }
 
     @Test
+    fun `a weight without a breed reference is left out instead of earning full marks`() {
+        assertEquals(NOT_MEASURED, weightPoints(pet, 30.0, null, today))
+
+        val logs = listOf(
+            check(LogType.APPETITE, "LOW"),
+            check(LogType.STOOL, "NORMAL"),
+            check(LogType.ENERGY, "JOY")
+        )
+        val day = dailyWellness(pet, today, logs, weightRange = null)
+
+        // Appetite 2 + stool 5 + energy 5 + vaccines 5 = 17 of 20, weight excluded.
+        assertEquals(85, day.points)
+    }
+
+    @Test
     fun `vaccines are complete partial or none`() {
         val overdue = UpcomingCare("v", pet.id, "Rabies", "VACCINATION", today.minusDays(3))
 
@@ -180,7 +198,7 @@ class WellnessScoreTest {
     fun `today summary keeps the uncapped points for the gate note`() {
         val logs = fullDay(today).filterNot { it.type == LogType.ENERGY }
 
-        val summary = wellnessSummary(pet, WellnessWindow.TODAY, logs, today)
+        val summary = wellnessSummary(pet, WellnessWindow.TODAY, logs, today, weightRange = inRange)
 
         assertEquals(79, summary.score)
         assertEquals(80, summary.uncappedPoints)

@@ -53,6 +53,7 @@ import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.core.util.PetWeightStatus
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessFactor
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessWindow
+import com.thesis.fursight.feature.dashboard.presentation.state.dailyChecksLogged
 import com.thesis.fursight.feature.dashboard.presentation.state.petCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.wellnessSummary
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
@@ -142,6 +143,7 @@ internal fun FullScreenPetProfile(
     val belowTopBarOffset = -(WindowInsets.statusBars.getTop(density) +
         with(density) { PROFILE_TOP_BAR_HEIGHT.roundToPx() })
     val showFindShortcut by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
+    val heroScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     val visibleLogs = remember(petLogs, section, query, dateWindow, type, today) {
         filterPetLogs(petLogs, section, query, dateWindow, type, today)
     }
@@ -160,7 +162,14 @@ internal fun FullScreenPetProfile(
     }
     val sourceLog = petLogs.firstOrNull { it.id == currentCare.sourceLogId }
     val suggestedType = sourceLog?.type
-    var wellnessWindowName by rememberSaveable(currentPet.id) { mutableStateOf(WellnessWindow.TODAY.name) }
+    // Open on Today only once something was logged today; otherwise the card would greet the
+    // owner with an empty "--" even when yesterday showed a concern.
+    var wellnessWindowName by rememberSaveable(currentPet.id) {
+        mutableStateOf(
+            if (dailyChecksLogged(currentPet.id, today, petLogs) > 0) WellnessWindow.TODAY.name
+            else WellnessWindow.WEEK.name
+        )
+    }
     val wellnessWindow = WellnessWindow.valueOf(wellnessWindowName)
     val wellness = remember(currentPet, petLogs, upcomingCare, today, weightRange, wellnessWindow) {
         wellnessSummary(currentPet, wellnessWindow, petLogs, today, upcomingCare, weightRange)
@@ -369,6 +378,8 @@ internal fun FullScreenPetProfile(
             )
             PetProfileTopBar(
                 onBack = onClose,
+                title = currentPet.name,
+                solid = heroScrolledAway,
                 careScore = petCare.score,
                 onCareScoreClick = {
                     showCareDetails = true

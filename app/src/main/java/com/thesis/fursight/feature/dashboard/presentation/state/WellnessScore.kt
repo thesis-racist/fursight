@@ -21,7 +21,9 @@ import kotlin.math.roundToInt
 internal const val MAX_WINDOW_DAYS = 14
 internal const val DAILY_CHECK_COUNT = 3
 private const val FACTOR_MAX = 5
-private const val FACTOR_COUNT = 5
+
+/** A standing factor (weight) that cannot be judged: shown as "–" and left out of the score. */
+internal const val NOT_MEASURED = 0
 
 internal enum class WellnessWindow(val days: Int, val label: String) {
     TODAY(1, "Today"),
@@ -132,13 +134,15 @@ internal fun weightPoints(
     range: BreedWeightRange?,
     date: LocalDate
 ): Int {
-    val weight = weightKg?.takeIf { it.isFinite() && it > 0.0 } ?: return 0
+    val weight = weightKg?.takeIf { it.isFinite() && it > 0.0 } ?: return NOT_MEASURED
+    // Without a breed reference (or a birth date) the weight cannot be judged, so it is left
+    // out of the score instead of earning full marks it has not shown.
     val assessment = assessPetWeight(pet.copy(weightKg = weight), range, date)
-        ?: return FACTOR_MAX
+        ?: return NOT_MEASURED
     return when (assessment.status) {
+        PetWeightStatus.NO_REFERENCE -> NOT_MEASURED
         PetWeightStatus.WITHIN_EXPECTED_RANGE,
-        PetWeightStatus.GROWING,
-        PetWeightStatus.NO_REFERENCE -> FACTOR_MAX
+        PetWeightStatus.GROWING -> FACTOR_MAX
         PetWeightStatus.ABOVE_EXPECTED_RANGE,
         PetWeightStatus.BELOW_EXPECTED_RANGE -> {
             val expected = assessment.expectedRange ?: return 1
@@ -200,7 +204,10 @@ internal fun dailyWellness(
         WellnessFactor.VACCINES to vaccinePoints(pet, petLogs, care, date)
     )
     val checks = listOfNotNull(appetite, stool, energy).size
-    val points = (factors.values.sum() * 100.0 / (FACTOR_COUNT * FACTOR_MAX)).roundToInt()
+    // A missing daily check still counts as 0 (the completeness gate handles it); an
+    // unmeasured weight is excluded from the denominator.
+    val scored = factors.filterKeys { it != WellnessFactor.WEIGHT || factors.getValue(it) != NOT_MEASURED }
+    val points = (scored.values.sum() * 100.0 / (scored.size * FACTOR_MAX)).roundToInt()
     // Points and the amber flags follow the latest log, so a normal stool resolves diarrhea.
     // Blood is different: if it was logged at any time that day the day stays red, so a
     // normal evening stool can never hide blood seen that morning.

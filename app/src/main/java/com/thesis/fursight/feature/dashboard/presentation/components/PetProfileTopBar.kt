@@ -1,5 +1,8 @@
 package com.thesis.fursight.feature.dashboard.presentation.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,8 +22,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -30,18 +37,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.dashboard.presentation.state.careBand
 
-/** Back button on the left; the pet's Care Score trophy on the right. */
+/**
+ * Back button on the left; the pet's Care Score trophy on the right. Once the hero photo has
+ * scrolled away ([solid]), the bar gains a surface and the pet's name so content never runs
+ * underneath floating buttons.
+ */
 @Composable
 internal fun PetProfileTopBar(
     onBack: () -> Unit,
     careScore: Int?,
-    onCareScoreClick: () -> Unit
+    onCareScoreClick: () -> Unit,
+    title: String? = null,
+    solid: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
+    val backdrop by animateFloatAsState(if (solid) 1f else 0f, tween(200), label = "Profile top bar")
     Row(
-        modifier = Modifier.fillMaxWidth().statusBarsPadding()
+        modifier = Modifier.fillMaxWidth()
+            .shadow((4 * backdrop).dp)
+            .background(colors.surface.copy(alpha = backdrop))
+            .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
@@ -56,6 +73,14 @@ internal fun PetProfileTopBar(
                 modifier = Modifier.padding(12.dp)
             )
         }
+        Text(
+            title.orEmpty(),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).alpha(backdrop)
+        )
         careScore?.let { score ->
             val band = careBand(score)
             Surface(

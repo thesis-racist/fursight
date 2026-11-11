@@ -59,6 +59,10 @@ import com.thesis.fursight.core.ui.logging.appetiteIcon
 import com.thesis.fursight.core.ui.logging.energyEmotionIcon
 import com.thesis.fursight.core.ui.logging.formatLogTime
 import com.thesis.fursight.core.ui.logging.stoolIcon
+import com.thesis.fursight.feature.dashboard.presentation.state.appetitePoints
+import com.thesis.fursight.feature.dashboard.presentation.state.energyPoints
+import com.thesis.fursight.feature.dashboard.presentation.state.stoolPoints
+import androidx.compose.ui.graphics.Color
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -117,7 +121,7 @@ internal fun PetLogTimelineCard(
         highlighted && !resolved -> FursightTheme.colors.warning
         isScheduledCareOutcome(log) -> colors.tertiary
         log.type == LogType.VACCINE || log.type == LogType.DEWORM -> colors.tertiary
-        else -> colors.primary
+        else -> logGradeColor(log) ?: colors.primary
     }
     val pulse = careHintPulse(highlighted && !resolved)
     val revealWidthPx = with(LocalDensity.current) { 112.dp.toPx() }
@@ -284,6 +288,28 @@ internal fun PetLogTimelineCard(
             }
             }
         }
+    }
+}
+
+/**
+ * Each daily check is tinted by its own grade, so the timeline shows a drift at a glance.
+ * Red stays reserved for blood; every other low grade is amber.
+ */
+@Composable
+private fun logGradeColor(log: LogEntry): Color? {
+    val status = FursightTheme.colors
+    val points = when (log.type) {
+        LogType.APPETITE -> appetitePoints(log.categoryCode)
+        LogType.STOOL -> stoolPoints(log.categoryCode)
+        LogType.ENERGY -> energyPoints(log.categoryCode)
+        else -> return null
+    }
+    return when {
+        points == 0 -> null
+        log.type == LogType.STOOL && log.categoryCode == "BLOOD_PRESENT" -> status.attention
+        points >= 4 -> status.success
+        points == 3 -> MaterialTheme.colorScheme.primary
+        else -> status.warning
     }
 }
 

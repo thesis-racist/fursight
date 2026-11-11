@@ -222,8 +222,8 @@ private fun factorColor(value: Int): Color {
     return when {
         value >= 4 -> status.success
         value == 3 -> MaterialTheme.colorScheme.primary
-        value == 2 -> status.warning
-        value == 1 -> status.attention
+        // Red is reserved for urgent signs (shown in the red-flag note), so low factors are amber.
+        value in 1..2 -> status.warning
         else -> MaterialTheme.colorScheme.outlineVariant
     }
 }
@@ -242,7 +242,7 @@ private fun FactorChip(
         modifier = modifier
             .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
             .semantics {
-                contentDescription = "${factor.label} ${if (value == 0) "not logged" else "$value of 5"}. " +
+                contentDescription = "${factor.label} ${if (value == 0) unloggedLabel(factor) else "$value of 5"}. " +
                     if (selected) "Showing only ${factor.label} logs" else "Show ${factor.label} logs"
             }
             .padding(vertical = 2.dp),
@@ -270,7 +270,8 @@ private fun FactorChip(
                 border = BorderStroke(1.dp, colors.outlineVariant),
                 modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 3.dp)
             ) {
-                Text(value.toString(), style = MaterialTheme.typography.labelSmall,
+                // "0" read as the worst grade; nothing logged is shown as a dash instead.
+                Text(if (value == 0) "–" else value.toString(), style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                     modifier = Modifier.widthIn(min = 18.dp).padding(horizontal = 4.dp, vertical = 1.dp))
             }
@@ -281,6 +282,9 @@ private fun FactorChip(
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+private fun unloggedLabel(factor: WellnessFactor): String =
+    if (factor == WellnessFactor.WEIGHT) "not measured against a breed range" else "not logged"
 
 @Composable
 private fun CareScoreRow(
