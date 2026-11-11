@@ -9,5 +9,7 @@ data class ChatConversation(
 data class ChatReply(
     val text: String,
     val conversationId: String?,
-    val historySaved: Boolean
+    val historySaved: Boolean,
+    /** The saved assistant message id; null when the reply was not stored. */
+    val messageId: String? = null
 )

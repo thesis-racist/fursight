@@ -4,6 +4,7 @@ import {
   type CheckRow,
   computePetHealth,
   formatPetHealth,
+  trimDailyLogs,
 } from "./healthState.ts";
 
 // Same scenarios as the Android PetToneTest, so the two implementations stay aligned.
@@ -119,4 +120,29 @@ test("the context line carries no numeric scores", () => {
   );
   assert.match(line, /Health state: Thriving/);
   assert.doesNotMatch(line, /\b\d{2,3}\b(?! days)/);
+});
+
+test("old raw daily checks are trimmed only for pets with a state", () => {
+  const logs = [
+    { petId: "mochi", loggedOn: shift(0), type: "STOOL" },
+    { petId: "mochi", loggedOn: shift(2), type: "APPETITE" },
+    { petId: "mochi", loggedOn: shift(5), type: "APPETITE" },
+    { petId: "mochi", loggedOn: shift(9), type: "WEIGHT" },
+    { petId: "luna", loggedOn: shift(9), type: "STOOL" },
+  ];
+  const health = {
+    mochi: computePetHealth(pet, range(0, 13).flatMap(good), today),
+  };
+
+  const kept = trimDailyLogs(logs, health, today, 3);
+
+  assert.deepEqual(
+    kept.map((log) => `${log.petId}-${log.type}-${log.loggedOn}`),
+    [
+      `mochi-STOOL-${shift(0)}`,
+      `mochi-APPETITE-${shift(2)}`,
+      `mochi-WEIGHT-${shift(9)}`,
+      `luna-STOOL-${shift(9)}`,
+    ],
+  );
 });

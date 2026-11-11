@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.chatbot.data.repository
 
 import com.thesis.fursight.feature.chatbot.data.remote.PhiRemoteDataSource
+import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -29,5 +30,20 @@ class DefaultPhiRepositoryTest {
         coVerify(exactly = 1) {
             remote.sendMessage(listOf("bella"), "What should I do?", "chat-1", true)
         }
+    }
+
+    @Test fun `feedback inserts a new rating, updates a changed one and deletes a cleared one`() = runTest {
+        coEvery { remote.insertFeedback(any(), any()) } returns Result.success(Unit)
+        coEvery { remote.updateFeedback(any(), any()) } returns Result.success(Unit)
+        coEvery { remote.deleteFeedback(any()) } returns Result.success(Unit)
+
+        repository.setFeedback("m1", null, ChatFeedback.POSITIVE)
+        repository.setFeedback("m1", ChatFeedback.POSITIVE, ChatFeedback.NEGATIVE)
+        repository.setFeedback("m1", ChatFeedback.NEGATIVE, null)
+        repository.setFeedback("m1", null, null)
+
+        coVerify(exactly = 1) { remote.insertFeedback("m1", ChatFeedback.POSITIVE) }
+        coVerify(exactly = 1) { remote.updateFeedback("m1", ChatFeedback.NEGATIVE) }
+        coVerify(exactly = 1) { remote.deleteFeedback("m1") }
     }
 }

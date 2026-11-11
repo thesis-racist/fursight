@@ -220,3 +220,18 @@ test("a pet without a computed state says so instead of guessing", () => {
 
   assert.match(messages[1].content, /Health state: Not available/);
 });
+
+test("the prompt asks for a short, fixed answer shape with examples", () => {
+  const messages = buildProviderMessages(
+    "How is Kobe doing?",
+    [kobe()],
+    [],
+    [],
+    [],
+  );
+
+  assert.match(messages[0].content, /under about 150 words/);
+  assert.match(messages[0].content, /See a vet if/);
+  assert.match(messages[0].content, /Example answers/);
+  assert.match(messages[0].content, /Health state: Quiet|health state: Quiet/);
+});

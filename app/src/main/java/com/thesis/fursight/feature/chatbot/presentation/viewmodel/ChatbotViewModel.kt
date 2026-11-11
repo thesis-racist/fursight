@@ -14,7 +14,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.thesis.fursight.feature.chatbot.domain.model.ChatServiceException
+import java.io.IOException
 import java.time.Instant
+
+private const val GENERIC_SEND_ERROR = "FurSight AI couldn't complete that request. Please try again."
 
 class ChatbotViewModel(
     private val contextProvider: PetCareContextProvider,
@@ -49,6 +53,7 @@ class ChatbotViewModel(
     private var openJob: Job? = null
     private var renameJob: Job? = null
     private var deleteJob: Job? = null
+    private var feedbackJob: Job? = null
 
     fun clearError() {
         _errorMessage.value = null
@@ -76,16 +81,17 @@ class ChatbotViewModel(
                 )
                 result.onSuccess { reply ->
                     val receivedAt = Instant.now().toString()
-                    _messages.value += ChatMessage(role = ChatRole.AI, text = reply.text, createdAt = receivedAt)
+                    _messages.value += ChatMessage(
+                        role = ChatRole.AI,
+                        text = reply.text,
+                        id = reply.messageId,
+                        createdAt = receivedAt
+                    )
                     _activeConversationId.value = reply.conversationId
                     if (reply.historySaved) refreshHistory()
                 }.onFailure { error ->
                     _messages.value = _messages.value.dropLast(1)
-                    _errorMessage.value = if (error is IllegalArgumentException) {
-                        "Please keep your question under 4,000 characters."
-                    } else {
-                        "FurSight AI couldn't complete that request. Please try again."
-                    }
+                    _errorMessage.value = sendErrorMessage(error)
                 }
             } finally {
                 _isLoading.value = false
@@ -156,25 +162,42 @@ class ChatbotViewModel(
         _errorMessage.value = null
     }
 
+    /**
+     * Thumbs up / down on a saved AI reply. The UI updates at once and the rating is
+     * saved; if saving fails the previous rating comes back with an error message.
+     * Tapping the selected thumb again removes the rating.
+     */
     fun toggleFeedback(target: ChatMessage, feedback: ChatFeedback) {
         if (target.role != ChatRole.AI) return
-        _messages.value = _messages.value.map { message ->
-            if (message.role == ChatRole.AI && isSameMessage(message, target)) {
-                message.copy(feedback = if (message.feedback == feedback) null else feedback)
-            } else {
-                message
-            }
+        val messageId = target.id ?: return
+        // One save at a time, so quick double taps cannot reach the server out of order.
+        if (feedbackJob?.isActive == true) return
+        val current = _messages.value.firstOrNull { it.role == ChatRole.AI && it.id == messageId } ?: return
+        val previous = current.feedback
+        val next = if (previous == feedback) null else feedback
+        setLocalFeedback(messageId, next)
+        feedbackJob = viewModelScope.launch {
+            phiRepository.setFeedback(messageId, previous, next)
+                .onFailure {
+                    setLocalFeedback(messageId, previous)
+                    _errorMessage.value = "Could not save your feedback. Please try again."
+                }
         }
     }
 
-    private fun isSameMessage(first: ChatMessage, second: ChatMessage): Boolean {
-        val firstId = first.id
-        val secondId = second.id
-        if (firstId != null && secondId != null) return firstId == secondId
-        return first.createdAt == second.createdAt &&
-            first.role == second.role &&
-            first.text == second.text
+    private fun setLocalFeedback(messageId: String, feedback: ChatFeedback?) {
+        _messages.value = _messages.value.map { message ->
+            if (message.role == ChatRole.AI && message.id == messageId) message.copy(feedback = feedback) else message
+        }
     }
+
+    private fun sendErrorMessage(error: Throwable): String = when (error) {
+        is IllegalArgumentException -> "Please keep your question under 4,000 characters."
+        is ChatServiceException -> error.message ?: GENERIC_SEND_ERROR
+        is IOException -> "Can't reach FurSight AI. Check your connection and try again."
+        else -> GENERIC_SEND_ERROR
+    }
+
 
     /**
      * Drops every trace of the current conversation. Called from the sign-out
@@ -187,6 +210,8 @@ class ChatbotViewModel(
         openJob?.cancel()
         renameJob?.cancel()
         deleteJob?.cancel()
+        feedbackJob?.cancel()
+        feedbackJob = null
         sendJob = null
         historyJob = null
         openJob = null

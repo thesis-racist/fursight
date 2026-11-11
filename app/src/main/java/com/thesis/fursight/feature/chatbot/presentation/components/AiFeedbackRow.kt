@@ -29,6 +29,8 @@ fun AiFeedbackRow(
     onFeedback: (ChatFeedback) -> Unit,
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** False for a reply that was not saved: there is no message to attach a rating to. */
+    canRate: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -36,6 +38,7 @@ fun AiFeedbackRow(
         horizontalArrangement = Arrangement.spacedBy(0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (canRate) {
         IconButton(
             onClick = { onFeedback(ChatFeedback.POSITIVE) },
             modifier = Modifier
@@ -79,6 +82,7 @@ fun AiFeedbackRow(
                 },
                 modifier = Modifier.size(20.dp),
             )
+        }
         }
         IconButton(
             onClick = { onCopy(messageText) },

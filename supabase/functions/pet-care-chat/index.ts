@@ -17,6 +17,7 @@ import {
   type CheckRow,
   computePetHealth,
   type PetHealth,
+  trimDailyLogs,
 } from "./healthState.ts";
 
 import { requestSpaceCompletion } from "./provider.ts";
@@ -63,6 +64,13 @@ const MAX_HISTORY_MESSAGES = 12;
 // Fourteen days of the three daily checks for up to MAX_PETS pets, with room for repeats.
 const HEALTH_WINDOW_DAYS = 14;
 const MAX_HEALTH_ROWS = 1000;
+// Raw daily-check logs older than this are left out when the pet has a health state,
+// because the 14-day state already summarises them. Fewer lines help the small model.
+const RAW_DAILY_LOG_DAYS = 3;
+// Provider retry: only a failure within 40 s is retried, within a 110 s total budget.
+const RETRY_IF_FAILED_WITHIN_MILLIS = 40_000;
+const RETRY_DELAY_MILLIS = 1_500;
+const TOTAL_PROVIDER_BUDGET_MILLIS = 110_000;
 const DEFAULT_REQUESTS_PER_HOUR = 20;
 
 Deno.serve(async (request) => {
@@ -167,6 +175,7 @@ Deno.serve(async (request) => {
     return jsonResponse({
       reply: replayResult.exchange.reply,
       conversationId: replayResult.exchange.conversationId,
+      messageId: replayResult.exchange.messageId,
       historySaved: true,
       replayed: true,
     });
@@ -254,10 +263,7 @@ Deno.serve(async (request) => {
     contextResult.health,
   );
 
-  const providerResult = await requestSpaceCompletion({
-    apiKey,
-    messages,
-  });
+  const providerResult = await requestCompletionWithRetry(apiKey, messages);
 
   if (!providerResult.ok) {
     return jsonResponse(
@@ -268,6 +274,7 @@ Deno.serve(async (request) => {
 
   const normalizedReply = providerResult.reply;
   let conversationId = body.value.conversationId;
+  let messageId: string | null = null;
 
   if (body.value.persistHistory) {
     const exchangeId = body.value.requestId ??
@@ -302,14 +309,53 @@ Deno.serve(async (request) => {
     }
 
     conversationId = persistedConversationId;
+    messageId = await findAssistantMessageId(userClient, exchangeId);
   }
 
   return jsonResponse({
     reply: normalizedReply,
     conversationId,
+    messageId,
     historySaved: body.value.persistHistory,
   });
 });
+
+// The saved assistant message's id, so the app can attach thumbs feedback to it.
+// Best-effort: a lookup failure only hides the feedback buttons for this reply.
+async function findAssistantMessageId(
+  userClient: AppClient,
+  exchangeId: string,
+): Promise<string | null> {
+  const { data, error } = await userClient
+    .from("chat_messages")
+    .select("id")
+    .eq("exchange_id", exchangeId)
+    .eq("role", "ASSISTANT")
+    .maybeSingle();
+  return !error && isRecord(data) && typeof data.id === "string"
+    ? data.id
+    : null;
+}
+
+// The shared-GPU Space fails fast while it wakes up or is briefly busy. One quick
+// retry recovers most of those without the owner seeing an error. A slow failure is
+// not retried, so the whole request stays inside the Edge Function time limit.
+async function requestCompletionWithRetry(
+  apiKey: string,
+  messages: ReturnType<typeof buildProviderMessages>,
+) {
+  const startedAt = Date.now();
+  const first = await requestSpaceCompletion({ apiKey, messages });
+  if (first.ok || first.status === 429) return first;
+  const elapsed = Date.now() - startedAt;
+  if (elapsed > RETRY_IF_FAILED_WITHIN_MILLIS) return first;
+  await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MILLIS));
+  return await requestSpaceCompletion({
+    apiKey,
+    messages,
+    timeoutMillis: TOTAL_PROVIDER_BUDGET_MILLIS - elapsed - RETRY_DELAY_MILLIS,
+  });
+}
 
 async function loadPersistedExchange(
   userClient: AppClient,
@@ -320,6 +366,7 @@ async function loadPersistedExchange(
     exchange: {
       conversationId: string;
       reply: string;
+      messageId: string | null;
     } | null;
   }
   | {
@@ -344,7 +391,7 @@ async function loadPersistedExchange(
   } = await userClient
     .from("chat_messages")
     .select(
-      "conversation_id,role,content,created_at",
+      "id,conversation_id,role,content,created_at",
     )
     .eq(
       "exchange_id",
@@ -423,6 +470,7 @@ async function loadPersistedExchange(
     exchange: {
       conversationId: assistantRow.conversation_id,
       reply: assistantRow.content,
+      messageId: typeof assistantRow.id === "string" ? assistantRow.id : null,
     },
   };
 }
@@ -602,7 +650,12 @@ async function loadPetCareContext(
   return {
     ok: true,
     pets,
-    logs,
+    logs: trimDailyLogs(
+      logs,
+      health,
+      new Date().toISOString().slice(0, 10),
+      RAW_DAILY_LOG_DAYS,
+    ),
     records,
     health,
   };

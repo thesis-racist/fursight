@@ -351,6 +351,27 @@ export function computePetHealth(
   };
 }
 
+/**
+ * Drops raw daily-check logs (appetite, stool, energy) older than [days] for pets that
+ * have a computed health state, since the state already summarises the fortnight. Other
+ * log types (weight, vaccines, notes) and pets without a state keep their logs.
+ */
+export function trimDailyLogs<
+  T extends { petId: string; loggedOn: string; type: string },
+>(
+  logs: T[],
+  health: Record<string, PetHealth>,
+  today: string,
+  days: number,
+): T[] {
+  const cutoff = shiftDate(today, -(days - 1));
+  return logs.filter((log) =>
+    !health[log.petId] ||
+    !(DAILY as readonly string[]).includes(log.type) ||
+    log.loggedOn >= cutoff
+  );
+}
+
 /** One compact line per pet for the system context. No scores or numbers. */
 export function formatPetHealth(health: PetHealth): string {
   const parts = [

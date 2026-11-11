@@ -114,6 +114,7 @@ internal fun ChatMessageList(
                     AiFeedbackRow(
                         feedback = message.feedback,
                         messageText = message.text,
+                        canRate = message.id != null,
                         onFeedback = { feedback -> onFeedback(message, feedback) },
                         onCopy = { text ->
                             clipboardManager.setText(AnnotatedString(text))
