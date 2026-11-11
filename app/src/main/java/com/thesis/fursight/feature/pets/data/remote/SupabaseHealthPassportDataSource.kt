@@ -2,8 +2,6 @@ package com.thesis.fursight.feature.pets.data.remote
 
 import android.content.Context
 import android.net.Uri
-import com.thesis.fursight.core.domain.ActiveConditionSummary
-import com.thesis.fursight.core.domain.PetConditionsProvider
 import com.thesis.fursight.core.util.encodePhotoAsJpeg
 import com.thesis.fursight.feature.pets.domain.model.ConditionCategory
 import com.thesis.fursight.feature.pets.domain.model.ConditionSeverity
@@ -35,21 +33,9 @@ class SupabaseHealthPassportDataSource(
     private val postgrest: Postgrest,
     private val storage: Storage,
     private val context: Context
-) : HealthPassportRepository, PetConditionsProvider {
+) : HealthPassportRepository {
 
     private fun userId(): String = auth.currentUserOrNull()?.id ?: error("User is not signed in")
-
-    override suspend fun activeConditions(petId: String): Result<List<ActiveConditionSummary>> =
-        getConditions(petId).map { conditions ->
-            conditions.filter { it.isActive }.map {
-                ActiveConditionSummary(
-                    name = it.name,
-                    isAllergy = it.category == ConditionCategory.ALLERGY,
-                    isSevere = it.severity == ConditionSeverity.SEVERE,
-                    avoid = it.avoid
-                )
-            }
-        }
 
     override suspend fun getHealthRecords(petId: String): Result<List<HealthRecord>> = io {
         val userId = userId()

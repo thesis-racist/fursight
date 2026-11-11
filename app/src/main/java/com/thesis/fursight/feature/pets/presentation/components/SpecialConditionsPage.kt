@@ -119,8 +119,8 @@ internal fun SpecialConditionsPage(
             }
         }
         item(key = "intro") {
-            PassportHint("Things to always keep in mind for ${pet.name}. Active conditions show on the pet profile " +
-                "and help FurSight AI avoid unsafe suggestions.")
+            PassportHint("Things to always keep in mind for ${pet.name}. Active conditions help FurSight AI " +
+                "avoid unsafe suggestions.")
         }
         when {
             isLoading && conditions.isEmpty() -> item(key = "loading") {

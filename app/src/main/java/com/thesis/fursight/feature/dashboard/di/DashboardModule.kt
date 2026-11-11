@@ -8,5 +8,5 @@ import org.koin.dsl.module
 
 val dashboardModule = module {
     single<UpcomingCareRepository> { SupabaseUpcomingCareDataSource(get(), get()) }
-    viewModel { HomeCareViewModel(get(), getOrNull()) }
+    viewModel { HomeCareViewModel(get()) }
 }

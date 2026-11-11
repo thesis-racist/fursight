@@ -46,7 +46,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.thesis.fursight.core.domain.ActiveConditionSummary
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Pet
@@ -96,8 +95,7 @@ internal fun FullScreenPetProfile(
     onSaveFollowUp: (CareFollowUpUpdate, () -> Unit) -> Unit,
     onDeleteLog: (LogEntry) -> Unit,
     weightRange: BreedWeightRange? = null,
-    onOpenCareDates: () -> Unit = {},
-    conditions: List<ActiveConditionSummary> = emptyList()
+    onOpenCareDates: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val currentPet = remember(pets, pet.id) {
@@ -254,15 +252,6 @@ internal fun FullScreenPetProfile(
                         },
                         modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-22).dp)
                     )
-                    // Kept inside the status item so the fixed item indexes used for scrolling
-                    // (wellness, filters) do not move.
-                    if (conditions.isNotEmpty()) {
-                        PetConditionChips(
-                            conditions = conditions,
-                            onClick = onOpenVaccinations,
-                            modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-12).dp)
-                        )
-                    }
                 }
                 item(key = "wellness") {
                     PetWellnessCard(

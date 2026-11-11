@@ -73,7 +73,6 @@ internal fun HomeScreen(
     val hasCareError by careVm.hasError.collectAsState()
     val isSavingFollowUp by careVm.isSavingFollowUp.collectAsState()
     val followUpError by careVm.followUpError.collectAsState()
-    val petConditions by careVm.conditions.collectAsState()
     LaunchedEffect(today) { careVm.refresh() }
     val selectedPet = pets.firstOrNull { it.id == openPetLogsId }
     var quickLogPet by remember {
@@ -183,13 +182,9 @@ internal fun HomeScreen(
     selectedPet?.let { pet ->
         val latestPet =
             pets.find { it.id == pet.id } ?: pet
-        // Reload each time the profile opens, so changes made in the Care Passport show up.
-        LaunchedEffect(latestPet.id) { careVm.loadConditions(latestPet.id) }
-
         FullScreenPetProfile(
             pet = latestPet,
             pets = pets,
-            conditions = petConditions[latestPet.id].orEmpty(),
             logs = logs,
             upcomingCare = upcomingCare,
             careCard = careCards.firstOrNull { it.pet.id == latestPet.id },
