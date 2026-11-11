@@ -9,7 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import io.github.jan.supabase.postgrest.query.Order
 import java.time.Instant
+import java.time.LocalDate
+
+private const val INBOX_LIMIT = 100L
 
 @Serializable
 data class NotificationRow(
@@ -32,16 +36,21 @@ class SupabaseNotificationRepository(
     private val postgrest: Postgrest,
     private val pushRegistration: PushRegistration
 ) : NotificationRepository {
+    /**
+     * The newest [INBOX_LIMIT] notifications that were not dismissed. Filtering, ordering and
+     * the limit run in the database, so dismissed history is never downloaded.
+     */
     override suspend fun load(): Result<List<AppNotification>> = withContext(Dispatchers.IO) {
         runCatching {
             val userId = requireNotNull(auth.currentUserOrNull()?.id)
             postgrest.from("notifications").select {
                 filter {
                     eq("user_id", userId)
+                    exact("dismissed_at", null)
                 }
+                order("created_at", Order.DESCENDING)
+                limit(INBOX_LIMIT)
             }.decodeList<NotificationRow>()
-                .filter { it.dismissedAt == null }
-                .sortedByDescending { it.createdAt }
                 .map { row ->
                     AppNotification(
                         id = row.id,
@@ -49,9 +58,28 @@ class SupabaseNotificationRepository(
                         message = row.message,
                         type = row.type,
                         createdAt = row.createdAt,
-                        isRead = row.readAt != null
+                        isRead = row.readAt != null,
+                        petId = row.petId,
+                        dueOn = row.dueOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                     )
                 }
+        }
+    }
+
+    /** Hides a notification from the inbox; clients may only set read_at and dismissed_at. */
+    override suspend fun dismiss(ids: List<String>): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val userId = requireNotNull(auth.currentUserOrNull()?.id)
+            if (ids.isEmpty()) return@runCatching
+            postgrest.from("notifications").update({
+                set("dismissed_at", Instant.now().toString())
+            }) {
+                filter {
+                    eq("user_id", userId)
+                    isIn("id", ids)
+                }
+            }
+            Unit
         }
     }
 
@@ -70,19 +98,20 @@ class SupabaseNotificationRepository(
         }
     }
 
+    /** One request for every unread notification, instead of one request per notification. */
     override suspend fun markAllRead(ids: List<String>): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val userId = requireNotNull(auth.currentUserOrNull()?.id)
-            ids.forEach { id ->
-                postgrest.from("notifications").update({
-                    set("read_at", Instant.now().toString())
-                }) {
-                    filter {
-                        eq("id", id)
-                        eq("user_id", userId)
-                    }
+            if (ids.isEmpty()) return@runCatching
+            postgrest.from("notifications").update({
+                set("read_at", Instant.now().toString())
+            }) {
+                filter {
+                    eq("user_id", userId)
+                    isIn("id", ids)
                 }
             }
+            Unit
         }
     }
 

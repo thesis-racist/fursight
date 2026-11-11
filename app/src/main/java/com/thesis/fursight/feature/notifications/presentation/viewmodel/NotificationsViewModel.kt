@@ -35,13 +35,36 @@ class NotificationsViewModel(private val repository: NotificationRepository) : V
         }
     }
 
-    fun markAllRead() {
-        val ids = _items.value.filterNot { it.isRead }.map { it.id }
-        if (ids.isEmpty()) return
+    /** Removes it from the inbox at once; puts it back if the server refuses. */
+    fun dismiss(id: String) = dismiss(listOf(id))
+
+    /** Removes them from the inbox at once in one request; puts them back if the server refuses. */
+    fun dismiss(ids: List<String>) {
+        val wanted = ids.toSet()
+        val removed = _items.value.filter { it.id in wanted }
+        if (removed.isEmpty()) return
+        _items.value = _items.value.filterNot { it.id in wanted }
         viewModelScope.launch {
-            repository.markAllRead(ids)
-                .onSuccess { _items.value = _items.value.map { it.copy(isRead = true) } }
-                .onFailure { _error.value = "Could not mark all notifications as read." }
+            repository.dismiss(removed.map { it.id }).onFailure {
+                _items.value = (_items.value + removed).sortedByDescending { it.createdAt }
+                _error.value = if (removed.size == 1) "Could not remove this notification."
+                else "Could not remove these notifications."
+            }
+        }
+    }
+
+    fun markAllRead() = markRead(_items.value.map { it.id })
+
+    /** Marks several notifications read in one request, e.g. a bundle of daily check-ins. */
+    fun markRead(ids: List<String>) {
+        val unread = ids.toSet().let { wanted -> _items.value.filter { it.id in wanted && !it.isRead }.map { it.id } }
+        if (unread.isEmpty()) return
+        viewModelScope.launch {
+            repository.markAllRead(unread)
+                .onSuccess {
+                    _items.value = _items.value.map { if (it.id in unread) it.copy(isRead = true) else it }
+                }
+                .onFailure { _error.value = "Could not mark notifications as read." }
         }
     }
 

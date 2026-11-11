@@ -62,6 +62,10 @@ import com.thesis.fursight.feature.dashboard.presentation.components.AllPetCareS
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.careStreak
+import com.thesis.fursight.feature.dashboard.presentation.state.dailyChecksLogged
+import com.thesis.fursight.feature.dashboard.presentation.state.STREAK_MIN_CHECKS
+import com.thesis.fursight.feature.notifications.domain.model.NotificationKind
+import com.thesis.fursight.feature.notifications.presentation.state.InboxStreak
 import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowPetsSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
@@ -274,6 +278,12 @@ internal fun DashboardScaffold(
         prioritizePetsForCare(petsState.pets, logs, today, upcomingCare, weightRangeForPet)
     }
     val careStreakDays = remember(petsState.pets, logs, today) { careStreak(petsState.pets, logs, today) }
+    val inboxStreak = remember(petsState.pets, logs, today, careStreakDays) {
+        val petsLeft = petsState.pets.filter { dailyChecksLogged(it.id, today, logs) < STREAK_MIN_CHECKS }
+        if (petsState.pets.isEmpty()) null
+        // careStreak already includes today once it counts; the card shows the streak before today otherwise.
+        else InboxStreak(careStreakDays, petsLeft.map { it.name }, petsLeft.firstOrNull()?.id)
+    }
     val calendarCare = remember(upcomingCare) {
         upcomingCare.map { item ->
             CalendarCareItem(item.id, item.petId, item.title, item.recordType, item.dueOn, item.dueTime)
@@ -309,10 +319,39 @@ internal fun DashboardScaffold(
             notifications = notifications,
             isLoading = notificationsLoading,
             error = notificationsError,
+            streak = inboxStreak,
+            pets = petsState.pets,
             onBack = { route = DashboardRoute.Main },
             onRefresh = notificationsVm::refresh,
-            onRead = notificationsVm::markRead,
-            onReadAll = notificationsVm::markAllRead
+            onOpen = { notification ->
+                if (!notification.isRead) notificationsVm.markRead(notification.id)
+                val petId = notification.petId?.takeIf { id -> petsState.pets.any { it.id == id } }
+                when (notification.kind) {
+                    NotificationKind.CARE_DATE -> {
+                        calendarFocusPetId = petId
+                        calendarFocusDateText = notification.dueOn?.toString()
+                        openPetLogsId = null
+                        tab = BottomTab.Calendar
+                        route = DashboardRoute.Main
+                    }
+                    NotificationKind.STREAK, NotificationKind.DAILY_CHECK -> if (petId != null) {
+                        petsVm.selectPet(petId)
+                        openPetLogsId = petId
+                        tab = BottomTab.Home
+                        route = DashboardRoute.Main
+                    }
+                    NotificationKind.ACCOUNT, NotificationKind.OTHER -> Unit
+                }
+            },
+            onDismiss = { ids -> notificationsVm.dismiss(ids) },
+            onMarkRead = { ids -> notificationsVm.markRead(ids) },
+            onReadAll = notificationsVm::markAllRead,
+            onKeepStreak = { petId ->
+                petsVm.selectPet(petId)
+                openPetLogsId = petId
+                tab = BottomTab.Home
+                route = DashboardRoute.Main
+            }
         )
 
         DashboardRoute.Profile -> {
