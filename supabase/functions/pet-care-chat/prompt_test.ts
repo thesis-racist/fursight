@@ -5,6 +5,7 @@ import {
   cleanReply,
   orderByAttention,
   type PetContext,
+  whatStandsOut,
 } from "./prompt.ts";
 import type { PetHealth } from "./healthState.ts";
 
@@ -72,9 +73,9 @@ test("overview lists every pet briefly, most in need of attention first", () => 
   assert.match(context, /Current scope: Household overview/);
   assert.match(context, /All 3 of their pets/);
   assert.match(context, /The owner's pets are exactly: Cardo, Luna, Mochi\./);
-  // The household example uses placeholders only, so a copied answer cannot invent real-looking pets.
-  assert.match(messages[0].content, /PET_A/);
-  assert.doesNotMatch(messages[0].content, /Mochi and Kobe/);
+  // No household example answer: the live model copied its pets and symptoms word for word.
+  assert.doesNotMatch(messages[0].content, /How are my pets doing\?\s*\(/);
+  assert.match(context, /What stands out: ongoing diagnosis: Ear infection/);
   assert.ok(context.indexOf("Cardo") < context.indexOf("Luna"));
   assert.ok(context.indexOf("Luna") < context.indexOf("Mochi"));
   assert.match(
@@ -84,6 +85,40 @@ test("overview lists every pet briefly, most in need of attention first", () => 
   assert.match(context, /Next care dates: Rabies booster on 2026-11-20/);
   assert.doesNotMatch(context, /private note/);
   assert.doesNotMatch(context, /Authenticated recent logs/);
+});
+
+test("whatStandsOut reports real reasons in plain words", () => {
+  const record = (
+    title: string,
+    nextDueOn: string | null,
+    status: string | null = null,
+  ) => ({
+    petId: "a",
+    recordType: "VACCINATION",
+    title,
+    occurredOn: "2026-01-01",
+    providerName: null,
+    nextDueOn,
+    notes: "",
+    status,
+  });
+  const today = "2026-11-12";
+  assert.equal(
+    whatStandsOut({ ...stateOf("OBSERVE"), driver: "STOOL" }, [
+      record("VAcc", today),
+    ], today),
+    "stool has been off in recent daily checks; VAcc is due today",
+  );
+  assert.equal(
+    whatStandsOut({ ...stateOf("QUIET"), silentDays: 4 }, [
+      record("Rabies", "2026-11-01"),
+    ], today),
+    "no daily checks for 4 days; Rabies is overdue (was due 2026-11-01)",
+  );
+  assert.equal(
+    whatStandsOut(stateOf("STEADY"), [record("Later", "2027-01-01")], today),
+    "Nothing stands out",
+  );
 });
 
 test("naming a pet keeps the focused context", () => {

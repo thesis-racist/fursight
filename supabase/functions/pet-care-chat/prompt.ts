@@ -103,6 +103,8 @@ Your role:
   - If the latest message clearly continues an earlier conversation about one pet, keep the focus on that pet.
   - Never list every pet's details just because they are available.
   - Name only pets from the owner's pet list in the context, and describe each one only from its own data. Never invent a pet, a name or a symptom.
+  - Each pet has a "What stands out" line written by the server from its real data. Base what you say about a pet on that line in plain words; if it says "Nothing stands out", the pet is fine.
+  - For "how are my pets?": one opening sentence, then one short line for each pet that needs attention (its name and what stands out), then one line naming the pets that are doing well, then an optional "See a vet if" line about a pet that needs attention.
 - Keep the answer clear, practical, and friendly.
 
 Trust boundary:
@@ -144,14 +146,6 @@ Answer: There are no recent daily checks for Luna, so I can't tell how she is do
 - A quick appetite, stool and energy check today would give a clear picture.
 - Watch whether she eats, drinks and moves around as usual.
 See a vet if you notice vomiting, diarrhea or she stops eating.
-
-Question: How are my pets doing? (Household overview with placeholder pets PET_A: Observe, main driver appetite; PET_B: Quiet; PET_C and PET_D: Steady)
-Answer: Most of your pets are doing well; PET_A is the one to keep an eye on.
-- PET_A: appetite has dipped lately, so keep logging meals daily.
-- PET_B: there are no recent check-ins, so a quick check today would help.
-- PET_C and PET_D are doing well.
-See a vet if PET_A skips meals for more than a day.
-(PET_A to PET_D are placeholders. In a real answer use only the owner's pet names and states from the context, never these placeholders or any other example name.)
 
 Question: How can I help my dog sleep better?
 Answer: A calm, predictable evening routine helps most dogs settle.
@@ -312,6 +306,63 @@ function buildContext(
 }
 
 /**
+ * The real reasons a pet needs attention, in plain words, so the model paraphrases facts
+ * instead of guessing from codes (a small model otherwise borrows symptoms from examples).
+ */
+export function whatStandsOut(
+  health: PetHealth | undefined,
+  records: MedicalRecordContext[],
+  today: string,
+): string {
+  const parts: string[] = [];
+  const weekAhead = new Date(`${today}T00:00:00Z`);
+  weekAhead.setUTCDate(weekAhead.getUTCDate() + 7);
+  const soon = weekAhead.toISOString().slice(0, 10);
+
+  if (health) {
+    const driver = health.driver?.toLowerCase();
+    switch (health.state) {
+      case "URGENT":
+        parts.push(
+          `${driver ?? "its daily checks"} show signs that need a vet soon`,
+        );
+        break;
+      case "CONCERN":
+      case "OBSERVE":
+      case "DRIFTING":
+        if (driver) parts.push(`${driver} has been off in recent daily checks`);
+        break;
+      case "RECOVERING":
+        parts.push("getting better after recent off days");
+        break;
+      case "QUIET":
+        parts.push(
+          health.silentDays > 0
+            ? `no daily checks for ${health.silentDays} days`
+            : "few recent daily checks",
+        );
+        break;
+    }
+  } else {
+    parts.push("no recent daily checks");
+  }
+
+  for (const record of records) {
+    const due = record.nextDueOn;
+    if (!due) continue;
+    if (due < today) parts.push(`${record.title} is overdue (was due ${due})`);
+    else if (due === today) parts.push(`${record.title} is due today`);
+    else if (due <= soon) parts.push(`${record.title} is due on ${due}`);
+  }
+  for (const record of records) {
+    if (record.status?.toUpperCase() === "ONGOING") {
+      parts.push(`ongoing ${record.recordType.toLowerCase()}: ${record.title}`);
+    }
+  }
+  return parts.length > 0 ? parts.join("; ") : "Nothing stands out";
+}
+
+/**
  * General guidance with no pet picked or named: one compact block per pet, most in need
  * of attention first. Raw logs and record notes are left out (the health state already
  * summarises the daily checks), so many pets still fit in a small prompt.
@@ -321,6 +372,7 @@ function buildOverviewContext(
   records: MedicalRecordContext[],
   health: Record<string, PetHealth>,
   conditions: Record<string, ConditionContext[]>,
+  today: string = new Date().toISOString().slice(0, 10),
 ): string {
   const ordered = orderByAttention(pets, health);
   return [
@@ -356,6 +408,7 @@ function buildOverviewContext(
         `Ongoing illness or medication: ${
           ongoing.length > 0 ? ongoing.join("; ") : "None"
         }`,
+        `What stands out: ${whatStandsOut(health[pet.id], own, today)}`,
         `Next care dates: ${
           upcoming.length > 0 ? upcoming.join("; ") : "None"
         }`,
