@@ -3,8 +3,105 @@ import { test } from "node:test";
 import {
   buildProviderMessages,
   cleanReply,
+  orderByAttention,
   type PetContext,
 } from "./prompt.ts";
+import type { PetHealth } from "./healthState.ts";
+
+const overviewPet = (
+  id: string,
+  name: string,
+  species = "DOG",
+): PetContext => ({
+  id,
+  species,
+  name,
+  breed: "Aspin",
+  sex: "Male",
+  birthDateMillis: Date.UTC(2022, 0, 1),
+  weightKg: 10,
+  vaccinated: true,
+  reproductiveStatus: null,
+});
+
+const stateOf = (state: PetHealth["state"]): PetHealth => ({
+  state,
+  direction: "STEADY",
+  driver: null,
+  silentDays: 0,
+  days: [],
+});
+
+test("overview lists every pet briefly, most in need of attention first", () => {
+  const pets = [
+    overviewPet("a", "Mochi"),
+    overviewPet("b", "Cardo"),
+    overviewPet("c", "Luna", "CAT"),
+  ];
+  const messages = buildProviderMessages(
+    "How are my pets doing?",
+    pets,
+    [],
+    [
+      {
+        petId: "b",
+        recordType: "DIAGNOSIS",
+        title: "Ear infection",
+        occurredOn: "2026-11-01",
+        providerName: "Clinic",
+        nextDueOn: null,
+        notes: "private note",
+        status: "ONGOING",
+      },
+      {
+        petId: "a",
+        recordType: "VACCINATION",
+        title: "Rabies booster",
+        occurredOn: "2025-11-20",
+        providerName: null,
+        nextDueOn: "2026-11-20",
+        notes: "",
+      },
+    ],
+    [],
+    { a: stateOf("STEADY"), b: stateOf("OBSERVE"), c: stateOf("QUIET") },
+    {},
+    "OVERVIEW",
+  );
+  const context = messages[1].content;
+  assert.match(context, /Current scope: Household overview/);
+  assert.match(context, /All 3 of their pets/);
+  assert.ok(context.indexOf("Cardo") < context.indexOf("Luna"));
+  assert.ok(context.indexOf("Luna") < context.indexOf("Mochi"));
+  assert.match(
+    context,
+    /Ongoing illness or medication: Ear infection \(diagnosis\)/,
+  );
+  assert.match(context, /Next care dates: Rabies booster on 2026-11-20/);
+  assert.doesNotMatch(context, /private note/);
+  assert.doesNotMatch(context, /Authenticated recent logs/);
+});
+
+test("naming a pet keeps the focused context", () => {
+  const messages = buildProviderMessages(
+    "How is Cardo?",
+    [overviewPet("b", "Cardo")],
+    [],
+    [],
+    [],
+    { b: stateOf("OBSERVE") },
+  );
+  assert.match(messages[1].content, /Current scope: The pet profiles below/);
+  assert.match(messages[1].content, /Authenticated recent logs/);
+});
+
+test("orderByAttention puts urgent pets first and unknown states last", () => {
+  const ordered = orderByAttention(
+    [{ id: "x" }, { id: "y" }, { id: "z" }, { id: "w" }],
+    { x: stateOf("THRIVING"), y: stateOf("URGENT"), w: stateOf("DRIFTING") },
+  );
+  assert.deepEqual(ordered.map((pet) => pet.id), ["y", "w", "x", "z"]);
+});
 
 test("general guidance does not inherit an earlier pet-specific topic", () => {
   const messages = buildProviderMessages(

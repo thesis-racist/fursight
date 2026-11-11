@@ -9,6 +9,7 @@ import {
   buildProviderMessages,
   cleanReply,
   type ConditionContext,
+  type ContextScope,
   type HistoryMessage,
   type LogContext,
   type MedicalRecordContext,
@@ -265,6 +266,7 @@ Deno.serve(async (request) => {
     historyResult.messages,
     contextResult.health,
     contextResult.conditions,
+    contextResult.scope,
   );
 
   const providerResult = await requestCompletionWithRetry(apiKey, messages);
@@ -293,9 +295,8 @@ Deno.serve(async (request) => {
         p_user_id: user.id,
         p_conversation_id: body.value.conversationId,
         p_exchange_id: exchangeId,
-        p_context_pet_ids: contextResult.pets.map(
-          (pet) => pet.id,
-        ),
+        // Only the pets the owner picked or named, so an overview chat stays "General guidance" in history.
+        p_context_pet_ids: contextResult.focusPetIds,
         p_user_message: body.value.userMessage,
         p_assistant_message: normalizedReply,
         p_provider_model: model,
@@ -485,6 +486,9 @@ async function loadPetCareContext(
 ): Promise<
   | {
     ok: true;
+    scope: ContextScope;
+    /** Pets the owner picked or named; saved with the conversation. Empty for an overview. */
+    focusPetIds: string[];
     pets: PetContext[];
     logs: LogContext[];
     records: MedicalRecordContext[];
@@ -529,16 +533,29 @@ async function loadPetCareContext(
   // Union the explicit selection with any pets mentioned by name.
   const matchedPetIds = matchPetNameIds(input.userMessage, namedPets);
 
-  const contextPetIds = [
+  const focusPetIds = [
     ...new Set([
       ...input.selectedPetIds,
       ...matchedPetIds,
     ]),
   ];
 
-  if (contextPetIds.length === 0) {
+  // General guidance with no pet picked or named looks at the whole household in brief
+  // (owner decision, 2026-11-12); naming or picking a pet narrows it to those pets.
+  const scope: ContextScope = focusPetIds.length > 0
+    ? "FOCUSED"
+    : namedPets.length > 0
+    ? "OVERVIEW"
+    : "GENERAL";
+  const contextPetIds = scope === "OVERVIEW"
+    ? namedPets.map((pet) => pet.id)
+    : focusPetIds;
+
+  if (scope === "GENERAL") {
     return {
       ok: true,
+      scope,
+      focusPetIds: [],
       pets: [],
       logs: [],
       records: [],
@@ -587,48 +604,60 @@ async function loadPetCareContext(
     };
   }
 
-  const {
-    data: logRows,
-    error: logError,
-  } = await userClient
-    .from("health_logs")
-    .select(
-      "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
-    )
-    .in("pet_id", contextPetIds)
-    .order("logged_on", {
-      ascending: false,
-    })
-    .order("created_at", {
-      ascending: false,
-    })
-    .limit(MAX_LOG_FETCH);
+  const today = new Date().toISOString().slice(0, 10);
+  let logs: LogContext[] = [];
 
-  if (logError || !Array.isArray(logRows)) {
-    return {
-      ok: false,
-      error: "Service unavailable",
-      status: 503,
-    };
+  // The overview leaves raw logs out: each pet's health state already summarises them.
+  if (scope === "FOCUSED") {
+    const {
+      data: logRows,
+      error: logError,
+    } = await userClient
+      .from("health_logs")
+      .select(
+        "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
+      )
+      .in("pet_id", contextPetIds)
+      .order("logged_on", {
+        ascending: false,
+      })
+      .order("created_at", {
+        ascending: false,
+      })
+      .limit(MAX_LOG_FETCH);
+
+    if (logError || !Array.isArray(logRows)) {
+      return {
+        ok: false,
+        error: "Service unavailable",
+        status: 503,
+      };
+    }
+
+    logs = capLogsPerPet(
+      logRows
+        .map(toLogContext)
+        .filter(
+          (log): log is LogContext => log !== null,
+        ),
+    );
   }
 
-  const logs = capLogsPerPet(
-    logRows
-      .map(toLogContext)
-      .filter(
-        (log): log is LogContext => log !== null,
-      ),
-  );
-
-  const {
-    data: recordRows,
-    error: recordError,
-  } = await userClient
+  let recordQuery = userClient
     .from("medical_records")
     .select(
       "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes,status,resolved_on",
     )
-    .in("pet_id", contextPetIds)
+    .in("pet_id", contextPetIds);
+  // The overview needs only what is current: ongoing illness or medication and coming care.
+  if (scope === "OVERVIEW") {
+    // Overdue dates stay in: an overdue vaccination lowers the health state.
+    recordQuery = recordQuery.or("status.eq.ONGOING,next_due_on.not.is.null");
+  }
+  const {
+    data: recordRows,
+    error: recordError,
+  } = await recordQuery
     .order("occurred_on", {
       ascending: false,
     })
@@ -651,16 +680,23 @@ async function loadPetCareContext(
       (record): record is MedicalRecordContext => record !== null,
     );
 
-  const health = await loadPetHealth(userClient, pets, logs, records);
+  // The health state also reads vaccine logs; the overview fetches only those so its
+  // states match the focused view and the app.
+  const healthLogs = scope === "OVERVIEW"
+    ? await loadVaccineLogs(userClient, contextPetIds)
+    : logs;
+  const health = await loadPetHealth(userClient, pets, healthLogs, records);
   const conditions = await loadPetConditions(userClient, pets);
 
   return {
     ok: true,
+    scope,
+    focusPetIds: scope === "FOCUSED" ? pets.map((pet) => pet.id) : [],
     pets,
     logs: trimDailyLogs(
       logs,
       health,
-      new Date().toISOString().slice(0, 10),
+      today,
       RAW_DAILY_LOG_DAYS,
     ),
     records,
@@ -753,6 +789,26 @@ async function loadPetHealth(
         logs.some((log) => log.petId === pet.id && log.type === "VACCINE"),
       ),
     ]),
+  );
+}
+
+// One vaccine log per pet is enough for the health state. Best-effort: on failure the
+// state is computed without it.
+async function loadVaccineLogs(
+  userClient: AppClient,
+  petIds: string[],
+): Promise<LogContext[]> {
+  const { data, error } = await userClient
+    .from("health_logs")
+    .select(
+      "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
+    )
+    .in("pet_id", petIds)
+    .eq("log_type", "VACCINE")
+    .limit(MAX_LOG_FETCH);
+  if (error || !Array.isArray(data)) return [];
+  return data.map(toLogContext).filter((log): log is LogContext =>
+    log !== null
   );
 }
 
