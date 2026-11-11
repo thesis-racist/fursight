@@ -124,6 +124,9 @@ internal fun PetLogTimelineCard(
         else -> logGradeColor(log) ?: colors.primary
     }
     val pulse = careHintPulse(highlighted && !resolved)
+    // Daily checks and weight change their value; passport-linked and care notes edit the note.
+    val valueEditable = log.type in setOf(LogType.APPETITE, LogType.STOOL, LogType.ENERGY, LogType.WEIGHT)
+    val editLabel = if (valueEditable) "Edit log" else "Edit note"
     val revealWidthPx = with(LocalDensity.current) { 112.dp.toPx() }
     var actionsExpanded by remember(log.id) { mutableStateOf(false) }
     val swipeOffsetPx by animateFloatAsState(
@@ -180,7 +183,8 @@ internal fun PetLogTimelineCard(
                         enabled = actionsExpanded,
                         modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Rounded.NoteAlt, contentDescription = "Edit note",
+                        Icon(if (valueEditable) Icons.Rounded.Edit else Icons.Rounded.NoteAlt,
+                            contentDescription = editLabel,
                             tint = colors.onPrimaryContainer)
                     }
                 }
@@ -210,7 +214,7 @@ internal fun PetLogTimelineCard(
                             onReview()
                             true
                         })
-                        add(CustomAccessibilityAction("Edit note") { onEdit(); true })
+                        add(CustomAccessibilityAction(editLabel) { onEdit(); true })
                         add(CustomAccessibilityAction("Delete log") { onDelete(); true })
                     }
                 },

@@ -144,6 +144,41 @@ class SupabaseLogDataSource(
                 )
         }
 
+    /**
+     * Changes what a log says: its value (category_code / numeric_value) and note. The type,
+     * pet and date stay fixed; the table's value-shape check rejects a value that does not
+     * fit the log type, so an edit can never store a malformed row.
+     */
+    suspend fun updateLogValue(
+        logId: String,
+        categoryCode: String?,
+        numericValue: Double?,
+        note: String
+    ): Result<LogEntry> =
+        runOnIo {
+            val userId = requireCurrentUserId()
+            val normalizedNote = note.trim()
+            require(normalizedNote.length <= LogDraft.MAX_NOTE_LENGTH) { "Log note is too long." }
+
+            postgrest.from("health_logs")
+                .update(
+                    {
+                        set("category_code", categoryCode)
+                        set("numeric_value", numericValue)
+                        set("note", normalizedNote)
+                    }
+                ) {
+                    select()
+                    filter {
+                        eq("id", logId)
+                        eq("user_id", userId)
+                    }
+                }
+                .decodeSingleOrNull<HealthLogRow>()
+                ?.toLogEntry()
+                ?: error("Health log was not found.")
+        }
+
     suspend fun deleteLog(
         logId: String
     ): Result<Unit> =

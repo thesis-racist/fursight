@@ -416,7 +416,56 @@ internal fun HomeScreen(
         }
     }
 
-    editingLog?.let { log ->
+    val editablePet = editingLog?.let { log -> pets.find { it.id == log.petId } }
+    val editCategory = when (editingLog?.type) {
+        LogType.APPETITE -> QuickLogCategory.APPETITE
+        LogType.STOOL -> QuickLogCategory.STOOL
+        LogType.ENERGY -> QuickLogCategory.EMOTION
+        LogType.WEIGHT -> QuickLogCategory.WEIGHT
+        else -> null
+    }
+    // Daily checks and weight are edited in the same sheet used to log them, so the value
+    // itself changes (and every score with it), not just the note.
+    val editingValue = editingLog
+    if (editingValue != null && editablePet != null && editCategory != null) {
+        val log = editingValue
+        val pet = editablePet
+        fun saveEdit(draft: LogDraft, afterSave: () -> Unit = {}) {
+            onUpdateLog(
+                log.copy(categoryCode = draft.categoryCode, numericValue = draft.numericValue, note = draft.note)
+            ) {
+                editingLog = null
+                savedMessage = "${log.type.displayLabel()} log updated"
+                afterSave()
+            }
+        }
+        PremiumQuickLogSheet(
+            pet = pet,
+            category = editCategory,
+            editing = log,
+            onDismiss = { editingLog = null },
+            onSaveEmotion = { emotion, note -> saveEdit(energyDraft(pet, emotion, note, log.respondsToLogId, log.date)) },
+            onSaveAppetite = { level, note -> saveEdit(appetiteDraft(pet, level, note, log.respondsToLogId, log.date)) },
+            onSaveStool = { level, note -> saveEdit(stoolDraft(pet, level, note, log.respondsToLogId, log.date)) },
+            onSaveWeight = { weightText, note ->
+                val kg = weightText.toDoubleOrNull()
+                if (kg != null && kg > 0.0) {
+                    val draft = LogDraft(
+                        petId = pet.id, date = log.date, type = LogType.WEIGHT, numericValue = kg,
+                        unit = LogDraft.WEIGHT_UNIT, note = "$weightText kg" + noteSuffix(note),
+                        respondsToLogId = log.respondsToLogId
+                    )
+                    // The profile weight follows the newest weigh-in only.
+                    val isLatestWeighIn = logs.filter { it.petId == pet.id && it.type == LogType.WEIGHT }
+                        .maxWithOrNull(compareBy<LogEntry> { it.date }.thenBy { it.createdAtMillis })?.id == log.id
+                    saveEdit(draft) { if (isLatestWeighIn) onUpdatePet(pet.copy(weightKg = kg)) }
+                }
+            },
+            onSaveVaccine = { _, _ -> editingLog = null }
+        )
+    }
+
+    editingLog?.takeIf { editCategory == null }?.let { log ->
         EditLogDialog(
             log = log,
             onDismiss = {
@@ -461,6 +510,11 @@ internal fun energyDraft(pet: Pet, emotion: PetEmotion, note: String, respondsTo
         note = "$emoji ${emotion.label} (${if (isCat) "cat" else "dog"})" + noteSuffix(note),
         respondsToLogId = respondsTo
     )
+}
+
+private fun LogType.displayLabel(): String = when (this) {
+    LogType.ENERGY -> "Energy"
+    else -> name.lowercase().replaceFirstChar { it.uppercase() }
 }
 
 private fun noteSuffix(note: String): String {

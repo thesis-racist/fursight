@@ -40,17 +40,16 @@ class DefaultLogRepository(
     override suspend fun updateLog(
         log: LogEntry
     ): Result<LogEntry> {
+        // Saves the value and the note together, then replaces the projected entry with the
+        // stored row so every screen (scores, colours, timeline) recalculates from it.
         return remoteDataSource
-            .updateLogNote(
+            .updateLogValue(
                 logId = log.id,
+                categoryCode = log.categoryCode,
+                numericValue = log.numericValue,
                 note = log.note
             )
-            .onSuccess { updated ->
-                memoryStore.updateNote(
-                    logId = updated.id,
-                    note = updated.note
-                )
-            }
+            .onSuccess { updated -> memoryStore.replace(updated) }
     }
 
     override suspend fun deleteLog(

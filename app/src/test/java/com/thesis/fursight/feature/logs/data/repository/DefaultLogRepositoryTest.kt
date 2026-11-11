@@ -143,25 +143,19 @@ class DefaultLogRepositoryTest {
         }
 
     @Test
-    fun `should synchronize a successful note update`() =
+    fun `should save an edited value and note and replace the projected log`() =
         runTest {
-            val original = testLog(note = "Before")
-            val updated =
-                original.copy(note = "After")
+            val original = testLog(type = LogType.STOOL, categoryCode = "DIARRHEA", numericValue = null, note = "Diarrhea")
+            val updated = original.copy(categoryCode = "NORMAL", note = "Normal • Better today")
             memoryStore.add(original)
             coEvery {
-                remoteDataSource.updateLogNote(
-                    original.id,
-                    "After"
-                )
+                remoteDataSource.updateLogValue(original.id, "NORMAL", null, "Normal • Better today")
             } returns Result.success(updated)
 
             repository.updateLog(updated)
 
-            assertEquals(
-                "After",
-                repository.logs.value.single().note
-            )
+            assertEquals("NORMAL", repository.logs.value.single().categoryCode)
+            assertEquals("Normal • Better today", repository.logs.value.single().note)
         }
 
     @Test

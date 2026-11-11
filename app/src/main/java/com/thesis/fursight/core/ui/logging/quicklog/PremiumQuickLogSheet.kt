@@ -47,7 +47,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.LogDraft
+import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.ui.logging.formatLogTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** The owner's own words in a saved note: the part after the generated "Label • " prefix. */
+internal fun ownNote(log: LogEntry): String {
+    val raw = log.note.trim()
+    val separator = raw.indexOf('•')
+    return if (separator >= 0) raw.substring(separator + 1).trim() else ""
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,18 +73,25 @@ internal fun PremiumQuickLogSheet(
     onSaveStool: (StoolLevel, String) -> Unit,
     onSaveVaccine: (VaccineLogAction, String) -> Unit,
     recommendation: String? = null,
-    onAskAi: (() -> Unit)? = null
+    onAskAi: (() -> Unit)? = null,
+    /** When set, the sheet edits this saved log: its value and note start filled in. */
+    editing: LogEntry? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var emotion by remember { mutableStateOf(PetEmotion.JOY) }
-    var appetite by remember { mutableStateOf(AppetiteLevel.NORMAL) }
-    var stool by remember { mutableStateOf(StoolLevel.NORMAL) }
+    val code = editing?.categoryCode
+    var emotion by remember { mutableStateOf(PetEmotion.entries.firstOrNull { it.name == code } ?: PetEmotion.JOY) }
+    var appetite by remember { mutableStateOf(AppetiteLevel.entries.firstOrNull { it.name == code } ?: AppetiteLevel.NORMAL) }
+    var stool by remember { mutableStateOf(StoolLevel.entries.firstOrNull { it.name == code } ?: StoolLevel.NORMAL) }
     var vaccineAction by remember { mutableStateOf(VaccineLogAction.VACCINATED) }
-    var weight by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    // Nothing is pre-chosen: a one-tap save must never record a healthy value the owner did not pick.
-    var picked by remember { mutableStateOf(false) }
+    var weight by remember {
+        mutableStateOf(editing?.numericValue?.takeIf { editing.type == LogType.WEIGHT }
+            ?.let { String.format(Locale.US, "%.1f", it) }.orEmpty())
+    }
+    var note by remember { mutableStateOf(editing?.let(::ownNote).orEmpty()) }
+    // Nothing is pre-chosen for a new log: a one-tap save must never record a healthy value the
+    // owner did not pick. An edit starts from the value that was already saved.
+    var picked by remember { mutableStateOf(editing != null) }
     val needsPick = category == QuickLogCategory.EMOTION ||
         category == QuickLogCategory.APPETITE || category == QuickLogCategory.STOOL
     val canSave = when (category) {
@@ -111,11 +130,22 @@ internal fun PremiumQuickLogSheet(
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(categoryName + " update", style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold)
-                    Text(if (category == QuickLogCategory.VACCINE) "For ${pet.name}"
-                        else "For ${pet.name} · Today", style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant)
+                    Text(
+                        if (editing != null) "Edit ${categoryName.lowercase()}" else "$categoryName update",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        when {
+                            editing != null -> "For ${pet.name} · " +
+                                editing.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())) +
+                                " · " + formatLogTime(editing)
+                            category == QuickLogCategory.VACCINE -> "For ${pet.name}"
+                            else -> "For ${pet.name} · Today"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close update")
@@ -159,7 +189,10 @@ internal fun PremiumQuickLogSheet(
                     }
                 }
                 Text(
-                    when (category) {
+                    if (editing != null) when (category) {
+                        QuickLogCategory.WEIGHT -> "Correct the weight saved for this day."
+                        else -> "Choose what this log should say instead."
+                    } else when (category) {
                         QuickLogCategory.EMOTION -> "How is ${pet.name} feeling today?"
                         QuickLogCategory.APPETITE -> "How was ${pet.name}'s appetite?"
                         QuickLogCategory.STOOL -> "How was ${pet.name}'s stool?"
@@ -251,6 +284,8 @@ internal fun PremiumQuickLogSheet(
                             category == QuickLogCategory.VACCINE &&
                                 vaccineAction == VaccineLogAction.VACCINATED -> "Choose vaccine"
                             needsPick && !picked -> "Swipe or tap to choose"
+                            editing != null && pickedLabel != null -> "Save changes · $pickedLabel"
+                            editing != null -> "Save changes"
                             pickedLabel != null -> "Save · $pickedLabel"
                             else -> "Save update"
                         },

@@ -144,7 +144,16 @@ internal fun FullScreenPetProfile(
     val belowTopBarOffset = -(WindowInsets.statusBars.getTop(density) +
         with(density) { PROFILE_TOP_BAR_HEIGHT.roundToPx() })
     val showFindShortcut by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
-    val heroScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    // Solid as soon as the photo left on screen is shorter than the bar itself; waiting for
+    // the whole photo to scroll away let the buttons float over the status card below it.
+    val topBarHeightPx = -belowTopBarOffset
+    val heroScrolledAway by remember {
+        derivedStateOf {
+            val hero = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            listState.firstVisibleItemIndex > 0 ||
+                (hero != null && hero.size - listState.firstVisibleItemScrollOffset < topBarHeightPx)
+        }
+    }
     val visibleLogs = remember(petLogs, section, query, dateWindow, type, today) {
         filterPetLogs(petLogs, section, query, dateWindow, type, today)
     }
@@ -313,10 +322,10 @@ internal fun FullScreenPetProfile(
                     items(timelineRows, key = { it.key }) { row ->
                         when (row) {
                             is PetTimelineRow.DateHeading -> Box(
-                                modifier = Modifier.animateItem().padding(horizontal = 16.dp)
+                                modifier = Modifier.animateItem(fadeOutSpec = null).padding(horizontal = 16.dp)
                             ) { PetLogDateHeader(row.date, today) }
                             is PetTimelineRow.Entry -> Box(
-                                modifier = Modifier.animateItem().padding(horizontal = 16.dp)
+                                modifier = Modifier.animateItem(fadeOutSpec = null).padding(horizontal = 16.dp)
                             ) {
                                 PetLogTimelineCard(
                                     log = row.log,

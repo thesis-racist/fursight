@@ -49,6 +49,13 @@ class LogMemoryStore {
         }
     }
 
+    /** Swaps in the stored version of an edited log, keeping its place in the list. */
+    fun replace(updated: LogEntry) {
+        mutableLogs.update { current ->
+            current.map { entry -> if (entry.id == updated.id) updated else entry }
+        }
+    }
+
     fun remove(logId: String) {
         mutableLogs.update { current ->
             current.filterNot { it.id == logId }
