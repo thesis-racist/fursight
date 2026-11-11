@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.dashboard.presentation.state.DAILY_CHECK_COUNT
+import com.thesis.fursight.feature.dashboard.presentation.state.MAX_WINDOW_DAYS
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.PetTone
 import com.thesis.fursight.feature.dashboard.presentation.state.ToneGrade
@@ -78,14 +79,18 @@ internal fun PetWellnessCard(
     val status = FursightTheme.colors
     var showTrend by rememberSaveable { mutableStateOf(false) }
     val noScore = summary.score == null
+    // Today's number can be held down by missing checks (the completeness cap), so it reads
+    // "Incomplete". 7D and 14D average only logged days, so their number is health: they keep
+    // the band and show how many days it rests on instead.
+    val todayIncomplete = summary.window == WellnessWindow.TODAY && summary.isIncomplete
     val accent = when {
-        noScore || summary.isIncomplete -> status.neutral
+        noScore || todayIncomplete -> status.neutral
         else -> wellnessBandColor(summary.band)
     }
     val label = when {
         noScore && summary.window == WellnessWindow.TODAY -> "No checks today"
         noScore -> "No recent data"
-        summary.isIncomplete -> "Incomplete"
+        todayIncomplete -> "Incomplete"
         else -> summary.band?.label.orEmpty()
     }
 
@@ -137,7 +142,7 @@ internal fun PetWellnessCard(
             if (summary.silentDays >= 3) {
                 Note(
                     text = "No logs for ${if (summary.silentDays >= 14) "14+" else summary.silentDays} days. " +
-                        "Log today to start rebuilding $petName's score.",
+                        "The colour fades until $petName's next check, so log today to keep it current.",
                     container = status.warningContainer,
                     content = status.onWarningContainer
                 )
@@ -406,8 +411,11 @@ private fun confidenceText(summary: WellnessSummary): String = when {
         "No checks logged today. Log appetite, stool or energy to see today's score."
     summary.window == WellnessWindow.TODAY ->
         "${summary.checksLoggedToday} of $DAILY_CHECK_COUNT daily checks logged. Weight and vaccines carry over."
-    summary.score == null -> "Nothing logged in the last 14 days. Older logs no longer count."
-    else -> "${summary.daysLogged} of ${summary.window.days} days logged. Empty days count as 0." +
+    summary.score == null && summary.silentDays >= MAX_WINDOW_DAYS ->
+        "Nothing logged in the last 14 days. Older logs no longer count."
+    summary.score == null -> "Nothing logged in this period yet."
+    else -> "Based on ${summary.daysLogged} of ${summary.window.days} days logged." +
+        (if (summary.isIncomplete) " Log more days for a fuller picture." else "") +
         if (summary.window == WellnessWindow.FORTNIGHT) " Days 8 to 14 count half." else ""
 }
 

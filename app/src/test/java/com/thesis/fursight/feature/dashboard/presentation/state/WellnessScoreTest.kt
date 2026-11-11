@@ -7,6 +7,7 @@ import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.test.testLog
 import com.thesis.fursight.test.testPet
 import java.time.LocalDate
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -154,23 +155,30 @@ class WellnessScoreTest {
     }
 
     @Test
-    fun `empty days count as zero in the seven day window`() {
+    fun `empty days are left out of the seven day window but flagged as incomplete`() {
         val logs = fullDay(today) + fullDay(today.minusDays(1))
 
         val week = wellnessSummary(pet, WellnessWindow.WEEK, logs, today)
 
-        assertEquals(29, week.score) // (100 + 100) / 7
+        assertEquals("Two healthy days are healthy, not 29", 100, week.score)
         assertEquals(2, week.daysLogged)
-        assertTrue(week.isIncomplete)
+        assertTrue("Few logged days still show as incomplete", week.isIncomplete)
     }
 
     @Test
     fun `days eight to fourteen count half in the fourteen day window`() {
-        val logs = fullDay(today.minusDays(10))
+        val rough = listOf(
+            check(LogType.APPETITE, "LOW", today.minusDays(10)),
+            check(LogType.STOOL, "NORMAL", today.minusDays(10)),
+            check(LogType.ENERGY, "JOY", today.minusDays(10))
+        )
+        val logs = fullDay(today) + rough
 
         val fortnight = wellnessSummary(pet, WellnessWindow.FORTNIGHT, logs, today)
+        val older = dailyWellness(pet, today.minusDays(10), logs).score!!
 
-        assertEquals(5, fortnight.score) // 100 * 0.5 / 10.5
+        // (100 * 1 + older * 0.5) / 1.5
+        assertEquals(((100 + older * 0.5) / 1.5).roundToInt(), fortnight.score)
     }
 
     @Test
@@ -184,14 +192,14 @@ class WellnessScoreTest {
     }
 
     @Test
-    fun `a silent week after a logged week reads zero and declining`() {
+    fun `a silent week after a logged week has no score and no false decline`() {
         val logs = (7..13).flatMap { fullDay(today.minusDays(it.toLong())) }
 
         val week = wellnessSummary(pet, WellnessWindow.WEEK, logs, today)
 
-        assertEquals(0, week.score)
+        assertNull("No logs this week means unknown, not unwell", week.score)
         assertEquals(7, week.silentDays)
-        assertEquals(-100, week.trendDelta)
+        assertNull(week.trendDelta)
     }
 
     @Test

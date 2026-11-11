@@ -234,7 +234,6 @@ internal fun wellnessSummary(
         dailyWellness(pet, today.minusDays(it.toLong()), logs, care, weightRange)
     }
     val scores = days.map { it.score }
-    val zeroFilled = scores.map { it ?: 0 }
     val todayWellness = days.first()
     val silentDays = scores.indexOfFirst { it != null }.let { if (it < 0) MAX_WINDOW_DAYS else it }
     val windowDays = days.take(window.days)
@@ -257,18 +256,16 @@ internal fun wellnessSummary(
         }
         else -> {
             redFlag = todayWellness.redFlag
-            if (!hasAnyData) {
-                score = null
-                isIncomplete = false
-            } else {
-                score = weightedAverage(zeroFilled, window.days).roundToInt()
-                isIncomplete = daysLogged <= window.days * 0.6
-            }
+            // Health, not effort: only logged days count. Missed days are the Care Score's
+            // job, so a healthy but under-logged pet is not shown as unwell.
+            score = weightedLoggedAverage(scores, window.days)?.roundToInt()
+            isIncomplete = hasAnyData && daysLogged <= window.days * 0.6
         }
     }
-    val earlier = zeroFilled.subList(7, MAX_WINDOW_DAYS)
-    val trendDelta = if (scores.subList(7, MAX_WINDOW_DAYS).any { it != null }) {
-        (zeroFilled.take(7).average() - earlier.average()).roundToInt()
+    val recentWeek = scores.take(7).filterNotNull()
+    val earlierWeek = scores.subList(7, MAX_WINDOW_DAYS).filterNotNull()
+    val trendDelta = if (recentWeek.isNotEmpty() && earlierWeek.isNotEmpty()) {
+        (recentWeek.average() - earlierWeek.average()).roundToInt()
     } else {
         null
     }
@@ -292,16 +289,20 @@ internal fun wellnessSummary(
     )
 }
 
-/** Days 1-7 count fully; days 8-14 count half, so older days fade instead of dropping off. */
-private fun weightedAverage(zeroFilled: List<Int>, days: Int): Double {
+/**
+ * Average of the logged days in the window. Days 1-7 count fully and days 8-14 count half, so
+ * older days fade instead of dropping off. Null when nothing was logged in the window.
+ */
+private fun weightedLoggedAverage(scores: List<Int?>, days: Int): Double? {
     var total = 0.0
     var weight = 0.0
     for (index in 0 until days) {
+        val score = scores[index] ?: continue
         val w = if (index >= 7) 0.5 else 1.0
-        total += zeroFilled[index] * w
+        total += score * w
         weight += w
     }
-    return if (weight == 0.0) 0.0 else total / weight
+    return if (weight == 0.0) null else total / weight
 }
 
 /**
