@@ -8,6 +8,7 @@ import {
 import {
   buildProviderMessages,
   cleanReply,
+  type ConditionContext,
   type HistoryMessage,
   type LogContext,
   type MedicalRecordContext,
@@ -61,6 +62,7 @@ const MAX_LOGS = 60;
 const MAX_LOGS_PER_PET = 40;
 const MAX_LOG_FETCH = 200;
 const MAX_RECORDS = 60;
+const MAX_CONDITIONS = 100;
 const MAX_HISTORY_MESSAGES = 12;
 // Fourteen days of the three daily checks for up to MAX_PETS pets, with room for repeats.
 const HEALTH_WINDOW_DAYS = 14;
@@ -262,6 +264,7 @@ Deno.serve(async (request) => {
     contextResult.records,
     historyResult.messages,
     contextResult.health,
+    contextResult.conditions,
   );
 
   const providerResult = await requestCompletionWithRetry(apiKey, messages);
@@ -486,6 +489,7 @@ async function loadPetCareContext(
     logs: LogContext[];
     records: MedicalRecordContext[];
     health: Record<string, PetHealth>;
+    conditions: Record<string, ConditionContext[]>;
   }
   | {
     ok: false;
@@ -539,6 +543,7 @@ async function loadPetCareContext(
       logs: [],
       records: [],
       health: {},
+      conditions: {},
     };
   }
 
@@ -621,7 +626,7 @@ async function loadPetCareContext(
   } = await userClient
     .from("medical_records")
     .select(
-      "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes",
+      "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes,status,resolved_on",
     )
     .in("pet_id", contextPetIds)
     .order("occurred_on", {
@@ -647,6 +652,7 @@ async function loadPetCareContext(
     );
 
   const health = await loadPetHealth(userClient, pets, logs, records);
+  const conditions = await loadPetConditions(userClient, pets);
 
   return {
     ok: true,
@@ -659,7 +665,39 @@ async function loadPetCareContext(
     ),
     records,
     health,
+    conditions,
   };
+}
+
+// Active special conditions the owner shares with FurSight AI (on by default, per
+// condition). Only the name, category, severity and avoid list are read; free-text notes
+// are never sent to the model. Best-effort: on failure the chat answers without them.
+async function loadPetConditions(
+  userClient: AppClient,
+  pets: PetContext[],
+): Promise<Record<string, ConditionContext[]>> {
+  if (pets.length === 0) return {};
+  const { data, error } = await userClient
+    .from("pet_conditions")
+    .select("pet_id,category,name,severity,avoid")
+    .in("pet_id", pets.map((pet) => pet.id))
+    .eq("status", "ACTIVE")
+    .eq("share_with_ai", true)
+    .limit(MAX_CONDITIONS);
+  if (error || !Array.isArray(data)) return {};
+  const byPet: Record<string, ConditionContext[]> = {};
+  for (const row of data.filter(isRecord)) {
+    if (typeof row.pet_id !== "string" || typeof row.name !== "string") {
+      continue;
+    }
+    (byPet[row.pet_id] ??= []).push({
+      category: typeof row.category === "string" ? row.category : "OTHER",
+      name: row.name,
+      severity: typeof row.severity === "string" ? row.severity : null,
+      avoid: typeof row.avoid === "string" ? row.avoid : "",
+    });
+  }
+  return byPet;
 }
 
 // The daily checks of the last 14 days, loaded separately from the capped log list so each
@@ -910,6 +948,10 @@ function toMedicalRecordContext(
       : null,
     nextDueOn: typeof value.next_due_on === "string" ? value.next_due_on : null,
     notes: typeof value.notes === "string" ? value.notes : "",
+    status: typeof value.status === "string" ? value.status : null,
+    resolvedOn: typeof value.resolved_on === "string"
+      ? value.resolved_on
+      : null,
   };
 }
 

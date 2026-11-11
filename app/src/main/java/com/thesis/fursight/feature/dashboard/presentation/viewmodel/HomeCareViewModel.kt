@@ -2,6 +2,8 @@ package com.thesis.fursight.feature.dashboard.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thesis.fursight.core.domain.ActiveConditionSummary
+import com.thesis.fursight.core.domain.PetConditionsProvider
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
 import com.thesis.fursight.feature.dashboard.domain.repository.UpcomingCareRepository
@@ -11,7 +13,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewModel() {
+class HomeCareViewModel(
+    private val repository: UpcomingCareRepository,
+    private val conditionsProvider: PetConditionsProvider? = null
+) : ViewModel() {
+    private val _conditions = MutableStateFlow<Map<String, List<ActiveConditionSummary>>>(emptyMap())
+    /** Active special conditions per pet, loaded when a pet profile opens. */
+    val conditions: StateFlow<Map<String, List<ActiveConditionSummary>>> = _conditions.asStateFlow()
+
+    fun loadConditions(petId: String) {
+        val provider = conditionsProvider ?: return
+        viewModelScope.launch {
+            provider.activeConditions(petId).onSuccess { _conditions.value = _conditions.value + (petId to it) }
+        }
+    }
+
     private val _items = MutableStateFlow<List<UpcomingCare>>(emptyList())
     val items: StateFlow<List<UpcomingCare>> = _items.asStateFlow()
 
@@ -49,6 +65,7 @@ class HomeCareViewModel(private val repository: UpcomingCareRepository) : ViewMo
         refreshJob?.cancel()
         refreshJob = null
         _items.value = emptyList()
+        _conditions.value = emptyMap()
         _hasError.value = false
         _followUpError.value = null
         _isSavingFollowUp.value = false

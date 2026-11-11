@@ -52,7 +52,7 @@ internal enum class PassportFilter(val label: String) {
 }
 
 internal enum class PassportSection(val label: String) {
-    VACCINES("Vaccines"), DEWORMING("Deworming")
+    VACCINES("Vaccines"), DEWORMING("Deworming"), HISTORY("History"), CONDITIONS("Conditions")
 }
 
 internal enum class VaccineRecordStatus(val label: String) {

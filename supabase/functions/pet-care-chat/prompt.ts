@@ -30,6 +30,17 @@ export type MedicalRecordContext = {
   providerName: string | null;
   nextDueOn: string | null;
   notes: string;
+  /** ONGOING / RESOLVED for illnesses and medication courses; null otherwise. */
+  status?: string | null;
+  resolvedOn?: string | null;
+};
+
+/** An active special condition the owner shares with FurSight AI. */
+export type ConditionContext = {
+  category: string;
+  name: string;
+  severity: string | null;
+  avoid: string;
 };
 
 export type HistoryMessage = {
@@ -102,6 +113,13 @@ Answer: A calm, predictable evening routine helps most dogs settle.
 - Offer a quiet, comfortable bed away from noise.
 See a vet if restlessness is new or comes with pain, panting or frequent waking to urinate.
 
+Special conditions (when a pet has a "Special conditions" line):
+- These are the owner's records of allergies, chronic conditions, diet needs, mobility or handling needs. Always respect them.
+- Never suggest a food, treat, product or activity that conflicts with a listed condition or its "avoid" items. If a common tip would conflict, say so and give a safe alternative.
+- Mention a condition only when it is relevant to the question.
+
+Health history in the medical records: an ONGOING illness or medication is current; a RESOLVED one is past history. Use it as background only.
+
 Safety rules:
 - Do not diagnose diseases.
 - Do not confirm that a pet has a specific illness.
@@ -132,6 +150,7 @@ export function buildProviderMessages(
   records: MedicalRecordContext[],
   history: HistoryMessage[],
   health: Record<string, PetHealth> = {},
+  conditions: Record<string, ConditionContext[]> = {},
 ): ProviderMessage[] {
   return [
     {
@@ -140,7 +159,7 @@ export function buildProviderMessages(
     },
     {
       role: "system",
-      content: buildContext(pets, logs, records, health),
+      content: buildContext(pets, logs, records, health, conditions),
     },
     ...history.map((message) => ({
       role: message.role === "USER" ? "user" as const : "assistant" as const,
@@ -158,6 +177,7 @@ function buildContext(
   logs: LogContext[],
   records: MedicalRecordContext[],
   health: Record<string, PetHealth>,
+  conditions: Record<string, ConditionContext[]>,
 ): string {
   const petLabels = new Map(
     pets.map(
@@ -202,6 +222,7 @@ function buildContext(
             health[pet.id]
               ? formatPetHealth(health[pet.id])
               : "Health state: Not available",
+            formatConditions(conditions[pet.id] ?? []),
             formatPetRecords(
               recordsByPet.get(pet.id) ?? [],
             ),
@@ -275,6 +296,13 @@ function formatPetRecords(
           `Title: ${record.title || "None"}`,
           `Date: ${record.occurredOn}`,
           `Next due: ${record.nextDueOn ?? "None"}`,
+          ...(record.status
+            ? [
+              `Status: ${record.status}${
+                record.resolvedOn ? ` (${record.resolvedOn})` : ""
+              }`,
+            ]
+            : []),
           `Provider: ${record.providerName ?? "None"}`,
           `Notes: ${record.notes || "None"}`,
         ].join(" | "),
@@ -346,4 +374,21 @@ function formatPetAge(
   );
 
   return `${days} day(s)`;
+}
+
+/** One line per pet; untrusted owner text, listed as data. */
+export function formatConditions(conditions: ConditionContext[]): string {
+  if (conditions.length === 0) {
+    return "Special conditions: None shared.";
+  }
+  return "Special conditions (shared by the owner): " +
+    conditions.map((condition) =>
+      [
+        condition.name,
+        `(${condition.category.toLowerCase()}${
+          condition.severity ? `, ${condition.severity.toLowerCase()}` : ""
+        })`,
+        condition.avoid ? `avoid: ${condition.avoid}` : "",
+      ].filter(Boolean).join(" ")
+    ).join("; ");
 }

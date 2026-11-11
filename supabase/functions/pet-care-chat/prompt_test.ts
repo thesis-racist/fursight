@@ -262,3 +262,37 @@ test("a leading Answer label is dropped and a normal reply is untouched", () => 
   assert.equal(cleanReply("Keep her hydrated."), "Keep her hydrated.");
   assert.equal(cleanReply("  "), "");
 });
+
+test("shared special conditions reach the pet's context with the avoid list", () => {
+  const messages = buildProviderMessages(
+    "What treats can I give Kobe?",
+    [kobe()],
+    [],
+    [],
+    [],
+    {},
+    {
+      "pet-1": [{
+        category: "ALLERGY",
+        name: "Chicken allergy",
+        severity: "SEVERE",
+        avoid: "chicken, chicken broth",
+      }],
+    },
+  );
+
+  assert.match(
+    messages[0].content,
+    /Never suggest a food, treat, product or activity that conflicts/,
+  );
+  assert.match(
+    messages[1].content,
+    /Special conditions \(shared by the owner\): Chicken allergy \(allergy, severe\) avoid: chicken, chicken broth/,
+  );
+});
+
+test("a pet without shared conditions says so", () => {
+  const messages = buildProviderMessages("Hi", [kobe()], [], [], []);
+
+  assert.match(messages[1].content, /Special conditions: None shared\./);
+});
