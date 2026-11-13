@@ -15,10 +15,15 @@ FurSight AI, nicknamed Furi, answers pet-care questions in plain text, using you
 
 Each reply is labelled with its scope: **General guidance**, or **About \[pet name\]** when a pet was picked or named in the question.
 
-| Scope | What Furi uses | Best for |
-| --- | --- | --- |
-| General (no pet picked) | A brief overview of all your pets: state, shared conditions, ongoing illness or medication, next care dates | General care questions |
-| Specific pets | Those pets' profiles, Care Passport records, shared conditions, recent logs and health state | Questions about one pet's situation |
+**General (no pet picked)**
+
+- What Furi uses: A brief overview of all your pets: state, shared conditions, ongoing illness or medication, next care dates
+- Best for: General care questions
+
+**Specific pets**
+
+- What Furi uses: Those pets' profiles, Care Passport records, shared conditions, recent logs and health state
+- Best for: Questions about one pet's situation
 
 ## 10.3 Good questions to ask
 
@@ -48,4 +53,3 @@ Under each reply you can tap thumbs-up, thumbs-down, or copy.
 - There is an hourly limit on the number of questions.
 - Furi needs an internet connection. Without one it shows "Can't reach FurSight AI. Check your connection and try again."
 - Health answers end with a reminder that the reply is general information, not a diagnosis. For anything urgent, contact a veterinarian.
-

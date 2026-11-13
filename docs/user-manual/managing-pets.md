@@ -9,15 +9,13 @@ Pet profiles are added, edited and removed in the **Pets** tab. FurSight support
 3. Fill in the form (see the table below).
 4. Tap **Save pet**.
 
-| Field | Notes |
-| --- | --- |
-| Pet type | Dog or Cat |
-| Name | Required |
-| Breed | Start typing to see suggestions. You can also type any breed, such as Aspin or Puspin. |
-| Sex | Male or Female |
-| Birth date | Tap **Select date**. Used to show the pet's age. |
-| Reproductive status | Intact is always available. Male pets can be Neutered; female pets can be Spayed. The option that does not fit is greyed out. |
-| Weight (kg) | Optional. Must be above zero. |
+- **Pet type:** Dog or Cat
+- **Name:** Required
+- **Breed:** Start typing to see suggestions. You can also type any breed, such as Aspin or Puspin.
+- **Sex:** Male or Female
+- **Birth date:** Tap **Select date**. Used to show the pet's age.
+- **Reproductive status:** Intact is always available. Male pets can be Neutered; female pets can be Spayed. The option that does not fit is greyed out.
+- **Weight (kg):** Optional. Must be above zero.
 
 Photos are resized on your phone before upload, and location data inside the photo is removed.
 
@@ -39,4 +37,3 @@ If you leave the form with unsaved changes, FurSight asks "Leave pet editor?" Ta
 ## 4.4 Finding a pet
 
 Use **Search pets**, the **All / Dogs / Cats** filter, and the **List view / Grid view** switch at the top of the Pets tab.
-

@@ -6,12 +6,10 @@ To open it, go to the pet profile and tap **Passport**. You can also reach it fr
 
 ## 8.1 The four tabs
 
-| Tab | What it holds |
-| --- | --- |
-| Vaccines | One entry per vaccine, with dose history and the next date from your vet |
-| Deworming | Treatment history and the next date from your vet |
-| History | Illnesses, checkups, medication, lab results and surgeries |
-| Conditions | Allergies, long-term conditions, diet needs and handling notes |
+- **Vaccines:** One entry per vaccine, with dose history and the next date from your vet
+- **Deworming:** Treatment history and the next date from your vet
+- **History:** Illnesses, checkups, medication, lab results and surgeries
+- **Conditions:** Allergies, long-term conditions, diet needs and handling notes
 
 ## 8.2 Add a vaccine record
 
@@ -35,13 +33,30 @@ Each vaccine shows one status: **Recorded**, **Date to review** (the next date h
 2. Choose the record type and fill in the details.
 3. Tap **Save to history**.
 
-| Type | Main details | Status |
-| --- | --- | --- |
-| Illness | Illness or problem, when it started, symptoms and treatment | Ongoing or Recovered |
-| Checkup | Reason, date, findings and vet's advice | None |
-| Medication | Medicine name, start date, instructions as prescribed by your vet | Still taking or Finished |
-| Lab result | Test name, date, results | None |
-| Surgery | Operation, date, details and recovery notes | None |
+**Illness**
+
+- Main details: Illness or problem, when it started, symptoms and treatment
+- Status: Ongoing or Recovered
+
+**Checkup**
+
+- Main details: Reason, date, findings and vet's advice
+- Status: None
+
+**Medication**
+
+- Main details: Medicine name, start date, instructions as prescribed by your vet
+- Status: Still taking or Finished
+
+**Lab result**
+
+- Main details: Test name, date, results
+- Status: None
+
+**Surgery**
+
+- Main details: Operation, date, details and recovery notes
+- Status: None
 
 A **Next checkup** date appears in Home Reminders and the Calendar. Use the **Ongoing now** filter to see only illnesses and medication still in progress.
 
@@ -60,4 +75,3 @@ When a condition no longer applies, turn off **Still active** instead of deletin
 ## 8.6 Edit or delete a record
 
 Open the record and tap **Edit**, or tap **Delete** and confirm. Deleting a vaccine or deworming record also deletes its linked log.
-

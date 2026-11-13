@@ -4,16 +4,53 @@ Every pet has exactly one health state, shown as one label and one colour everyw
 
 ## 6.1 The eight states
 
-| State | Colour | What it means | What to do |
-| --- | --- | --- | --- |
-| Doing great | Green | Recent checks are consistently good | Keep logging daily |
-| Doing well | Lime | Checks are normal overall | Keep logging daily |
-| Drifting | Yellow | Still fine, but slipping over several days | Watch the next few days |
-| Observe | Amber | Something is a little off, such as one loose stool or a low appetite | Log again tomorrow and keep an eye on it |
-| Needs a closer look | Orange | Checks have stayed off for several days | Review the logs; consider calling your vet if it continues |
-| Contact your vet | Red | A serious sign was logged | Contact a veterinarian |
-| Recovering | Blue | Improving after a difficult period | Keep logging to confirm the recovery |
-| Quiet | Grey | No daily checks for 4 or more days | Log a daily check; grey means unknown, not fine |
+**Doing great**
+
+- Colour: Green
+- What it means: Recent checks are consistently good
+- What to do: Keep logging daily
+
+**Doing well**
+
+- Colour: Lime
+- What it means: Checks are normal overall
+- What to do: Keep logging daily
+
+**Drifting**
+
+- Colour: Yellow
+- What it means: Still fine, but slipping over several days
+- What to do: Watch the next few days
+
+**Observe**
+
+- Colour: Amber
+- What it means: Something is a little off, such as one loose stool or a low appetite
+- What to do: Log again tomorrow and keep an eye on it
+
+**Needs a closer look**
+
+- Colour: Orange
+- What it means: Checks have stayed off for several days
+- What to do: Review the logs; consider calling your vet if it continues
+
+**Contact your vet**
+
+- Colour: Red
+- What it means: A serious sign was logged
+- What to do: Contact a veterinarian
+
+**Recovering**
+
+- Colour: Blue
+- What it means: Improving after a difficult period
+- What to do: Keep logging to confirm the recovery
+
+**Quiet**
+
+- Colour: Grey
+- What it means: No daily checks for 4 or more days
+- What to do: Log a daily check; grey means unknown, not fine
 
 ## 6.2 How a concern is raised
 
@@ -39,4 +76,3 @@ A weight outside the usual range for the breed is mentioned on the pet card ("We
 ## 6.5 Limits of the health state
 
 The state reflects only what you log. It is a prompt to pay attention, not a medical diagnosis. If your pet seems unwell, contact a vet even when the app shows green.
-

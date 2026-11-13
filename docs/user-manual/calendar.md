@@ -31,8 +31,5 @@ The date then appears on Home Reminders, on the pet profile and in your reminder
 2. To edit, change the title, date or time and tap **Save changes**.
 3. To remove, confirm in the dialog.
 
-| What you remove | What happens |
-| --- | --- |
-| A date that comes from a Care Passport record (vaccine, deworming, or a record with photos) | Only the date is taken off the schedule. The Care Passport record stays. |
-| Any other care date | The care date is deleted and cannot be restored. |
-
+- **A date that comes from a Care Passport record (vaccine, deworming, or a record with photos):** Only the date is taken off the schedule. The Care Passport record stays.
+- **Any other care date:** The care date is deleted and cannot be restored.

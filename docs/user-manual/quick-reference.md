@@ -2,25 +2,102 @@
 
 Every common task and the shortest way to reach it.
 
-| I want to... | Go to | Section |
-| --- | --- | --- |
-| Create an account | Welcome screen > **Create account** | 2.2 |
-| Reset my password | Login screen > **Forgot Password?** | 2.4 |
-| Add a pet | **Pets** tab > **+** | 4.1 |
-| Edit or remove a pet | **Pets** tab > pet card options | 4.2, 4.3 |
-| Log today's daily check | Home > pet card > **Log an update** > **Daily check** | 5.1 |
-| Log a weight | Home > pet card > **Log an update** > **Weight** | 5.3 |
-| Fix or delete a log | Pet profile > timeline > log actions | 5.4 |
-| See what a state colour means | State table | 6.1 |
-| Mark scheduled care as done | Pet profile > **Update care** > **Completed** | 7.3 |
-| Record a vaccine or deworming | Pet profile > **Passport** > Vaccines or Deworming | 8.2, 8.3 |
-| Record an illness, checkup or medicine | Pet profile > **Passport** > **History** | 8.4 |
-| Record an allergy | Pet profile > **Passport** > **Conditions** | 8.5 |
-| Schedule a vet visit | **Calendar** tab > **Add care date or note** | 9.2 |
-| Ask a pet-care question | Home > **Ask FurSight AI** | 10 |
-| Find a nearby clinic | **Vets** tab | 11 |
-| Read my reminders | Home > bell | 12.1 |
-| Change the theme | Profile picture > **Appearance** | 13 |
-| Turn notifications on or off | Profile picture > **Preferences** | 12.3 |
-| Sign out | Profile picture > **Sign Out** | 13 |
-| Delete my account | Profile picture > **Delete Account** | 13.2 |
+**Create an account**
+
+- Go to: Welcome screen > **Create account**
+- Section: 2.2
+
+**Reset my password**
+
+- Go to: Login screen > **Forgot Password?**
+- Section: 2.4
+
+**Add a pet**
+
+- Go to: **Pets** tab > **+**
+- Section: 4.1
+
+**Edit or remove a pet**
+
+- Go to: **Pets** tab > pet card options
+- Section: 4.2, 4.3
+
+**Log today's daily check**
+
+- Go to: Home > pet card > **Log an update** > **Daily check**
+- Section: 5.1
+
+**Log a weight**
+
+- Go to: Home > pet card > **Log an update** > **Weight**
+- Section: 5.3
+
+**Fix or delete a log**
+
+- Go to: Pet profile > timeline > log actions
+- Section: 5.4
+
+**See what a state colour means**
+
+- Go to: State table
+- Section: 6.1
+
+**Mark scheduled care as done**
+
+- Go to: Pet profile > **Update care** > **Completed**
+- Section: 7.3
+
+**Record a vaccine or deworming**
+
+- Go to: Pet profile > **Passport** > Vaccines or Deworming
+- Section: 8.2, 8.3
+
+**Record an illness, checkup or medicine**
+
+- Go to: Pet profile > **Passport** > **History**
+- Section: 8.4
+
+**Record an allergy**
+
+- Go to: Pet profile > **Passport** > **Conditions**
+- Section: 8.5
+
+**Schedule a vet visit**
+
+- Go to: **Calendar** tab > **Add care date or note**
+- Section: 9.2
+
+**Ask a pet-care question**
+
+- Go to: Home > **Ask FurSight AI**
+- Section: 10
+
+**Find a nearby clinic**
+
+- Go to: **Vets** tab
+- Section: 11
+
+**Read my reminders**
+
+- Go to: Home > bell
+- Section: 12.1
+
+**Change the theme**
+
+- Go to: Profile picture > **Appearance**
+- Section: 13
+
+**Turn notifications on or off**
+
+- Go to: Profile picture > **Preferences**
+- Section: 12.3
+
+**Sign out**
+
+- Go to: Profile picture > **Sign Out**
+- Section: 13
+
+**Delete my account**
+
+- Go to: Profile picture > **Delete Account**
+- Section: 13.2

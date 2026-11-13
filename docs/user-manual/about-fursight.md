@@ -14,12 +14,9 @@ With FurSight you can:
 
 ## What you need
 
-| Item | Requirement |
-| --- | --- |
-| Phone | Android 7.0 or newer |
-| Internet | Wi-Fi or mobile data. The app shows an offline banner when there is no connection. |
-| Account | An email address, or a Google account |
-| Optional permissions | Notifications, Location (for Find a vet), Camera (for pet and record photos) |
+- **Phone:** Android 7.0 or newer
+- **Internet:** Wi-Fi or mobile data. The app shows an offline banner when there is no connection.
+- **Account:** An email address, or a Google account
+- **Optional permissions:** Notifications, Location (for Find a vet), Camera (for pet and record photos)
 
 **Important:** FurSight gives general pet-care information. It is not a diagnosis and does not replace a veterinarian. If your pet looks seriously unwell, contact a vet right away.
-

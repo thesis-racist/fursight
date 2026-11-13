@@ -6,11 +6,20 @@ Setting up takes about two minutes: allow the permissions you want, create an ac
 
 The first time you open FurSight, Android asks for three permissions. You can allow or deny each one; nothing in the app is locked by your answer.
 
-| Permission | Used for | If you deny it |
-| --- | --- | --- |
-| Notifications (Android 13+) | Care and daily-check reminders on your phone | Reminders still appear in the in-app inbox |
-| Location | Finding vet clinics near you | Find a vet asks again when you open it |
-| Camera | Taking pet photos and record photos | Take photo asks again when you use it; you can still pick from the gallery |
+**Notifications (Android 13+)**
+
+- Used for: Care and daily-check reminders on your phone
+- If you deny it: Reminders still appear in the in-app inbox
+
+**Location**
+
+- Used for: Finding vet clinics near you
+- If you deny it: Find a vet asks again when you open it
+
+**Camera**
+
+- Used for: Taking pet photos and record photos
+- If you deny it: Take photo asks again when you use it; you can still pick from the gallery
 
 You can change these later in **Profile > Phone permissions**.
 
@@ -42,4 +51,3 @@ If you ticked Remember me before, FurSight opens on a **Welcome back** screen th
 4. Enter and confirm a new password, then tap **Reset Password**.
 
 For your privacy, the app shows the same message whether or not the email has an account.
-
