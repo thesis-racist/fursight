@@ -1,0 +1,11 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+site:
+  title: FurSight Download
+  structure:
+    - type: space
+      key: space-download
+      title: Download
+      path: download
+      default: true
+      content:
+        directory: ./
