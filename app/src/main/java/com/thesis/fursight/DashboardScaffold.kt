@@ -1,5 +1,9 @@
 package com.thesis.fursight
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.thesis.fursight.core.common.permission.permissionBlocked
+import com.thesis.fursight.core.common.permission.openNotificationSettings
+import com.thesis.fursight.core.common.permission.notificationsAllowed
 import android.Manifest
 import android.net.ConnectivityManager
 import android.net.Network
@@ -7,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -195,14 +200,36 @@ internal fun DashboardScaffold(
     val notificationsLoading by notificationsVm.isLoading.collectAsState()
     val notificationsError by notificationsVm.error.collectAsState()
     val savedPreferences by profileVm.preferences.collectAsState()
+    // What the phone itself allows; the Profile switch shows this together with the in-app
+    // choice, so it can never say "on" while Android is blocking notifications.
+    var phoneAllowsNotifications by remember { mutableStateOf(notificationsAllowed(context)) }
+    var notificationsBlockedByPhone by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(savedPreferences.notificationsEnabled) {
+        val allowedNow = notificationsAllowed(context)
+        // Allowed while away (the first-launch prompt or the phone's settings): register now.
+        if (allowedNow && !phoneAllowsNotifications && savedPreferences.notificationsEnabled) {
+            notificationsVm.registerPushIfAllowed()
+        }
+        phoneAllowsNotifications = allowedNow
+        onPauseOrDispose { }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        phoneAllowsNotifications = notificationsAllowed(context)
         if (granted && savedPreferences.notificationsEnabled) notificationsVm.registerPushIfAllowed()
+        if (!granted && Build.VERSION.SDK_INT >= 33) {
+            notificationsBlockedByPhone = permissionBlocked(context, Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     LaunchedEffect(Unit) {
         hasLoadTimedOut = false
+        // Register this phone for push on every start when notifications are allowed, so
+        // reminders work without first tapping the bell (and on Android 12 and older too).
+        launch {
+            if (profileVm.loadPreferences().notificationsEnabled) notificationsVm.registerPushIfAllowed()
+        }
         launch {
             petsVm.loadPets()
             logsVm.loadLogs()
@@ -359,13 +386,16 @@ internal fun DashboardScaffold(
         )
 
         DashboardRoute.Profile -> {
+            // The phone's Back returns to Home instead of closing the app. ProfileScreen's own
+            // handler (unsaved name) is registered later, so it still wins while it is enabled.
+            BackHandler { route = DashboardRoute.Main }
             val hasPassword by authVm.hasPassword.collectAsState()
             val hasGoogleIdentity = authVm.isGoogleUser()
 
             ProfileScreen(
                 userProfile = userProfile,
                 currentTheme = currentTheme,
-                notificationsEnabled = savedPreferences.notificationsEnabled,
+                notificationsEnabled = savedPreferences.notificationsEnabled && phoneAllowsNotifications,
                 remindersEnabled = savedPreferences.remindersEnabled,
                 aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
                 errorMessage = profileState.errorMessage,
@@ -385,8 +415,14 @@ internal fun DashboardScaffold(
                             notificationsEnabled = enabled
                         )
                     )
-                    if (enabled && Build.VERSION.SDK_INT >= 33) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    if (enabled && !phoneAllowsNotifications) {
+                        // Ask Android when it still can; once it is blocked (or on Android 12
+                        // and older), the phone's settings are the only way to turn it on.
+                        if (Build.VERSION.SDK_INT >= 33 && !notificationsBlockedByPhone) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            openNotificationSettings(context)
+                        }
                     }
                 },
                 onRemindersChange = { enabled ->
@@ -463,6 +499,8 @@ internal fun DashboardScaffold(
         }
 
         DashboardRoute.AllPets -> {
+            // The phone's Back returns to Home instead of closing the app.
+            BackHandler { route = DashboardRoute.Main }
             AllPetCareScreen(
                 cards = careCards,
                 onBack = { route = DashboardRoute.Main },

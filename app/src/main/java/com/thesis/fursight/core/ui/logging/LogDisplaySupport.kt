@@ -25,6 +25,22 @@ internal fun dailyCheckLabel(type: LogType, code: String?): String? = when (type
     else -> null
 }
 
+// Labels the appetite picker saved into notes before 2026-11-14, when GOOD read "Good" and
+// VERY_GOOD read "Very good". They now read "Very good" and "Excellent".
+private val OLDER_APPETITE_LABELS = mapOf("GOOD" to "Good", "VERY_GOOD" to "Very good")
+
+/**
+ * True when [text] is only the picker word saved with a daily check (today's or an older one), so
+ * screens can hide it instead of showing "Good" under a "Very good" headline.
+ */
+internal fun isSavedCheckLabel(type: LogType, code: String?, text: String): Boolean {
+    val value = text.trim()
+    if (value.isEmpty()) return false
+    val current = dailyCheckLabel(type, code)
+    return value.equals(current, ignoreCase = true) ||
+        (type == LogType.APPETITE && value.equals(OLDER_APPETITE_LABELS[code], ignoreCase = true))
+}
+
 internal fun formatLogType(raw: String): String {
     return raw
         .replace("_", " ")

@@ -52,6 +52,26 @@ class LogDisplaySupportTest {
     }
 
     @Test
+    fun `appetite reads excellent and very good without changing stored codes`() {
+        assertEquals("Excellent", dailyCheckLabel(LogType.APPETITE, "VERY_GOOD"))
+        assertEquals("Very good", dailyCheckLabel(LogType.APPETITE, "GOOD"))
+        assertEquals(5, AppetiteLevel.VERY_GOOD.score)
+        assertEquals(4, AppetiteLevel.GOOD.score)
+    }
+
+    @Test
+    fun `older appetite words count as the saved label, a real note does not`() {
+        assertEquals(true, isSavedCheckLabel(LogType.APPETITE, "GOOD", "Good"))
+        assertEquals(true, isSavedCheckLabel(LogType.APPETITE, "GOOD", "Very good"))
+        assertEquals(true, isSavedCheckLabel(LogType.APPETITE, "VERY_GOOD", "Very good"))
+        assertEquals(true, isSavedCheckLabel(LogType.APPETITE, "VERY_GOOD", "Excellent"))
+        assertEquals(false, isSavedCheckLabel(LogType.APPETITE, "LOW", "Good"))
+        assertEquals(false, isSavedCheckLabel(LogType.APPETITE, "GOOD", "Ate all of it"))
+        assertEquals(true, isSavedCheckLabel(LogType.STOOL, "SOFT", "Soft"))
+        assertEquals(false, isSavedCheckLabel(LogType.WEIGHT, null, "4.2 kg"))
+    }
+
+    @Test
     fun `notes saved with the new words still find their icon`() {
         assertEquals(R.drawable.cat_anxiety, energyEmotionIcon(null, "🙀 Anxious (cat)", Species.CAT))
         assertEquals(R.drawable.dog_anger, energyEmotionIcon(null, "😠 Angry (dog)", Species.DOG))
@@ -59,10 +79,14 @@ class LogDisplaySupportTest {
     }
 
     @Test
-    fun `pickers run from normal to bad and offer no love`() {
+    fun `pickers run in the owner's order and offer no love`() {
         assertEquals(
-            listOf("NORMAL", "GOOD", "VERY_GOOD", "LOW", "VERY_POOR"),
+            listOf("VERY_GOOD", "GOOD", "NORMAL", "LOW", "VERY_POOR"),
             AppetiteLevel.entries.map { it.name }
+        )
+        assertEquals(
+            listOf("Excellent", "Very good", "Normal", "Low", "Very poor"),
+            AppetiteLevel.entries.map { it.label }
         )
         assertEquals(
             listOf("NORMAL", "SOFT", "HARD", "LOOSE", "MUCUS_PRESENT", "DIARRHEA", "BLOOD_PRESENT"),

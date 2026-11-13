@@ -19,8 +19,8 @@ import kotlin.math.roundToInt
  * Spec: `.agents/pet-tone-and-state-spec.md`.
  */
 internal enum class PetHealthState(val label: String) {
-    THRIVING("Thriving"),
-    STEADY("Steady"),
+    THRIVING("Doing great"),
+    STEADY("Doing well"),
     DRIFTING("Drifting"),
     OBSERVE("Observe"),
     CONCERN("Needs a closer look"),
@@ -254,7 +254,7 @@ internal fun petTone(
 
 /**
  * How urgently a state asks for the owner's attention, most urgent first. Recovering pets
- * still need watching, and Quiet pets need a check-in, so both come before Steady and Thriving.
+ * still need watching, and Quiet pets need a check-in, so both come before Doing well (Steady) and Doing great (Thriving).
  */
 internal val PetHealthState.attentionRank: Int
     get() = when (this) {

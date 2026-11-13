@@ -87,13 +87,13 @@ internal fun appetiteUiModel(level: AppetiteLevel): AppetiteUiModel = when (leve
     )
     AppetiteLevel.GOOD -> AppetiteUiModel(
         level = level,
-        title = "Good",
+        title = AppetiteLevel.GOOD.label,
         subtitle = "Ate well without concern",
         iconRes = R.drawable.ic_appetite_good
     )
     AppetiteLevel.VERY_GOOD -> AppetiteUiModel(
         level = level,
-        title = "Very good",
+        title = AppetiteLevel.VERY_GOOD.label,
         subtitle = "Strong appetite today",
         iconRes = R.drawable.ic_appetite_very_good
     )

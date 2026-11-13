@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
@@ -25,7 +24,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ChatbotTopBar(
     onBack: () -> Unit,
-    onHistory: () -> Unit,
     onNewChat: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -54,12 +52,7 @@ internal fun ChatbotTopBar(
             Text("FurSight AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         },
         actions = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onHistory, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.History, contentDescription = "Conversation history")
-                }
-                Text("", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            }
+            // Chat history moved from here to the button under the title (owner decision, 2026-11-14).
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = onNewChat, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.EditNote, contentDescription = "New chat")

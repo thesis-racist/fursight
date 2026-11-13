@@ -6,6 +6,7 @@ import com.thesis.fursight.core.domain.PetCareContextProvider
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
 import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
+import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
@@ -175,20 +176,47 @@ class ChatbotViewModel(
         if (feedbackJob?.isActive == true) return
         val current = _messages.value.firstOrNull { it.role == ChatRole.AI && it.id == messageId } ?: return
         val previous = current.feedback
+        val previousReason = current.feedbackReason
         val next = if (previous == feedback) null else feedback
-        setLocalFeedback(messageId, next)
+        // Any change of rating clears the reason: a reason only explains a thumbs-down.
+        setLocalFeedback(messageId, next, null)
         feedbackJob = viewModelScope.launch {
             phiRepository.setFeedback(messageId, previous, next)
                 .onFailure {
-                    setLocalFeedback(messageId, previous)
+                    setLocalFeedback(messageId, previous, previousReason)
                     _errorMessage.value = "Could not save your feedback. Please try again."
                 }
         }
     }
 
-    private fun setLocalFeedback(messageId: String, feedback: ChatFeedback?) {
+    /**
+     * Why a thumbs-down reply was not helpful. Tapping the chosen reason again clears it.
+     * Like the rating, it shows at once and comes back if saving fails.
+     */
+    fun chooseFeedbackReason(target: ChatMessage, reason: FeedbackReason) {
+        val messageId = target.id ?: return
+        if (feedbackJob?.isActive == true) return
+        val current = _messages.value.firstOrNull { it.role == ChatRole.AI && it.id == messageId } ?: return
+        if (current.feedback != ChatFeedback.NEGATIVE) return
+        val previousReason = current.feedbackReason
+        val next = if (previousReason == reason) null else reason
+        setLocalFeedback(messageId, ChatFeedback.NEGATIVE, next)
+        feedbackJob = viewModelScope.launch {
+            phiRepository.setFeedbackReason(messageId, next)
+                .onFailure {
+                    setLocalFeedback(messageId, ChatFeedback.NEGATIVE, previousReason)
+                    _errorMessage.value = "Could not save your feedback. Please try again."
+                }
+        }
+    }
+
+    private fun setLocalFeedback(messageId: String, feedback: ChatFeedback?, reason: FeedbackReason?) {
         _messages.value = _messages.value.map { message ->
-            if (message.role == ChatRole.AI && message.id == messageId) message.copy(feedback = feedback) else message
+            if (message.role == ChatRole.AI && message.id == messageId) {
+                message.copy(feedback = feedback, feedbackReason = reason.takeIf { feedback == ChatFeedback.NEGATIVE })
+            } else {
+                message
+            }
         }
     }
 

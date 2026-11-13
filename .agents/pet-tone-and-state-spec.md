@@ -84,8 +84,8 @@ Let `T` = current tone, `s` = tone now minus tone 3 days ago, `q` = consecutive 
 
 | State | Label | Rule (enter) |
 |---|---|---|
-| Thriving | Thriving | `T >= 85` and `s > -3` |
-| Steady | Steady | `65 <= T < 85`, not Drifting |
+| Thriving | Doing great (was Thriving until 2026-11-13) | `T >= 85` and `s > -3` |
+| Steady | Doing well (was Steady until 2026-11-13) | `65 <= T < 85`, not Drifting |
 | Drifting | Drifting | `T >= 65` and `s <= -6` |
 | Observe | Observe | `45 <= T < 65` |
 | Concern | Needs a closer look | `30 <= T < 45`, or Observe held 3 or more days |

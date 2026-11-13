@@ -382,7 +382,7 @@ test("the prompt tells the AI to describe states in plain words", () => {
   const messages = buildProviderMessages("How is Kobe?", [kobe()], [], [], []);
 
   assert.match(messages[0].content, /Never repeat the state name/);
-  assert.match(messages[0].content, /Steady = "doing well"/);
+  assert.match(messages[0].content, /Doing well = "doing well"/);
 });
 
 test("an invented follow-up question copied from the examples is removed", () => {

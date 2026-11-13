@@ -1,197 +1,102 @@
 package com.thesis.fursight.core.common.permission
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
-@Composable
-fun PermissionScreen(
-    requireLocationPermission: Boolean = true,
-    requirePhotoPermission: Boolean = false,
-    onPermissionsGranted: () -> Unit
-) {
-    val context = LocalContext.current
-    val colors = MaterialTheme.colorScheme
+/** Whether this phone lets FurSight show notifications (the Android 13+ permission and the app's system switch). */
+fun notificationsAllowed(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+        (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED)
 
-    val photoPermission: String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.READ_MEDIA_IMAGES
+/** Whether FurSight may use the phone's location, precise or approximate. */
+fun locationAllowed(context: Context): Boolean =
+    listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    }
+
+/** Whether FurSight may use the camera ("Take photo" for pet pictures). */
+fun cameraAllowed(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+/** Opens FurSight's page in the phone's app settings, where any permission can be changed. */
+fun openAppSettings(context: Context) {
+    context.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+}
+
+/** Opens FurSight's notification settings, where a blocked permission can be turned back on. */
+fun openNotificationSettings(context: Context) {
+    val intent = if (Build.VERSION.SDK_INT >= 26) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
     } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     }
+    context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
 
-    var locationGranted by remember {
-        mutableStateOf(
-            !requireLocationPermission || ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        )
+/**
+ * True once the owner has said no and Android will not show the prompt again, so the only way
+ * back is the app's settings. Only meaningful after a denial: before the first ask it is also false.
+ */
+fun permissionBlocked(context: Context, permission: String): Boolean {
+    val activity = context.findActivity() ?: return false
+    return !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+
+/** What a newly installed FurSight asks for at its first launch, in Android's own prompts. */
+fun firstRunPermissions(sdk: Int = Build.VERSION.SDK_INT): Array<String> = buildList {
+    if (sdk >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+    add(Manifest.permission.ACCESS_FINE_LOCATION)
+    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+    add(Manifest.permission.CAMERA)
+}.toTypedArray()
+
+/**
+ * Shows Android's own permission prompts (notifications, location, camera) right away on the
+ * first launch after install (owner decision, 2026-11-13), with no FurSight screen in front.
+ * Asked once per install: whatever the owner answers, [onFinished] records it, and each feature
+ * still asks again when it is used (Vets for location, Take photo for camera, the bell or the
+ * Profile switch for notifications).
+ */
+@Composable
+fun FirstRunPermissionRequest(onFinished: () -> Unit) {
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        onFinished()
     }
-
-    var photoGranted by remember {
-        mutableStateOf(
-            !requirePhotoPermission || ContextCompat.checkSelfPermission(
-                context,
-                photoPermission
-            ) == PackageManager.PERMISSION_GRANTED
-        )
-    }
-
-    val locationLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted: Boolean ->
-        locationGranted = granted
-    }
-
-    val photoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted: Boolean ->
-        photoGranted = granted
-    }
-
-    LaunchedEffect(locationGranted, photoGranted) {
-        val allGranted = (!requireLocationPermission || locationGranted) &&
-                (!requirePhotoPermission || photoGranted)
-
-        if (allGranted) {
-            onPermissionsGranted()
-        }
-    }
-
-    ElevatedCard(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = colors.surface
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = colors.primary.copy(alpha = 0.14f)
-            ) {
-                Icon(
-                    imageVector = if (requirePhotoPermission) Icons.Rounded.PhotoLibrary else Icons.Rounded.LocationOn,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                text = "Permissions Required",
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.onSurface,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = when {
-                    requireLocationPermission && requirePhotoPermission ->
-                        "Allow location and photo access so the app can work properly."
-                    requireLocationPermission ->
-                        "Allow location access so the app can show nearby veterinary clinics."
-                    requirePhotoPermission ->
-                        "Allow photo access so the app can select and display images."
-                    else ->
-                        "No permission required."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            if (requireLocationPermission) {
-                Button(
-                    onClick = {
-                        locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !locationGranted,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Rounded.LocationOn, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (locationGranted) "Location Allowed" else "Allow Location Access"
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            if (requirePhotoPermission) {
-                Button(
-                    onClick = {
-                        photoLauncher.launch(photoPermission)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !photoGranted,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (photoGranted) "Photos Allowed" else "Allow Photo Access"
-                    )
-                }
-            }
+    LaunchedEffect(Unit) {
+        if (!asked) {
+            asked = true
+            launcher.launch(firstRunPermissions())
         }
     }
 }

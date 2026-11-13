@@ -120,7 +120,7 @@ test("the context line carries no numeric scores", () => {
   const line = formatPetHealth(
     computePetHealth(pet, range(0, 13).flatMap(good), today),
   );
-  assert.match(line, /Health state: Thriving/);
+  assert.match(line, /Health state: Doing great/);
   assert.doesNotMatch(line, /\b\d{2,3}\b(?! days)/);
 });
 
@@ -216,6 +216,8 @@ test("owner words replace raw codes and Love reads as happy", () => {
   assert.equal(checkWords("ENERGY", "LOVE"), "happy");
   assert.equal(checkWords("STOOL", "BLOOD_PRESENT"), "blood in stool");
   assert.equal(checkWords("APPETITE", "VERY_POOR"), "very poor appetite");
+  assert.equal(checkWords("APPETITE", "VERY_GOOD"), "excellent appetite");
+  assert.equal(checkWords("APPETITE", "GOOD"), "very good appetite");
   assert.equal(checkWords("WEIGHT", null), null);
 });
 

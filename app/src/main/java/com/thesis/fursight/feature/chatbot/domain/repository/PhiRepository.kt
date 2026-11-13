@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.chatbot.domain.repository
 
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
 import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
+import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 
@@ -25,5 +26,8 @@ interface PhiRepository {
      * removes it. Feedback stores only the rating, never message or pet content.
      */
     suspend fun setFeedback(messageId: String, previous: ChatFeedback?, next: ChatFeedback?): Result<Unit>
+
+    /** Saves why a thumbs-down reply was not helpful; null clears the reason. */
+    suspend fun setFeedbackReason(messageId: String, reason: FeedbackReason?): Result<Unit>
 
 }

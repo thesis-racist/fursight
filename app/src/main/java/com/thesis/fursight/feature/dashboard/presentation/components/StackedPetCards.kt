@@ -37,7 +37,8 @@ internal fun StackedPetCards(
     currentIndex: Int,
     onIndexChange: (Int) -> Unit,
     onPetSelected: (PetCareCardState) -> Unit,
-    moodByPetId: Map<String, PetMoodState> = emptyMap()
+    moodByPetId: Map<String, PetMoodState> = emptyMap(),
+    extras: PetCardExtras = PetCardExtras()
 ) {
     val cardIds = cards.map { it.pet.id }
     val activeIndex = currentIndex.coerceIn(0, cards.lastIndex)
@@ -75,6 +76,8 @@ internal fun StackedPetCards(
             PetCareCard(
                 card = cards[backIndex],
                 mood = moodByPetId[cards[backIndex].pet.id],
+                brief = extras.briefs[cards[backIndex].pet.id],
+                checks = extras.checks[cards[backIndex].pet.id],
                 onClick = {},
                 enabled = false,
                 modifier = Modifier
@@ -152,10 +155,14 @@ internal fun StackedPetCards(
             Modifier
         }
 
+        val activeCard = cards[activeIndex]
+        val activeBrief = extras.briefs[activeCard.pet.id]
         PetCareCard(
             card = cards[activeIndex],
             mood = moodByPetId[cards[activeIndex].pet.id],
             onClick = { onPetSelected(cards[activeIndex]) },
+            brief = activeBrief,
+            checks = extras.checks[activeCard.pet.id],
             modifier = Modifier
                 .width(cardWidth)
                 .offset { IntOffset(dragOffset.roundToInt(), 0) }

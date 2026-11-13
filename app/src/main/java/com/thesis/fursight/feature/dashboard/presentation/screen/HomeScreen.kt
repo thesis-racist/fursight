@@ -10,6 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.thesis.fursight.feature.dashboard.presentation.components.PetCardExtras
+import com.thesis.fursight.feature.dashboard.presentation.state.petCardBrief
+import com.thesis.fursight.feature.dashboard.presentation.state.todayChecks
 import com.thesis.fursight.core.model.LogDraft
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
@@ -173,6 +176,19 @@ internal fun HomeScreen(
         }
     }
 
+    // The pet card's one short message and today's three checks. The whole card opens the
+    // pet's profile, where reviewing and logging happen (owner decision, 2026-11-13).
+    val todayChecksByPet = remember(pets, logs, today) {
+        pets.associate { it.id to todayChecks(it.id, logs, today) }
+    }
+    val cardBriefs = remember(careCards, logs, today, todayChecksByPet) {
+        careCards.associate { card ->
+            card.pet.id to petCardBrief(card, logs, today,
+                todayChecksByPet[card.pet.id] ?: todayChecks(card.pet.id, logs, today))
+        }
+    }
+    val cardExtras = PetCardExtras(briefs = cardBriefs, checks = todayChecksByPet)
+
     if (selectedPet == null) {
         val showSkeleton = shouldShowHomeSkeleton(
             isPetsLoading = isPetsLoading,
@@ -208,7 +224,8 @@ internal fun HomeScreen(
                     onQuestAction = ::handleQuest,
                     focusedPetId = carouselPetId,
                     onFocusedPetChange = { carouselPetId = it },
-                    scrollToCarouselRequest = scrollToCarouselRequest
+                    scrollToCarouselRequest = scrollToCarouselRequest,
+                    cardExtras = cardExtras
                 )
             }
         }

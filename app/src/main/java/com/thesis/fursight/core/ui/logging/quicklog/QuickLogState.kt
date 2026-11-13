@@ -40,14 +40,16 @@ internal enum class PetEmotion(
 internal fun petEmotionForCode(code: String?): PetEmotion? =
     if (code == "LOVE") PetEmotion.JOY else PetEmotion.entries.firstOrNull { it.name == code }
 
-// Normal first; the two better levels follow, then the worse ones (owner decision, 2026-11-13).
+// Best to worst: Excellent, Very good, Normal, Low, Very poor (owner decision, 2026-11-14).
+// Only the labels changed: VERY_GOOD reads "Excellent" and GOOD reads "Very good"; the stored
+// codes and scores are the same, so older logs keep their meaning.
 internal enum class AppetiteLevel(
     val label: String,
     val score: Int
 ) {
+    VERY_GOOD("Excellent", 5),
+    GOOD("Very good", 4),
     NORMAL("Normal", 3),
-    GOOD("Good", 4),
-    VERY_GOOD("Very good", 5),
     LOW("Low", 2),
     VERY_POOR("Very poor", 1)
 }

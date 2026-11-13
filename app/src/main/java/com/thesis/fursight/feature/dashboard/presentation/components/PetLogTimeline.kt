@@ -59,6 +59,7 @@ import com.thesis.fursight.core.ui.logging.appetiteIcon
 import com.thesis.fursight.core.ui.logging.dailyCheckLabel
 import com.thesis.fursight.core.ui.logging.energyEmotionIcon
 import com.thesis.fursight.core.ui.logging.formatLogTime
+import com.thesis.fursight.core.ui.logging.isSavedCheckLabel
 import com.thesis.fursight.core.ui.logging.stoolIcon
 import com.thesis.fursight.feature.dashboard.presentation.state.appetitePoints
 import com.thesis.fursight.feature.dashboard.presentation.state.energyPoints
@@ -351,6 +352,7 @@ internal fun logNotePreview(log: LogEntry): String? {
     val extra = raw.substringAfter('•', missingDelimiterValue = "").trim()
     if (extra.isNotBlank()) return extra
     if (raw.equals(logHeadline(log), ignoreCase = true)) return null
+    if (isSavedCheckLabel(log.type, log.categoryCode, raw)) return null
     if (log.type == LogType.VACCINE && raw.equals("Vaccinated today", ignoreCase = true)) return null
     if (log.type == LogType.DEWORM && raw.equals("Dewormed today", ignoreCase = true)) return null
     if (log.type == LogType.NOTES) {

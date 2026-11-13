@@ -1,13 +1,16 @@
 package com.thesis.fursight.feature.notifications.data.push
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.thesis.fursight.MainActivity
@@ -43,16 +46,30 @@ class FurSightMessagingService : FirebaseMessagingService() {
         val pendingIntent = PendingIntent.getActivity(
             this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(this, "medical_reminders")
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(body)
-            // Longer reminders (streak, several missing checks) expand instead of being cut off.
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
+        val notification = buildReminderNotification(this, title, body, pendingIntent)
         val id = message.data["notificationId"]?.hashCode() ?: message.messageId?.hashCode() ?: 0
         manager.notify(id, notification)
     }
 }
+
+/**
+ * The phone notification for a FurSight reminder: the one-colour FurSight paw in the status bar,
+ * tinted the logo green. Newer Android shows the full-colour app logo beside the text by itself,
+ * so no large icon is added (it would show the logo twice).
+ */
+internal fun buildReminderNotification(
+    context: Context,
+    title: String,
+    body: String,
+    contentIntent: PendingIntent?
+): Notification =
+    NotificationCompat.Builder(context, "medical_reminders")
+        .setSmallIcon(R.drawable.ic_notification)
+        .setColor(ContextCompat.getColor(context, R.color.fursight_logo_green))
+        .setContentTitle(title)
+        .setContentText(body)
+        // Longer reminders (streak, several missing checks) expand instead of being cut off.
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setAutoCancel(true)
+        .setContentIntent(contentIntent)
+        .build()

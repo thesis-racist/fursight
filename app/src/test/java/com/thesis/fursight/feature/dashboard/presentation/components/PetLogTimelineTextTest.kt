@@ -37,6 +37,17 @@ class PetLogTimelineTextTest {
     }
 
     @Test
+    fun `appetite rows saved before the rename do not show the old word as a note`() {
+        val good = testLog(type = LogType.APPETITE, categoryCode = "GOOD", note = "Good")
+        val veryGood = testLog(type = LogType.APPETITE, categoryCode = "VERY_GOOD", note = "Very good")
+
+        assertEquals("Very good", logHeadline(good))
+        assertNull(logNotePreview(good))
+        assertEquals("Excellent", logHeadline(veryGood))
+        assertNull(logNotePreview(veryGood))
+    }
+
+    @Test
     fun `new appetite rows show only the user's own note`() {
         val log = testLog(type = LogType.APPETITE, categoryCode = "LOW", note = "Low • Ate half")
 

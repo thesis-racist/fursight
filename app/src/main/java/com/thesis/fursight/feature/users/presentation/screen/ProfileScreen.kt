@@ -33,6 +33,7 @@ import com.thesis.fursight.feature.users.presentation.components.ProfileAccountS
 import com.thesis.fursight.feature.users.presentation.components.ProfileActionsSection
 import com.thesis.fursight.feature.users.presentation.components.ProfileAppearanceSection
 import com.thesis.fursight.feature.users.presentation.components.ProfileAvatarCard
+import com.thesis.fursight.feature.users.presentation.components.PhonePermissionsSection
 import com.thesis.fursight.feature.users.presentation.components.ProfilePreferencesSection
 import com.thesis.fursight.feature.users.presentation.components.ProfileTopBar
 
@@ -187,6 +188,10 @@ internal fun ProfileScreen(
                 onRemindersChange = onRemindersChange,
                 onAiSuggestionsChange = onAiSuggestionsChange
             )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            PhonePermissionsSection()
 
             Spacer(modifier = Modifier.height(20.dp))
 

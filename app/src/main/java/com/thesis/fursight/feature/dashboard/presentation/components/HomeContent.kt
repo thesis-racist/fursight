@@ -54,7 +54,8 @@ internal fun HomeContent(
     focusedPetId: String? = null,
     onFocusedPetChange: (String) -> Unit = {},
     /** Each increment scrolls Home back to the carousel (a concern reminder was tapped). */
-    scrollToCarouselRequest: Int = 0
+    scrollToCarouselRequest: Int = 0,
+    cardExtras: PetCardExtras = PetCardExtras()
 ) {
     val colors = MaterialTheme.colorScheme
     val backgroundBrush = Brush.verticalGradient(
@@ -79,7 +80,8 @@ internal fun HomeContent(
                     onAddPet = onGoManage,
                     moodByPetId = moodByPetId,
                     focusedPetId = focusedPetId,
-                    onFocusedPetChange = onFocusedPetChange
+                    onFocusedPetChange = onFocusedPetChange,
+                    extras = cardExtras
                 )
             }
             // What to do next comes before how well it has been going.

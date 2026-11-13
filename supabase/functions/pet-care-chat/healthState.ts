@@ -47,8 +47,8 @@ export type PetHealth = {
 };
 
 export const STATE_LABELS: Record<HealthStateName, string> = {
-  THRIVING: "Thriving",
-  STEADY: "Steady",
+  THRIVING: "Doing great",
+  STEADY: "Doing well",
   DRIFTING: "Drifting",
   OBSERVE: "Observe",
   CONCERN: "Needs a closer look",
@@ -116,8 +116,8 @@ function concernScore(
 /** Owner words for a stored daily-check code, the same words the app shows. */
 const CHECK_WORDS: Record<string, string> = {
   "APPETITE:NORMAL": "normal appetite",
-  "APPETITE:GOOD": "good appetite",
-  "APPETITE:VERY_GOOD": "very good appetite",
+  "APPETITE:GOOD": "very good appetite",
+  "APPETITE:VERY_GOOD": "excellent appetite",
   "APPETITE:LOW": "low appetite",
   "APPETITE:VERY_POOR": "very poor appetite",
   "STOOL:NORMAL": "normal stool",

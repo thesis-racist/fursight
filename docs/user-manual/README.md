@@ -188,11 +188,11 @@ The Daily check only asks for the checks still missing today. If appetite is alr
 
 ### 5.2 Choices for each check
 
-Choices run from normal to worrying, in this order.
+Choices appear in this order. Each picker opens on Normal, and nothing is chosen until you swipe or tap.
 
 | Check | Choices |
 | --- | --- |
-| Appetite | Normal, Good, Very good, Low, Very poor |
+| Appetite | Excellent, Very good, Normal, Low, Very poor |
 | Stool | Normal, Soft, Hard, Loose, Mucus present, Diarrhea, Blood present |
 | Energy and mood | Happy, Energetic, Anxious, Sad, Angry, Tired |
 
@@ -415,16 +415,17 @@ FurSight AI, nicknamed Furi, answers pet-care questions in plain text, using you
 
 ### 10.2 Ask a question
 
-1. Choose who the chat is about, using the row above the message box: **General**, **All**, **Dogs**, **Cats**, or **Choose pets** to pick specific pets and tap **Apply Selection**.
-2. Type your question in the message box, or tap one of the **Suggested questions**.
-3. Tap **Send**.
+1. Type your question in the message box, or tap one of the **Suggested questions**.
+2. Tap **Send**.
 
-Each reply is labelled with its scope: **General guidance**, or **About \[pet name\]** when a pet was picked or named in the question.
+To ask about one pet, open its profile and tap **Ask AI**, or name the pet in your question.
+
+Each reply is labelled with its scope: **General guidance**, or **About \[pet name\]** when the chat was opened from a pet's profile or a pet was named in the question.
 
 | Scope | What Furi uses | Best for |
 | --- | --- | --- |
-| General (no pet picked) | A brief overview of all your pets: state, shared conditions, ongoing illness or medication, next care dates | General care questions |
-| Specific pets | Those pets' profiles, Care Passport records, shared conditions, recent logs and health state | Questions about one pet's situation |
+| General (no pet named) | A brief overview of all your pets: state, shared conditions, ongoing illness or medication, next care dates | General care questions |
+| One pet (named, or Ask AI from its profile) | That pet's profile, Care Passport records, shared conditions, recent logs and health state | Questions about one pet's situation |
 
 ### 10.3 Good questions to ask
 
@@ -443,7 +444,7 @@ Under each reply you can tap thumbs-up, thumbs-down, or copy.
 ### 10.5 Chat history
 
 - Tap **New chat** in the top bar to start a fresh conversation.
-- Tap **Conversation history** to see saved chats, grouped by date.
+- Tap **Chat history**, just under the FurSight AI title, to see saved chats, grouped by date.
 - Search by title, reply text or pet name, or filter by pet.
 - Use a conversation's options to **Rename** or **Delete** it.
 

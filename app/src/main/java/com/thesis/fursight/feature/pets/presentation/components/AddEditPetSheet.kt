@@ -1,6 +1,9 @@
 package com.thesis.fursight.feature.pets.presentation.components
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -133,6 +136,18 @@ internal fun AddEditPetSheet(
         pendingCameraPath = null
     }
 
+    fun launchCamera() {
+        val capture = createCameraCapture(context)
+        pendingCameraUri = capture.uri.toString()
+        pendingCameraPath = capture.file.absolutePath
+        cameraLauncher.launch(capture.uri)
+    }
+
+    // The manifest declares CAMERA, so Android requires it to be granted before TakePicture.
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) launchCamera() }
+
     if (showPhotoSource) {
         AlertDialog(
             onDismissRequest = { showPhotoSource = false },
@@ -141,10 +156,13 @@ internal fun AddEditPetSheet(
                 Column {
                     TextButton(onClick = {
                         showPhotoSource = false
-                        val capture = createCameraCapture(context)
-                        pendingCameraUri = capture.uri.toString()
-                        pendingCameraPath = capture.file.absolutePath
-                        cameraLauncher.launch(capture.uri)
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            launchCamera()
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
                     }) {
                         Icon(Icons.Rounded.CameraAlt, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -375,11 +393,17 @@ internal fun AddEditPetSheet(
 
                 SexDropdown(
                     value = sex,
-                    onValueChange = { sex = it }
+                    onValueChange = {
+                        sex = it
+                        if (ReproductiveStatus.fromName(reproductiveStatusName)?.fitsSex(it) == false) {
+                            reproductiveStatusName = null
+                        }
+                    }
                 )
 
                 ReproductiveStatusSelector(
                     selected = reproductiveStatus,
+                    sex = sex,
                     onSelect = { reproductiveStatusName = it?.name }
                 )
             }

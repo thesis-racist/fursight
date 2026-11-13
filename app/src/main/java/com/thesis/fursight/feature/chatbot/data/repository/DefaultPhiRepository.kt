@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.chatbot.data.repository
 import com.thesis.fursight.feature.chatbot.data.remote.PhiRemoteDataSource
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
 import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
+import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
@@ -49,5 +50,8 @@ class DefaultPhiRepository(
         previous == null -> remoteDataSource.insertFeedback(messageId, next)
         else -> remoteDataSource.updateFeedback(messageId, next)
     }
+
+    override suspend fun setFeedbackReason(messageId: String, reason: FeedbackReason?): Result<Unit> =
+        remoteDataSource.updateFeedbackReason(messageId, reason)
 
 }

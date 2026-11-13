@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.chatbot.data.remote
 import com.thesis.fursight.BuildConfig
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
 import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
+import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatServiceException
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
@@ -126,7 +127,7 @@ class PhiRemoteDataSource(
                 .newBuilder()
                 .addQueryParameter(
                     "select",
-                    "id,role,content,created_at,context_pet_ids,chat_message_feedback(rating)"
+                    "id,role,content,created_at,context_pet_ids,chat_message_feedback(rating,reason)"
                 )
                 .addQueryParameter("conversation_id", "eq.$conversationId")
                 .addQueryParameter("order", "created_at.asc,id.asc")
@@ -143,7 +144,8 @@ class PhiRemoteDataSource(
                     contextPetIds = row.optJSONArray("context_pet_ids")?.let { ids ->
                         (0 until ids.length()).map(ids::getString)
                     }.orEmpty(),
-                    feedback = parseFeedback(row.opt("chat_message_feedback"))
+                    feedback = parseFeedback(row.opt("chat_message_feedback")),
+                    feedbackReason = parseFeedbackReason(row.opt("chat_message_feedback"))
                 )
             }
         }
@@ -162,13 +164,32 @@ class PhiRemoteDataSource(
             }
         }
 
-    /** Changes an existing rating (only the rating column is updatable). */
+    /**
+     * Changes an existing rating. A reason only explains a thumbs-down, so any change of
+     * rating also clears the reason (the database rejects a reason on a thumbs-up).
+     */
     suspend fun updateFeedback(messageId: String, feedback: ChatFeedback): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val url = restUrl("chat_message_feedback").newBuilder()
                     .addQueryParameter("message_id", "eq.$messageId").build()
-                val body = JSONObject().put("rating", feedback.name).toString().toRequestBody(JSON_MEDIA_TYPE)
+                val body = JSONObject()
+                    .put("rating", feedback.name)
+                    .put("reason", JSONObject.NULL)
+                    .toString().toRequestBody(JSON_MEDIA_TYPE)
+                executeRaw(authorizedRequest(url.toString()).patch(body).build())
+                Unit
+            }
+        }
+
+    /** Saves (or clears with null) why a thumbs-down reply was not helpful. */
+    suspend fun updateFeedbackReason(messageId: String, reason: FeedbackReason?): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = restUrl("chat_message_feedback").newBuilder()
+                    .addQueryParameter("message_id", "eq.$messageId").build()
+                val body = JSONObject().put("reason", reason?.name ?: JSONObject.NULL)
+                    .toString().toRequestBody(JSON_MEDIA_TYPE)
                 executeRaw(authorizedRequest(url.toString()).patch(body).build())
                 Unit
             }
@@ -192,6 +213,15 @@ class PhiRemoteDataSource(
             else -> null
         } ?: return null
         return ChatFeedback.entries.firstOrNull { it.name == row.optString("rating") }
+    }
+
+    private fun parseFeedbackReason(value: Any?): FeedbackReason? {
+        val row = when (value) {
+            is JSONObject -> value
+            is JSONArray -> value.optJSONObject(0)
+            else -> null
+        } ?: return null
+        return FeedbackReason.entries.firstOrNull { it.name == row.optString("reason") }
     }
 
     suspend fun renameConversation(conversationId: String, title: String): Result<Unit> = withContext(Dispatchers.IO) {

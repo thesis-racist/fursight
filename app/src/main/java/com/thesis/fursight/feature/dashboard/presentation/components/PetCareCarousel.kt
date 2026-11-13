@@ -1,5 +1,12 @@
 package com.thesis.fursight.feature.dashboard.presentation.components
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -50,6 +57,8 @@ import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetCardBrief
+import com.thesis.fursight.feature.dashboard.presentation.state.TodayChecks
 
 @Composable
 internal fun PetCareCarousel(
@@ -59,7 +68,8 @@ internal fun PetCareCarousel(
     onAddPet: () -> Unit,
     moodByPetId: Map<String, PetMoodState> = emptyMap(),
     focusedPetId: String? = null,
-    onFocusedPetChange: (String) -> Unit = {}
+    onFocusedPetChange: (String) -> Unit = {},
+    extras: PetCardExtras = PetCardExtras()
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -79,7 +89,8 @@ internal fun PetCareCarousel(
                     cards.getOrNull(it)?.let { card -> onFocusedPetChange(card.pet.id) }
                 },
                 onPetSelected = onPetSelected,
-                moodByPetId = moodByPetId
+                moodByPetId = moodByPetId,
+                extras = extras
             )
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (cards.size > 1) {
@@ -138,7 +149,9 @@ internal fun PetCareCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    mood: PetMoodState? = null
+    mood: PetMoodState? = null,
+    brief: PetCardBrief? = null,
+    checks: TodayChecks? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val accent by animateColorAsState(petStateAccent(card), tween(600), label = "Pet state")
@@ -148,11 +161,19 @@ internal fun PetCareCard(
     val isAttentionCue = card.isAttentionCue
     val faceState = card.health?.moodState() ?: mood
     val pulse = careHintPulseState(enabled && isAttentionCue)
+    // The whole card is the button (owner decision, 2026-11-13): it sinks slightly while
+    // pressed, so it feels tappable without a separate button covering the photo.
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(140), label = "Card press")
 
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(306.dp)
+        interactionSource = interaction,
+        modifier = modifier.fillMaxWidth().height(320.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .semantics { onClick(label = "Open ${card.pet.name}'s profile") { onClick(); true } }
             .drawWithContent {
                 drawContent()
                 val inset = 2.dp.toPx()
@@ -189,12 +210,13 @@ internal fun PetCareCard(
                 )
                 Box(
                     modifier = Modifier.fillMaxSize().background(
+                        // Photo first: only a light shade at the top (for the chip and ring)
+                        // and at the very bottom (for the slim strip); the middle stays clear.
                         Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.08f),
-                                Color.Black.copy(alpha = 0.04f),
-                                FursightTheme.colors.imageScrim.copy(alpha = 0.88f)
-                            )
+                            0f to Color.Black.copy(alpha = 0.12f),
+                            0.25f to Color.Transparent,
+                            0.62f to Color.Transparent,
+                            1f to FursightTheme.colors.imageScrim.copy(alpha = 0.55f)
                         )
                     )
                 )
@@ -271,55 +293,15 @@ internal fun PetCareCard(
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column {
-                        Text(
-                            card.pet.name,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = headlineColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            card.pet.breed,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = detailColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        card.headline,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = headlineColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        card.detail,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = detailColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Button(
-                        onClick = onClick,
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(
-                            if (card.priority == CarePriority.ATTENTION) "Review & update"
-                            else "View " + card.pet.name + "'s logs",
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
-                    }
-                }
+                PetCardInfo(
+                    card = card,
+                    brief = brief,
+                    checks = checks,
+                    accent = accent,
+                    onPhoto = hasPhoto,
+                    textColor = headlineColor,
+                    subtleColor = detailColor
+                )
             }
         }
     }
