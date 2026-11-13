@@ -4,15 +4,16 @@ description: Download and install FurSight, the pet-care app for dog and cat own
 
 # FurSight Download
 
-{% file src=".gitbook/assets/FurSight-1.1.apk" %}
-FurSight 1.1 for Android (APK, 6.0 MB)
+{% file src=".gitbook/assets/FurSight-1.1.zip" %}
+FurSight 1.1 for Android (ZIP with the APK inside, 4.8 MB)
 {% endfile %}
 
 ## Install on your phone
 
-1. Open this page on your Android phone and tap **FurSight-1.1.apk** above to download it.
-2. Open the downloaded file. If Android asks, allow your browser or Files app to **install unknown apps**.
-3. Tap **Install**, then **Open**.
+1. Open this page on your Android phone and tap **FurSight-1.1.zip** above to download it.
+2. Open the downloaded file in the **Files** app and tap **Extract**.
+3. Tap **FurSight-1.1.apk**. If Android asks, allow the Files app to **install unknown apps**.
+4. Tap **Install**, then **Open**.
 
 If an earlier FurSight download is on the phone, this version installs over it. If Android says the app could not be installed, uninstall the old FurSight first, then try again. Your pets and records are kept in your account, so nothing is lost.
 
@@ -43,9 +44,9 @@ The full guide is at [fursight.gitbook.io/fursight](https://fursight.gitbook.io/
 | --- | --- |
 | Version | 1.1 (build 2) |
 | Released | 14 November 2026 |
-| File | FurSight-1.1.apk |
-| Size | 6.0 MB |
-| SHA-256 | `0dedc038bfb14907198b203838285fcd5cd229cbc81bd7f3c15e84e6a2d6d295` |
+| Download | FurSight-1.1.zip (4.8 MB) |
+| App file inside | FurSight-1.1.apk (6.0 MB) |
+| SHA-256 of the APK | `0dedc038bfb14907198b203838285fcd5cd229cbc81bd7f3c15e84e6a2d6d295` |
 
 {% hint style="warning" %}
 FurSight gives general pet-care information. It is not a diagnosis and does not replace a veterinarian.
