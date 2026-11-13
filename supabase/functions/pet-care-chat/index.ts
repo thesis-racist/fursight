@@ -10,6 +10,7 @@ import {
   cleanReply,
   type ConditionContext,
   type ContextScope,
+  ensureHealthDisclaimer,
   type HistoryMessage,
   type LogContext,
   type MedicalRecordContext,
@@ -267,6 +268,7 @@ Deno.serve(async (request) => {
     contextResult.health,
     contextResult.conditions,
     contextResult.scope,
+    body.value.today,
   );
 
   const providerResult = await requestCompletionWithRetry(apiKey, messages);
@@ -278,7 +280,10 @@ Deno.serve(async (request) => {
     );
   }
 
-  const normalizedReply = cleanReply(providerResult.reply);
+  const normalizedReply = ensureHealthDisclaimer(
+    cleanReply(providerResult.reply),
+    body.value.userMessage,
+  );
   let conversationId = body.value.conversationId;
   let messageId: string | null = null;
 
@@ -322,6 +327,8 @@ Deno.serve(async (request) => {
     conversationId,
     messageId,
     historySaved: body.value.persistHistory,
+    // The pets this answer was about (picked or named), so the app can label the reply.
+    focusPetIds: contextResult.focusPetIds,
   });
 });
 
@@ -604,7 +611,7 @@ async function loadPetCareContext(
     };
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = input.today;
   let logs: LogContext[] = [];
 
   // The overview leaves raw logs out: each pet's health state already summarises them.
@@ -685,7 +692,13 @@ async function loadPetCareContext(
   const healthLogs = scope === "OVERVIEW"
     ? await loadVaccineLogs(userClient, contextPetIds)
     : logs;
-  const health = await loadPetHealth(userClient, pets, healthLogs, records);
+  const health = await loadPetHealth(
+    userClient,
+    pets,
+    healthLogs,
+    records,
+    today,
+  );
   const conditions = await loadPetConditions(userClient, pets);
 
   return {
@@ -744,9 +757,9 @@ async function loadPetHealth(
   pets: PetContext[],
   logs: LogContext[],
   records: MedicalRecordContext[],
+  today: string,
 ): Promise<Record<string, PetHealth>> {
   if (pets.length === 0) return {};
-  const today = new Date().toISOString().slice(0, 10);
   const since = new Date(`${today}T00:00:00Z`);
   since.setUTCDate(since.getUTCDate() - (HEALTH_WINDOW_DAYS - 1));
 
@@ -782,9 +795,11 @@ async function loadPetHealth(
         pet,
         rows,
         today,
-        records.some((record) =>
+        records.flatMap((record) =>
           record.petId === pet.id && record.recordType === "VACCINATION" &&
-          record.nextDueOn !== null && record.nextDueOn < today
+            record.nextDueOn !== null
+            ? [record.nextDueOn]
+            : []
         ),
         logs.some((log) => log.petId === pet.id && log.type === "VACCINE"),
       ),

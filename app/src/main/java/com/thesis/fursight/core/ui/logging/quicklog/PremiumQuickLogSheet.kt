@@ -80,7 +80,7 @@ internal fun PremiumQuickLogSheet(
     val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val code = editing?.categoryCode
-    var emotion by remember { mutableStateOf(PetEmotion.entries.firstOrNull { it.name == code } ?: PetEmotion.JOY) }
+    var emotion by remember { mutableStateOf(petEmotionForCode(code) ?: PetEmotion.JOY) }
     var appetite by remember { mutableStateOf(AppetiteLevel.entries.firstOrNull { it.name == code } ?: AppetiteLevel.NORMAL) }
     var stool by remember { mutableStateOf(StoolLevel.entries.firstOrNull { it.name == code } ?: StoolLevel.NORMAL) }
     var vaccineAction by remember { mutableStateOf(VaccineLogAction.VACCINATED) }

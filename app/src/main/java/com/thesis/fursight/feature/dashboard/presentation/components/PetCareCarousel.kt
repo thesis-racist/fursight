@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,7 +57,9 @@ internal fun PetCareCarousel(
     onPetSelected: (PetCareCardState) -> Unit,
     onViewAll: () -> Unit,
     onAddPet: () -> Unit,
-    moodByPetId: Map<String, PetMoodState> = emptyMap()
+    moodByPetId: Map<String, PetMoodState> = emptyMap(),
+    focusedPetId: String? = null,
+    onFocusedPetChange: (String) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -66,15 +67,16 @@ internal fun PetCareCarousel(
         if (cards.isEmpty()) {
             EmptyPetCareCard(onAddPet = onAddPet)
         } else {
-            val cardIds = cards.map { it.pet.id }
-            var currentIndex by rememberSaveable(cardIds) { mutableIntStateOf(0) }
-            var hasSwiped by rememberSaveable(cardIds) { mutableStateOf(false) }
+            // The carousel remembers the pet, not the position: when the state order changes
+            // (for example right after logging), it stays on the same pet.
+            val currentIndex = carouselIndexFor(cards, focusedPetId)
+            var hasSwiped by rememberSaveable { mutableStateOf(false) }
             StackedPetCards(
                 cards = cards,
                 currentIndex = currentIndex,
                 onIndexChange = {
                     if (it != currentIndex) hasSwiped = true
-                    currentIndex = it
+                    cards.getOrNull(it)?.let { card -> onFocusedPetChange(card.pet.id) }
                 },
                 onPetSelected = onPetSelected,
                 moodByPetId = moodByPetId
@@ -100,7 +102,7 @@ internal fun PetCareCarousel(
                                         .padding(horizontal = 3.dp)
                                         .size(if (active) 9.dp else 7.dp)
                                         .background(
-                                            if (active) colors.primary else colors.outlineVariant,
+                                            petStateAccent(cards[index]).copy(alpha = if (active) 1f else 0.45f),
                                             CircleShape
                                         )
                                 )
@@ -139,8 +141,7 @@ internal fun PetCareCard(
     mood: PetMoodState? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    // Animated so a new log visibly shifts the colour (green slowly toward lime, and back).
-    val accent by animateColorAsState(careAccent(card), tween(600), label = "Pet tone")
+    val accent by animateColorAsState(petStateAccent(card), tween(600), label = "Pet state")
     val hasPhoto = !card.pet.imageUri.isNullOrBlank()
     val headlineColor = if (hasPhoto) FursightTheme.colors.onImage else colors.onSurface
     val detailColor = if (hasPhoto) FursightTheme.colors.onImage.copy(alpha = 0.9f) else colors.onSurfaceVariant
@@ -371,7 +372,7 @@ private fun EmptyPetCareCard(onAddPet: () -> Unit) {
 }
 
 @Composable
-internal fun careAccent(priority: CarePriority): Color {
+internal fun carePriorityAccent(priority: CarePriority): Color {
     val status = FursightTheme.colors
     return when (priority) {
         CarePriority.ATTENTION -> status.attention
@@ -382,16 +383,22 @@ internal fun careAccent(priority: CarePriority): Color {
 }
 
 /**
- * Card accent: the pet's live tone colour, so the card, chip and face share one health signal.
- * Falls back to the urgency scale only for a card built without a tone.
+ * Pet state accents follow the categorical state so an overridden Observe/Urgent state cannot look
+ * healthy because its continuous tone is still high. Tone remains the ring progress and wellness
+ * history colour. Cards without a tone fall back to their care priority.
  */
 @Composable
-internal fun careAccent(card: PetCareCardState): Color = when {
-    card.health != null -> toneColor(card.health)
+internal fun petStateAccent(card: PetCareCardState): Color = card.health?.let { health ->
+    petStateColor(health.state)
+} ?: when {
     card.priority == CarePriority.ATTENTION && !card.isUrgent -> FursightTheme.colors.warning
-    else -> careAccent(card.priority)
+    else -> carePriorityAccent(card.priority)
 }
 
 /** Only states that ask the owner to look pulse; a pet that is simply unlogged stays calm. */
 internal val PetCareCardState.isAttentionCue: Boolean
     get() = health?.state?.needsLook ?: (priority != CarePriority.ON_TRACK)
+
+/** The carousel position of [focusedPetId], or the first card when it is unknown or gone. */
+internal fun carouselIndexFor(cards: List<PetCareCardState>, focusedPetId: String?): Int =
+    cards.indexOfFirst { it.pet.id == focusedPetId }.takeIf { it >= 0 } ?: 0

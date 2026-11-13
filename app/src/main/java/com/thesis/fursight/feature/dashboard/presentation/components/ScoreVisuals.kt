@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +36,7 @@ import com.thesis.fursight.feature.dashboard.presentation.state.PetHealthState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetTone
 import com.thesis.fursight.feature.dashboard.presentation.state.PetMood
 import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
+import com.thesis.fursight.feature.dashboard.presentation.state.ringFill
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessBand
 
 /** One color per wellness band, shared by every score surface so a band always looks the same. */
@@ -64,10 +66,10 @@ internal fun toneColor(tone: Int?, confidence: Float = 1f): Color {
     val dark = status.isDark
     val stops = listOf(
         100 to status.success,
-        80 to if (dark) Color(0xFFB5D77A) else Color(0xFF7CB342),
-        62 to if (dark) Color(0xFFF2D06B) else Color(0xFFD9A400),
+        80 to healthLime(dark),
+        62 to healthYellow(dark),
         45 to status.warning,
-        25 to if (dark) Color(0xFFF4A574) else Color(0xFFE0682A),
+        25 to healthOrange(dark),
         10 to status.attention
     )
     val value = tone ?: return status.neutral
@@ -97,7 +99,9 @@ internal fun moodForState(state: PetHealthState): PetMood = when (state) {
     PetHealthState.QUIET -> PetMood.UNKNOWN
 }
 
-internal fun PetTone.moodState(): PetMoodState = PetMoodState(moodForState(state), tone)
+/** The face, ring fill and spoken label all follow the state; the tone number is never shown. */
+internal fun PetTone.moodState(): PetMoodState =
+    PetMoodState(moodForState(state), tone, ringFill = state.ringFill, stateLabel = state.label)
 
 /**
  * Care is owner effort, not pet health, so it never borrows the health warning colours:
@@ -138,7 +142,35 @@ internal fun moodColor(mood: PetMood): Color {
     }
 }
 
-internal fun moodDescription(state: PetMoodState): String = when (state.mood) {
+private fun healthLime(dark: Boolean) = if (dark) Color(0xFFB5D77A) else Color(0xFF7CB342)
+private fun healthYellow(dark: Boolean) = if (dark) Color(0xFFF2D06B) else Color(0xFFD9A400)
+private fun healthOrange(dark: Boolean) = if (dark) Color(0xFFF4A574) else Color(0xFFE0682A)
+
+/**
+ * One colour per pet state (owner decision, 2026-11-13), taken from the same health palette as
+ * the tone, so every state the carousel ranks differently also looks different. Recovering is
+ * blue because getting better is neither a shade of good nor of bad; Quiet is grey (unknown).
+ */
+@Composable
+@ReadOnlyComposable
+internal fun petStateColor(state: PetHealthState): Color {
+    val status = FursightTheme.colors
+    val dark = status.isDark
+    return when (state) {
+        PetHealthState.THRIVING -> status.success
+        PetHealthState.STEADY -> healthLime(dark)
+        PetHealthState.DRIFTING -> healthYellow(dark)
+        PetHealthState.OBSERVE -> status.warning
+        PetHealthState.CONCERN -> healthOrange(dark)
+        PetHealthState.URGENT -> status.attention
+        PetHealthState.RECOVERING -> status.info
+        PetHealthState.QUIET -> status.neutral
+    }
+}
+
+internal fun moodDescription(state: PetMoodState): String = state.stateLabel?.let { label ->
+    "Health state: $label"
+} ?: when (state.mood) {
     PetMood.HAPPY -> "Wellness ${state.score}, thriving"
     PetMood.SMILE -> "Wellness ${state.score}, fair"
     PetMood.NEUTRAL -> "Wellness ${state.score}, observe"
@@ -146,7 +178,10 @@ internal fun moodDescription(state: PetMoodState): String = when (state.mood) {
     PetMood.UNKNOWN -> "No wellness score yet"
 }
 
-/** Progress ring that fills to [progress] (0 to 1) and animates unless motion is reduced. */
+/**
+ * Progress ring that fills to [progress] (0 to 1) and animates unless motion is reduced.
+ * A [dashedTrack] marks an unknown value (a Quiet pet) instead of an empty score.
+ */
 @Composable
 internal fun ScoreRing(
     progress: Float,
@@ -154,6 +189,7 @@ internal fun ScoreRing(
     size: Dp,
     strokeWidth: Dp,
     modifier: Modifier = Modifier,
+    dashedTrack: Boolean = false,
     content: @Composable () -> Unit = {}
 ) {
     val motion = rememberAmbientMotionEnabled()
@@ -168,7 +204,12 @@ internal fun ScoreRing(
             val stroke = strokeWidth.toPx()
             val inset = stroke / 2f
             val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
-            drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+            val trackStyle = if (dashedTrack) {
+                Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(stroke * 1.4f, stroke * 1.2f)))
+            } else {
+                Stroke(stroke)
+            }
+            drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = trackStyle)
             if (animated > 0f) {
                 drawArc(
                     color, -90f, 360f * animated, false, Offset(inset, inset), arcSize,
@@ -216,11 +257,12 @@ internal fun PetMoodFace(
     val ink = MaterialTheme.colorScheme.onSurface
     val description = moodDescription(state)
     ScoreRing(
-        progress = (state.score ?: 0) / 100f,
+        progress = state.ringFill ?: ((state.score ?: 0) / 100f),
         color = color,
         size = size,
         strokeWidth = 5.dp,
-        modifier = modifier.semantics { contentDescription = description }
+        modifier = modifier.semantics { contentDescription = description },
+        dashedTrack = state.ringFill == 0f
     ) {
         Canvas(modifier = Modifier.size(size * 0.52f)) {
             val w = this.size.width

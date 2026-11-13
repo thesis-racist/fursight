@@ -25,7 +25,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,6 +65,7 @@ import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogDateWindow
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogSection
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
+import com.thesis.fursight.feature.dashboard.presentation.state.SHOW_SCORE_CARDS
 import com.thesis.fursight.feature.dashboard.presentation.state.filterPetLogs
 import com.thesis.fursight.feature.dashboard.presentation.state.historyPage
 import com.thesis.fursight.feature.dashboard.presentation.state.logMonths
@@ -94,6 +97,12 @@ internal fun FullScreenPetProfile(
     onOpenFollowUp: () -> Unit,
     onSaveFollowUp: (CareFollowUpUpdate, () -> Unit) -> Unit,
     onDeleteLog: (LogEntry) -> Unit,
+    /** Takes a scheduled care item off the schedule after the owner confirms. */
+    onRemoveScheduledCare: (UpcomingCare, () -> Unit) -> Unit = { _, _ -> },
+    /** Shown with an Undo action after a removal; the removal is committed when it closes. */
+    undoMessage: String? = null,
+    onUndo: () -> Unit = {},
+    onUndoWindowEnded: () -> Unit = {},
     weightRange: BreedWeightRange? = null,
     onOpenCareDates: () -> Unit = {}
 ) {
@@ -143,7 +152,7 @@ internal fun FullScreenPetProfile(
     val density = LocalDensity.current
     val belowTopBarOffset = -(WindowInsets.statusBars.getTop(density) +
         with(density) { PROFILE_TOP_BAR_HEIGHT.roundToPx() })
-    val showFindShortcut by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
+    val showFindShortcut by remember { derivedStateOf { listState.firstVisibleItemIndex > FILTERS_ITEM_INDEX - 1 } }
     // Solid as soon as the photo left on screen is shorter than the bar itself; waiting for
     // the whole photo to scroll away let the buttons float over the status card below it.
     val topBarHeightPx = -belowTopBarOffset
@@ -196,6 +205,20 @@ internal fun FullScreenPetProfile(
         val message = savedMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         onSavedMessageShown()
+    }
+    LaunchedEffect(undoMessage) {
+        val message = undoMessage ?: return@LaunchedEffect
+        var undone = false
+        try {
+            undone = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short
+            ) == SnackbarResult.ActionPerformed
+        } finally {
+            // Also runs when the profile closes mid-snackbar, so a removal is never lost.
+            if (undone) onUndo() else onUndoWindowEnded()
+        }
     }
     LaunchedEffect(section, query, dateWindow, type, selectedMonthText) {
         val filter = listOf(section, query, dateWindow, type, selectedMonthText)
@@ -253,7 +276,7 @@ internal fun FullScreenPetProfile(
                         modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-22).dp)
                     )
                 }
-                item(key = "wellness") {
+                if (SHOW_SCORE_CARDS) item(key = "wellness") {
                     PetWellnessCard(
                         petName = currentPet.name,
                         summary = wellness,
@@ -391,7 +414,7 @@ internal fun FullScreenPetProfile(
                 onBack = onClose,
                 title = currentPet.name,
                 solid = heroScrolledAway,
-                careScore = petCare.score,
+                careScore = petCare.score.takeIf { SHOW_SCORE_CARDS },
                 onCareScoreClick = {
                     showCareDetails = true
                     scope.launch { listState.animateScrollToItem(WELLNESS_ITEM_INDEX, belowTopBarOffset) }
@@ -450,7 +473,8 @@ internal fun FullScreenPetProfile(
                                 nextDueOn = nextDate
                             )
                         ) { selectedCare = null }
-                    }
+                    },
+                    onRemove = { onRemoveScheduledCare(care) { selectedCare = null } }
                 )
             }
             pendingDelete?.let { log ->
@@ -473,9 +497,9 @@ internal fun FullScreenPetProfile(
     }
 }
 
-/** Fixed positions of the profile's leading items: hero, status, wellness, actions, filters. */
+/** Fixed positions of the profile's leading items: hero, status, (wellness), actions, filters. */
 private const val WELLNESS_ITEM_INDEX = 2
-private const val FILTERS_ITEM_INDEX = 4
+private val FILTERS_ITEM_INDEX = if (SHOW_SCORE_CARDS) 4 else 3
 private val PROFILE_TOP_BAR_HEIGHT = 72.dp
 
 private sealed interface PetTimelineRow {

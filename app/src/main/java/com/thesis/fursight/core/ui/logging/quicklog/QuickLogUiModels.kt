@@ -30,7 +30,7 @@ internal data class StoolUiModel(
 internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion) {
     PetEmotion.JOY -> EmotionUiModel(
         emotion = emotion,
-        title = "Joy",
+        title = "Happy",
         description = "Playful, relaxed, and feeling good.",
         accent = Color(0xFFFFC857)
     )
@@ -48,13 +48,13 @@ internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion
     )
     PetEmotion.ANGER -> EmotionUiModel(
         emotion = emotion,
-        title = "Anger",
+        title = "Angry",
         description = "Irritated, defensive, or tense.",
         accent = Color(0xFFE57373)
     )
     PetEmotion.ANXIETY -> EmotionUiModel(
         emotion = emotion,
-        title = "Anxiety",
+        title = "Anxious",
         description = "Restless, worried, or stressed.",
         accent = Color(0xFF9FA8DA)
     )
@@ -63,12 +63,6 @@ internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion
         title = "Tired",
         description = "Sluggish, sleepy, or low on energy.",
         accent = Color(0xFF8C9BB8)
-    )
-    PetEmotion.LOVE -> EmotionUiModel(
-        emotion = emotion,
-        title = "Love",
-        description = "Clingy, sweet, and seeking comfort.",
-        accent = Color(0xFFF48FB1)
     )
 }
 
@@ -162,7 +156,6 @@ internal fun emotionImageRes(
     return when (species) {
         Species.CAT -> when (emotion) {
             PetEmotion.JOY -> R.drawable.cat_joy
-            PetEmotion.LOVE -> R.drawable.cat_love
             PetEmotion.FEAR -> R.drawable.cat_sad
             PetEmotion.ANXIETY -> R.drawable.cat_anxiety
             PetEmotion.ENERGETIC -> R.drawable.cat_energetic
@@ -172,7 +165,6 @@ internal fun emotionImageRes(
 
         Species.DOG -> when (emotion) {
             PetEmotion.JOY -> R.drawable.dog_joy
-            PetEmotion.LOVE -> R.drawable.dog_love
             PetEmotion.FEAR -> R.drawable.dog_sad
             PetEmotion.ANXIETY -> R.drawable.dog_anxiety
             PetEmotion.ENERGETIC -> R.drawable.dog_energetic

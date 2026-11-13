@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import com.thesis.fursight.feature.notifications.presentation.state.InboxEntry
 import com.thesis.fursight.feature.notifications.presentation.state.bundleNames
+import com.thesis.fursight.feature.notifications.presentation.state.inboxCountLabel
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Shield
@@ -165,7 +166,7 @@ fun NotificationsScreen(
                             FilterChip(
                                 selected = filter == option,
                                 onClick = { filter = option },
-                                label = { Text(if (option == InboxFilter.ALL) option.label else "${option.label} · $count") }
+                                label = { Text(if (option == InboxFilter.ALL) option.label else "${option.label} · ${inboxCountLabel(count)}") }
                             )
                         }
                     }

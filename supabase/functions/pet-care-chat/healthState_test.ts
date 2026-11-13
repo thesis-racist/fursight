@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   type CheckRow,
+  checkWords,
   computePetHealth,
+  describeConcern,
   formatPetHealth,
   trimDailyLogs,
 } from "./healthState.ts";
@@ -144,5 +146,88 @@ test("old raw daily checks are trimmed only for pets with a state", () => {
       `mochi-WEIGHT-${shift(9)}`,
       `luna-STOOL-${shift(9)}`,
     ],
+  );
+});
+
+test("a concern expires after 3 days without a newer log of that check", () => {
+  const rows = [
+    ...range(5, 13).flatMap(good),
+    ...day(4, "LOW", "NORMAL", "JOY"),
+    ...range(0, 3).flatMap((d) => day(d, null, "NORMAL", "JOY")),
+  ];
+  const health = computePetHealth(pet, rows, today);
+  assert.equal(health.concern, null);
+  assert.notEqual(health.state, "OBSERVE");
+});
+
+test("a concern within 3 days is reported in owner words", () => {
+  const rows = [
+    ...range(3, 13).flatMap(good),
+    ...day(2, "LOW", "NORMAL", "JOY"),
+    ...range(0, 1).flatMap((d) => day(d, null, "NORMAL", "JOY")),
+  ];
+  const health = computePetHealth(pet, rows, today);
+  assert.equal(health.state, "OBSERVE");
+  assert.equal(health.concern?.code, "LOW");
+  assert.match(
+    formatPetHealth(health, today),
+    /Current concern: low appetite, logged on 2026-11-09/,
+  );
+});
+
+test("diarrhea that settled today is not urgent, as in the app", () => {
+  const rows = [
+    ...range(3, 13).flatMap(good),
+    ...day(2, "GOOD", "DIARRHEA", "JOY"),
+    ...day(1, "GOOD", "DIARRHEA", "JOY"),
+    ...day(0, "GOOD", "NORMAL", "JOY"),
+  ];
+  const health = computePetHealth(pet, rows, today);
+  assert.notEqual(health.state, "URGENT");
+  assert.equal(health.concern, null);
+});
+
+test("two severe signs at once are urgent", () => {
+  const rows = [
+    ...range(1, 13).flatMap(good),
+    ...day(0, "VERY_POOR", "DIARRHEA", "JOY"),
+  ];
+  const health = computePetHealth(pet, rows, today);
+  assert.equal(health.state, "URGENT");
+  assert.equal(health.concern?.code, "DIARRHEA");
+  assert.equal(health.concern?.urgent, true);
+});
+
+test("repeated diarrhea is described as more than one day", () => {
+  const rows = [
+    ...range(2, 13).flatMap(good),
+    ...day(1, "GOOD", "DIARRHEA", "JOY"),
+    ...day(0, "GOOD", "DIARRHEA", "JOY"),
+  ];
+  const concern = computePetHealth(pet, rows, today).concern!;
+  assert.equal(
+    describeConcern(concern, today),
+    "diarrhea on more than one day (latest today)",
+  );
+});
+
+test("owner words replace raw codes and Love reads as happy", () => {
+  assert.equal(checkWords("ENERGY", "ANXIETY"), "anxious");
+  assert.equal(checkWords("ENERGY", "LOVE"), "happy");
+  assert.equal(checkWords("STOOL", "BLOOD_PRESENT"), "blood in stool");
+  assert.equal(checkWords("APPETITE", "VERY_POOR"), "very poor appetite");
+  assert.equal(checkWords("WEIGHT", null), null);
+});
+
+test("an overdue vaccination lowers only the days after its due date", () => {
+  const steady = (d: number) => day(d, "NORMAL", "SOFT", null);
+  const rows = range(0, 13).flatMap(steady);
+  assert.equal(
+    computePetHealth(pet, rows, today).days.join(""),
+    "G".repeat(14),
+  );
+  assert.equal(
+    computePetHealth(pet, rows, today, [shift(3)]).days.join(""),
+    "LLL" + "G".repeat(11),
   );
 });

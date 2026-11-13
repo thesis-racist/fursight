@@ -17,5 +17,7 @@ data class ChatReply(
     val conversationId: String?,
     val historySaved: Boolean,
     /** The saved assistant message id; null when the reply was not stored. */
-    val messageId: String? = null
+    val messageId: String? = null,
+    /** The pets the answer was about (picked or named); empty for general guidance. */
+    val focusPetIds: List<String> = emptyList()
 )

@@ -8,6 +8,7 @@ import com.thesis.fursight.feature.users.data.remote.SupabaseUserProfileDataSour
 import com.thesis.fursight.feature.users.domain.model.UserProfile
 import com.thesis.fursight.feature.users.domain.repository.UserProfileRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 class DefaultUserProfileRepository(
     private val context: Context,
@@ -34,8 +35,16 @@ class DefaultUserProfileRepository(
     override suspend fun updateDisplayName(userId: String, displayName: String): Result<Unit> =
         remoteDataSource.updateDisplayName(userId, displayName)
 
-    override suspend fun updateAvatarUrl(userId: String, avatarUrl: String): Result<Unit> =
-        remoteDataSource.updateAvatarUrl(userId, avatarUrl)
+    override suspend fun updateAvatarUrl(userId: String, avatarUrl: String): Result<Unit> {
+        val previous = localStore.userProfileFlow.first()?.avatarUrl
+        return remoteDataSource.updateAvatarUrl(userId, avatarUrl).onSuccess {
+            // Best effort: the replaced upload is removed so old avatars do not pile up in
+            // the public bucket. A failure here never fails the avatar change.
+            if (!previous.isNullOrBlank() && previous != avatarUrl) {
+                remoteDataSource.deleteAvatar(userId, previous)
+            }
+        }
+    }
 
     override suspend fun uploadAvatar(userId: String, imageUri: String): Result<String> =
         remoteDataSource.uploadAvatar(userId, Uri.parse(imageUri), context)

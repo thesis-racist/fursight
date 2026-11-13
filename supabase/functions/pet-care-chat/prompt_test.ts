@@ -3,8 +3,10 @@ import { test } from "node:test";
 import {
   buildProviderMessages,
   cleanReply,
+  ensureHealthDisclaimer,
   orderByAttention,
   type PetContext,
+  SYSTEM_PROMPT,
   whatStandsOut,
 } from "./prompt.ts";
 import type { PetHealth } from "./healthState.ts";
@@ -431,4 +433,95 @@ test("a pet without shared conditions says so", () => {
   const messages = buildProviderMessages("Hi", [kobe()], [], [], []);
 
   assert.match(messages[1].content, /Special conditions: None shared\./);
+});
+
+test("whatStandsOut names the current concern in owner words", () => {
+  const today = "2026-11-13";
+  assert.equal(
+    whatStandsOut(
+      {
+        ...stateOf("OBSERVE"),
+        driver: "STOOL",
+        concern: {
+          type: "STOOL",
+          code: "DIARRHEA",
+          loggedOn: today,
+          repeated: false,
+          urgent: false,
+        },
+      },
+      [],
+      today,
+    ),
+    "diarrhea, logged today",
+  );
+  assert.equal(
+    whatStandsOut(
+      {
+        ...stateOf("URGENT"),
+        concern: {
+          type: "ENERGY",
+          code: "LETHARGIC",
+          loggedOn: "2026-11-12",
+          repeated: true,
+          urgent: true,
+        },
+      },
+      [],
+      today,
+    ),
+    "seemed tired on more than one day (latest yesterday) (needs a vet soon)",
+  );
+});
+
+test("orderByAttention puts Recovering before Quiet, as the carousel does", () => {
+  const ordered = orderByAttention(
+    [{ id: "q" }, { id: "r" }],
+    { q: stateOf("QUIET"), r: stateOf("RECOVERING") },
+  );
+  assert.deepEqual(ordered.map((pet) => pet.id), ["r", "q"]);
+});
+
+test("focused logs carry owner words instead of raw codes", () => {
+  const messages = buildProviderMessages(
+    "How is Cardo?",
+    [overviewPet("b", "Cardo")],
+    [{
+      petId: "b",
+      loggedOn: "2026-11-13",
+      type: "ENERGY",
+      categoryCode: "ANXIETY",
+      numericValue: null,
+      unit: null,
+      note: "",
+    }],
+    [],
+    [],
+  );
+  assert.match(messages[1].content, /Category: anxious/);
+  assert.doesNotMatch(messages[1].content, /Category: ANXIETY/);
+});
+
+test("health answers always end with the not-a-diagnosis line, once", () => {
+  const added = ensureHealthDisclaimer(
+    "Cassie's appetite has dropped. Book a vet visit soon.",
+    "Is Cassie okay?",
+  );
+  assert.match(added, /not a diagnosis/);
+  assert.equal(
+    ensureHealthDisclaimer(added, "Is Cassie okay?"),
+    added,
+  );
+});
+
+test("everyday care answers get no disclaimer", () => {
+  const reply = "Brush a long-haired cat a few times a week.";
+  assert.equal(
+    ensureHealthDisclaimer(reply, "How often should I brush my cat?"),
+    reply,
+  );
+});
+
+test("the prompt asks for the exact symptom words", () => {
+  assert.match(SYSTEM_PROMPT, /"loose stool" is not diarrhea/);
 });

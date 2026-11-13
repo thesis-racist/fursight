@@ -5,7 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.thesis.fursight.core.model.LogDraft
@@ -28,6 +30,7 @@ import com.thesis.fursight.feature.dashboard.presentation.components.HomeContent
 import com.thesis.fursight.feature.dashboard.presentation.components.HomeSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpAction
+import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import org.koin.androidx.compose.koinViewModel
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
@@ -67,9 +70,20 @@ internal fun HomeScreen(
     onClosePetLogs: () -> Unit,
     today: LocalDate = LocalDate.now(),
     careVm: HomeCareViewModel = koinViewModel(),
-    onOpenCalendar: (petId: String, date: LocalDate?) -> Unit = { _, _ -> }
+    onOpenCalendar: (petId: String, date: LocalDate?) -> Unit = { _, _ -> },
+    // Removing a care date belongs to the Calendar feature; the root scaffold wires it in.
+    isRemovingCare: Boolean = false,
+    removeCareError: String? = null,
+    onClearRemoveCareError: () -> Unit = {},
+    onRemoveScheduledCare: (UpcomingCare, () -> Unit) -> Unit = { _, _ -> }
 ) {
-    val upcomingCare by careVm.items.collectAsState()
+    val loadedCare by careVm.items.collectAsState()
+    // A removed care date hides at once and is only removed on the server once the Undo
+    // snackbar is gone, so Undo needs no restore.
+    var pendingCareRemoval by remember { mutableStateOf<UpcomingCare?>(null) }
+    val upcomingCare = remember(loadedCare, pendingCareRemoval) {
+        loadedCare.filterNot { it.id == pendingCareRemoval?.id }
+    }
     val isCareLoading by careVm.isLoading.collectAsState()
     val hasCareError by careVm.hasError.collectAsState()
     val isSavingFollowUp by careVm.isSavingFollowUp.collectAsState()
@@ -89,6 +103,13 @@ internal fun HomeScreen(
         mutableStateOf<LogEntry?>(null)
     }
     var savedMessage by remember { mutableStateOf<String?>(null) }
+    // If the server refuses a removal, the care date comes back and the owner is told.
+    LaunchedEffect(removeCareError) {
+        if (removeCareError != null && pendingCareRemoval != null) {
+            pendingCareRemoval = null
+            savedMessage = removeCareError
+        }
+    }
     val careCards = remember(pets, logs, upcomingCare, today, weightRangeForPet) {
         prioritizePetsForCare(pets, logs, today, upcomingCare, weightRangeForPet)
     }
@@ -111,6 +132,9 @@ internal fun HomeScreen(
     }
     // The carousel leads with the pets whose health state most needs attention.
     val carouselCards = remember(careCards) { orderCardsByHealthState(careCards) }
+    // The pet the carousel shows, kept across reorders, profile visits and reminder taps.
+    var carouselPetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var scrollToCarouselRequest by remember { mutableIntStateOf(0) }
 
     fun openQuickLog(pet: Pet, category: QuickLogCategory, respondsToId: String? = null) {
         quickLogPet = pet
@@ -133,12 +157,16 @@ internal fun HomeScreen(
         }
     }
 
-    // Reminders only redirect: a care date opens the Calendar, everything else opens the pet's
-    // profile, where the owner reviews and logs.
+    // Reminders only redirect: a care date opens the Calendar, a logged concern scrolls up and
+    // swipes the carousel to that pet's card (its state, colour and Review button are there),
+    // and daily checks open the pet's profile, where the owner logs.
     fun handleQuest(quest: CareQuest) {
         val pet = pets.firstOrNull { it.id == quest.petId } ?: return
         if (quest.kind == CareQuestKind.CARE_DATE) {
             onOpenCalendar(pet.id, quest.dueOn)
+        } else if (quest.kind == CareQuestKind.CONCERN && !quest.isFollowUpNudge) {
+            carouselPetId = pet.id
+            scrollToCarouselRequest++
         } else {
             onSelectPet(pet.id)
             onOpenPetLogs(pet.id)
@@ -170,13 +198,17 @@ internal fun HomeScreen(
                     onOpenAi = { onOpenAi(null) },
                     onViewAll = onViewAll,
                     onPetSelected = { card ->
+                        carouselPetId = card.pet.id
                         onSelectPet(card.pet.id)
                         onOpenPetLogs(card.pet.id)
                     },
                     moodByPetId = moodByPetId,
                     ownerCare = ownerCare,
                     badges = badges,
-                    onQuestAction = ::handleQuest
+                    onQuestAction = ::handleQuest,
+                    focusedPetId = carouselPetId,
+                    onFocusedPetChange = { carouselPetId = it },
+                    scrollToCarouselRequest = scrollToCarouselRequest
                 )
             }
         }
@@ -199,8 +231,8 @@ internal fun HomeScreen(
                 onOpenCalendar(latestPet.id, null)
             },
             savedMessage = savedMessage,
-            isSavingFollowUp = isSavingFollowUp,
-            followUpError = followUpError,
+            isSavingFollowUp = isSavingFollowUp || isRemovingCare,
+            followUpError = followUpError ?: removeCareError,
             onSavedMessageShown = { savedMessage = null },
             onClose = {
                 onClosePetLogs()
@@ -221,7 +253,23 @@ internal fun HomeScreen(
             onDeleteLog = {
                 onDeleteLog(it.id)
             },
-            onOpenFollowUp = careVm::clearFollowUpError,
+            onOpenFollowUp = {
+                careVm.clearFollowUpError()
+                onClearRemoveCareError()
+            },
+            onRemoveScheduledCare = { care, onRemoved ->
+                // A second removal while one is waiting commits the first one now.
+                pendingCareRemoval?.let { earlier -> onRemoveScheduledCare(earlier) {} }
+                pendingCareRemoval = care
+                onRemoved()
+            },
+            undoMessage = pendingCareRemoval?.let { "${it.title} removed from ${latestPet.name}'s schedule" },
+            onUndo = { pendingCareRemoval = null },
+            onUndoWindowEnded = {
+                pendingCareRemoval?.let { care ->
+                    onRemoveScheduledCare(care) { pendingCareRemoval = null }
+                }
+            },
             onSaveFollowUp = { update, onSaved ->
                 careVm.recordFollowUp(update) {
                     onLogsRefresh()

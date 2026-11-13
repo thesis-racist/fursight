@@ -311,7 +311,14 @@ private fun weightedLoggedAverage(scores: List<Int?>, days: Int): Double? {
  */
 internal enum class PetMood { HAPPY, SMILE, NEUTRAL, SAD, UNKNOWN }
 
-internal data class PetMoodState(val mood: PetMood, val score: Int?)
+internal data class PetMoodState(
+    val mood: PetMood,
+    val score: Int?,
+    /** Fixed ring fill for a health state; null falls back to the score. */
+    val ringFill: Float? = null,
+    /** Spoken instead of the score when the face shows a health state. */
+    val stateLabel: String? = null
+)
 
 internal fun petMood(
     pet: Pet,

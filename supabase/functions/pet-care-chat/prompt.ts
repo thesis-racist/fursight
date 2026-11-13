@@ -1,4 +1,9 @@
-import { formatPetHealth, type PetHealth } from "./healthState.ts";
+import {
+  checkWords,
+  describeConcern,
+  formatPetHealth,
+  type PetHealth,
+} from "./healthState.ts";
 
 export type PetContext = {
   id: string;
@@ -68,8 +73,8 @@ const ATTENTION_RANK: Record<string, number> = {
   CONCERN: 1,
   OBSERVE: 2,
   DRIFTING: 3,
-  QUIET: 4,
-  RECOVERING: 5,
+  RECOVERING: 4,
+  QUIET: 5,
   STEADY: 6,
   THRIVING: 7,
 };
@@ -111,6 +116,7 @@ Trust boundary:
 
 Health state (when a pet has a "Health state" line):
 - It summarises the last 14 days of the pet's structured daily checks, the same signal the owner sees as a colour in the app. Use it to frame your answer and notice patterns; never quote numbers or scores.
+- Name a symptom with the exact words from the pet's "Current concern" or "What stands out" line. Never make it worse or milder: "loose stool" is not diarrhea, "very poor appetite" is not low appetite, "soft stool" is not loose stool.
 - Never repeat the state name, the direction word or the colour letters as they are written (do not write "is doing Steady", "Drifting" or "GGLA"). Describe the state in plain, natural words instead, for example: Thriving = "doing really well", Steady = "doing well", Drifting = "a little off lately", Observe = "worth keeping an eye on", Needs a closer look = "needs a closer look", Contact your vet = "should see a vet soon", Recovering = "getting better", Quiet = "no recent check-ins".
 - Thriving or Steady: be relaxed and brief; do not invent concerns.
 - Drifting: mention the pattern and its main driver lightly (for example, appetite has dipped for a few days), without alarm.
@@ -191,6 +197,26 @@ export function cleanReply(reply: string): string {
   return text.length > 0 ? text : reply.trim();
 }
 
+const HEALTH_WORDS =
+  /\b(vomit\w*|diarrh\w*|stool|poop|blood\w*|appetite|eat(s|ing)?|letharg\w*|tired|sick|ill(ness)?|pain\w*|itch\w*|scratch\w*|cough\w*|sneez\w*|limp\w*|fever|symptom\w*|rash|wound|swell\w*|seizure\w*|weak\w*|mucus|urinat\w*|vet\w*|veterinar\w*)\b/i;
+const DISCLAIMER_PRESENT = /not a diagnosis|general information/i;
+export const HEALTH_DISCLAIMER =
+  "This is general information, not a diagnosis. Your nearest veterinarian can examine your pet and confirm.";
+
+/**
+ * Health answers always end with the one-line "not a diagnosis" reminder the Furi rules ask
+ * for. Phi-4-mini sometimes leaves it out, so the server adds it when a health question or
+ * answer lacks it. Everyday care answers are left as they are.
+ */
+export function ensureHealthDisclaimer(
+  reply: string,
+  userMessage: string,
+): string {
+  const isHealth = HEALTH_WORDS.test(userMessage) || HEALTH_WORDS.test(reply);
+  if (!isHealth || DISCLAIMER_PRESENT.test(reply)) return reply;
+  return `${reply.trimEnd()}\n\n${HEALTH_DISCLAIMER}`;
+}
+
 export function buildProviderMessages(
   userMessage: string,
   pets: PetContext[],
@@ -200,6 +226,7 @@ export function buildProviderMessages(
   health: Record<string, PetHealth> = {},
   conditions: Record<string, ConditionContext[]> = {},
   scope: ContextScope = pets.length === 0 ? "GENERAL" : "FOCUSED",
+  today: string = new Date().toISOString().slice(0, 10),
 ): ProviderMessage[] {
   return [
     {
@@ -209,8 +236,8 @@ export function buildProviderMessages(
     {
       role: "system",
       content: scope === "OVERVIEW" && pets.length > 0
-        ? buildOverviewContext(pets, records, health, conditions)
-        : buildContext(pets, logs, records, health, conditions),
+        ? buildOverviewContext(pets, records, health, conditions, today)
+        : buildContext(pets, logs, records, health, conditions, today),
     },
     ...history.map((message) => ({
       role: message.role === "USER" ? "user" as const : "assistant" as const,
@@ -229,6 +256,7 @@ function buildContext(
   records: MedicalRecordContext[],
   health: Record<string, PetHealth>,
   conditions: Record<string, ConditionContext[]>,
+  today: string,
 ): string {
   const petLabels = new Map(
     pets.map(
@@ -271,7 +299,7 @@ function buildContext(
             }`,
             `Vaccinated (profile flag): ${pet.vaccinated ? "Yes" : "No"}`,
             health[pet.id]
-              ? formatPetHealth(health[pet.id])
+              ? formatPetHealth(health[pet.id], today)
               : "Health state: Not available",
             formatConditions(conditions[pet.id] ?? []),
             formatPetRecords(
@@ -293,7 +321,10 @@ function buildContext(
             `- Date: ${log.loggedOn}`,
             `Pet: ${petLabels.get(log.petId) ?? "Unknown pet"}`,
             `Type: ${log.type}`,
-            `Category: ${log.categoryCode ?? "None"}`,
+            `Category: ${
+              checkWords(log.type, log.categoryCode) ?? log.categoryCode ??
+                "None"
+            }`,
             `Value: ${log.numericValue ?? "None"}`,
             `Unit: ${log.unit ?? "None"}`,
             `Note: ${log.note || "None"}`,
@@ -328,16 +359,29 @@ export function whatStandsOut(
 
   if (health) {
     const driver = health.driver?.toLowerCase();
+    // The concern the owner sees on the pet card, in their words, comes first.
+    const concern = health.concern;
+    if (concern) {
+      parts.push(
+        describeConcern(concern, today) +
+          (health.state === "URGENT" ? " (needs a vet soon)" : ""),
+      );
+    }
+    const driverIsConcern = concern?.type.toLowerCase() === driver;
     switch (health.state) {
       case "URGENT":
-        parts.push(
-          `${driver ?? "its daily checks"} show signs that need a vet soon`,
-        );
+        if (!concern) {
+          parts.push(
+            `${driver ?? "its daily checks"} show signs that need a vet soon`,
+          );
+        }
         break;
       case "CONCERN":
       case "OBSERVE":
       case "DRIFTING":
-        if (driver) parts.push(`${driver} has been off in recent daily checks`);
+        if (driver && !driverIsConcern) {
+          parts.push(`${driver} has been off in recent daily checks`);
+        }
         break;
       case "RECOVERING":
         parts.push("getting better after recent off days");
@@ -379,7 +423,7 @@ function buildOverviewContext(
   records: MedicalRecordContext[],
   health: Record<string, PetHealth>,
   conditions: Record<string, ConditionContext[]>,
-  today: string = new Date().toISOString().slice(0, 10),
+  today: string,
 ): string {
   const ordered = orderByAttention(pets, health);
   return [
@@ -409,7 +453,7 @@ function buildOverviewContext(
           pet.weightKg ?? "unknown"
         } kg`,
         health[pet.id]
-          ? formatPetHealth(health[pet.id])
+          ? formatPetHealth(health[pet.id], today)
           : "Health state: Not available",
         formatConditions(conditions[pet.id] ?? []),
         `Ongoing illness or medication: ${

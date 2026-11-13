@@ -27,9 +27,14 @@ Health, not effort, so a half-logged day is not a sad day (same principle as `pe
 
 ```
 checks  = average of the logged daily checks (appetite, stool, energy) points, scaled to 0-100
-carry   = average of weight and vaccine points, scaled to 0-100
-target  = 0.8 * checks + 0.2 * carry          (reuses appetitePoints/stoolPoints/energyPoints/weightPoints/vaccinePoints)
+carry   = vaccine points, scaled to 0-100
+target  = 0.8 * checks + 0.2 * carry          (reuses appetitePoints/stoolPoints/energyPoints/vaccinePoints)
 ```
+
+Weight is not part of the target (owner decision, 2026-11-13): an off weight is mention-only
+(card headline, Reminders, AI) and never moves the tone or state. A daily-check concern counts
+only within 3 calendar days (`CONCERN_WINDOW_DAYS`). The UI shows the state, not the tone: one
+colour and one fixed ring fill per state.
 
 - A day with no daily check has **no target** (it holds the tone; see section 4).
 - Red-flag caps apply to the target exactly as today: blood 39, diarrhea 59, very poor appetite 59.

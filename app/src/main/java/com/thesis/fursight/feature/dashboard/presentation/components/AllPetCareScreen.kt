@@ -72,7 +72,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.BottomTab
 import com.thesis.fursight.core.ui.components.AppBottomBar
-import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
+import com.thesis.fursight.feature.dashboard.presentation.state.PetHealthState
+import com.thesis.fursight.feature.dashboard.presentation.state.attentionRank
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetGalleryFilter
 import com.thesis.fursight.feature.dashboard.presentation.state.filterPetGallery
@@ -88,11 +89,12 @@ internal fun AllPetCareScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     var query by rememberSaveable { mutableStateOf("") }
-    var priority by rememberSaveable { mutableStateOf<CarePriority?>(null) }
+    var stateFilter by rememberSaveable { mutableStateOf<PetHealthState?>(null) }
     var compactGrid by rememberSaveable { mutableStateOf(true) }
     var filterMenuOpen by remember { mutableStateOf(false) }
-    val visible = remember(cards, query, priority) {
-        filterPetGallery(cards, query, PetGalleryFilter.ALL, priority)
+    // Same order as the Home carousel: the pets whose state most needs attention first.
+    val visible = remember(cards, query, stateFilter) {
+        filterPetGallery(cards, query, PetGalleryFilter.ALL, stateFilter)
     }
     Scaffold(
         containerColor = colors.background,
@@ -174,27 +176,27 @@ internal fun AllPetCareScreen(
                 }
                 Box {
                     IconButton(onClick = { filterMenuOpen = true }) {
-                        Icon(Icons.Rounded.FilterList, contentDescription = "Filter care status",
-                            tint = if (priority == null) colors.onSurfaceVariant else colors.primary)
+                        Icon(Icons.Rounded.FilterList, contentDescription = "Filter pet state",
+                            tint = if (stateFilter == null) colors.onSurfaceVariant else colors.primary)
                     }
                     DropdownMenu(
                         expanded = filterMenuOpen,
                         onDismissRequest = { filterMenuOpen = false }
                     ) {
-                        DropdownMenuItem(text = { Text("All care statuses") }, onClick = {
-                            priority = null
+                        DropdownMenuItem(text = { Text("All pet states") }, onClick = {
+                            stateFilter = null
                             filterMenuOpen = false
                         })
-                        CarePriority.entries.forEach { option ->
-                            DropdownMenuItem(text = { Text(option.sectionTitle) }, onClick = {
-                                priority = option
+                        PetHealthState.entries.sortedBy { it.attentionRank }.forEach { option ->
+                            DropdownMenuItem(text = { Text(option.label) }, onClick = {
+                                stateFilter = option
                                 filterMenuOpen = false
                             })
                         }
                     }
                 }
             }
-            if (visible.isEmpty() && (query.isNotBlank() || priority != null)) {
+            if (visible.isEmpty() && (query.isNotBlank() || stateFilter != null)) {
                 Column(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -204,7 +206,7 @@ internal fun AllPetCareScreen(
                         tint = colors.primary, modifier = Modifier.size(32.dp))
                     Spacer(Modifier.height(12.dp))
                     Text("No pets match these filters", style = MaterialTheme.typography.titleMedium)
-                    Text("Try another name or care status.",
+                    Text("Try another name or pet state.",
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             } else if (compactGrid) {
@@ -238,7 +240,7 @@ internal fun AllPetCareScreen(
 @Composable
 private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val accent = careAccent(card)
+    val accent = petStateAccent(card)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -246,7 +248,7 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
         animationSpec = tween(140),
         label = "Pet gallery card press"
     )
-    val hasCareCue = card.priority != CarePriority.ON_TRACK
+    val hasCareCue = card.isAttentionCue
     val pulse = careHintPulseState(hasCareCue)
     Surface(
         onClick = onClick,
@@ -272,7 +274,7 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
             if (hasCareCue) 2.dp else 1.dp,
             accent.copy(alpha = if (hasCareCue) 0.78f else 0.32f)
         ),
-        shadowElevation = if (card.priority == CarePriority.ATTENTION) 5.dp else 2.dp
+        shadowElevation = if (card.isAttentionCue) 5.dp else 2.dp
     ) {
         Column {
             Box(modifier = Modifier.fillMaxWidth().height(105.dp)) {
@@ -290,7 +292,7 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
                 Text(card.pet.name, style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    shortCareLabel(card.priority),
+                    card.statusTitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = accent,
                     maxLines = 1,
@@ -304,8 +306,8 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
 @Composable
 private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val accent = careAccent(card)
-    val hasCareCue = card.priority != CarePriority.ON_TRACK
+    val accent = petStateAccent(card)
+    val hasCareCue = card.isAttentionCue
     val pulse = careHintPulseState(hasCareCue)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -359,7 +361,7 @@ private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
 
 @Composable
 private fun PetGalleryPhoto(card: PetCareCardState, modifier: Modifier = Modifier) {
-    val accent = careAccent(card)
+    val accent = petStateAccent(card)
     if (card.pet.imageUri.isNullOrBlank()) {
         Box(
             modifier = modifier.background(
@@ -377,11 +379,4 @@ private fun PetGalleryPhoto(card: PetCareCardState, modifier: Modifier = Modifie
             modifier = modifier
         )
     }
-}
-
-private fun shortCareLabel(priority: CarePriority): String = when (priority) {
-    CarePriority.ATTENTION -> "Review"
-    CarePriority.FOLLOW_UP -> "Follow-up"
-    CarePriority.CHECK_IN -> "Care today"
-    CarePriority.ON_TRACK -> "On track"
 }

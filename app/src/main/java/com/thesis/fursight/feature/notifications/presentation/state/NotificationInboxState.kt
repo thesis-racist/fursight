@@ -169,3 +169,9 @@ private fun namesList(names: List<String>): String = when (names.size) {
 private val TIME = DateTimeFormatter.ofPattern("h:mm a")
 private val DAY = DateTimeFormatter.ofPattern("MMM d")
 private val DAY_YEAR = DateTimeFormatter.ofPattern("MMM d, yyyy")
+
+/**
+ * Filter chip count. The inbox loads only the newest 100 notifications, so a count that
+ * reaches the page size shows "99+" instead of pretending 100 is the real total.
+ */
+internal fun inboxCountLabel(count: Int): String = if (count > 99) "99+" else count.toString()

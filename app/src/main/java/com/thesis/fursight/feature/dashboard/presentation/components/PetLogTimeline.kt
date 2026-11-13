@@ -56,6 +56,7 @@ import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.logging.appetiteIcon
+import com.thesis.fursight.core.ui.logging.dailyCheckLabel
 import com.thesis.fursight.core.ui.logging.energyEmotionIcon
 import com.thesis.fursight.core.ui.logging.formatLogTime
 import com.thesis.fursight.core.ui.logging.stoolIcon
@@ -337,7 +338,7 @@ internal fun logHeadline(log: LogEntry): String {
         LogType.VACCINE -> "Dose given"
         LogType.DEWORM -> "Treatment given"
         LogType.NOTES -> log.note.lineSequence().firstOrNull()?.take(70).orEmpty().ifBlank { "Note" }
-        else -> category ?: "Update recorded"
+        else -> dailyCheckLabel(log.type, log.categoryCode) ?: category ?: "Update recorded"
     }
 }
 

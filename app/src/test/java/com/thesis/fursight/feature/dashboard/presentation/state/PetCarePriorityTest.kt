@@ -129,7 +129,7 @@ class PetCarePriorityTest {
     }
 
     @Test
-    fun `latest unresolved care signal remains active beyond the routine check in window`() {
+    fun `a concern expires after the three day window`() {
         val pets = listOf(
             testPet(id = "lower", name = "Zoe"),
             testPet(id = "higher", name = "Amy"),
@@ -156,9 +156,66 @@ class PetCarePriorityTest {
 
         val cards = prioritizePetsForCare(pets, logs, today)
 
-        assertEquals(listOf("higher", "old", "lower"), cards.map { it.pet.id })
-        assertEquals(CarePriority.ATTENTION, cards[1].priority)
-        assertEquals("old-blood", cards[1].sourceLogId)
+        // Blood 8 days ago with no stool log since no longer flags Milo (owner decision,
+        // 2026-11-13): a forgotten log cannot keep a pet on "Contact your vet" forever.
+        assertEquals(listOf("higher", "lower", "old"), cards.map { it.pet.id })
+        val old = cards.single { it.pet.id == "old" }
+        assertEquals(CarePriority.CHECK_IN, old.priority)
+        assertEquals(null, old.concernLevel)
+        assertTrue(old.health?.state != PetHealthState.URGENT)
+    }
+
+    @Test
+    fun `a concern from two days ago still counts`() {
+        val pet = testPet(id = "pet", name = "Bella")
+        val logs = listOf(
+            testLog(id = "low", petId = pet.id, date = today.minusDays(2), categoryCode = "LOW")
+        )
+
+        val card = prioritizePetsForCare(listOf(pet), logs, today).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertEquals(ConcernLevel.OBSERVE, card.concernLevel)
+        assertTrue(card.health?.state?.needsLook == true)
+    }
+
+    @Test
+    fun `an off weight is mentioned but never changes the state`() {
+        val pet = testPet(name = "Bella").copy(breed = "Beagle", weightKg = 30.0)
+        val logs = (0L..6L).flatMap { daysAgo ->
+            val date = today.minusDays(daysAgo)
+            listOf(
+                testLog(id = "a$daysAgo", petId = pet.id, date = date, categoryCode = "GOOD"),
+                testLog(id = "s$daysAgo", petId = pet.id, date = date,
+                    type = LogType.STOOL, categoryCode = "NORMAL"),
+                testLog(id = "e$daysAgo", petId = pet.id, date = date,
+                    type = LogType.ENERGY, categoryCode = "JOY")
+            )
+        }
+
+        val card = prioritizePetsForCare(
+            listOf(pet), logs, today, weightRangeForPet = { BreedWeightRange(9.0, 14.0) }
+        ).single()
+
+        assertEquals(CarePriority.ATTENTION, card.priority)
+        assertEquals("Review Bella's weight", card.headline)
+        assertEquals(null, card.concernLevel)
+        assertTrue(card.health?.state?.needsLook == false)
+    }
+
+    @Test
+    fun `a daily check concern leads the card over an off weight`() {
+        val pet = testPet(name = "Bella").copy(breed = "Beagle", weightKg = 30.0)
+        val logs = listOf(
+            testLog(id = "low", petId = pet.id, date = today, categoryCode = "LOW")
+        )
+
+        val card = prioritizePetsForCare(
+            listOf(pet), logs, today, weightRangeForPet = { BreedWeightRange(9.0, 14.0) }
+        ).single()
+
+        assertEquals("Bella's appetite is a little off", card.headline)
+        assertEquals(ConcernLevel.OBSERVE, card.concernLevel)
     }
 
     @Test

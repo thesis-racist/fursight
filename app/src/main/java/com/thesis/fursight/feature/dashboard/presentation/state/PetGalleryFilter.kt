@@ -13,7 +13,7 @@ internal fun filterPetGallery(
     cards: List<PetCareCardState>,
     query: String,
     filter: PetGalleryFilter,
-    priority: CarePriority? = null
+    state: PetHealthState? = null
 ): List<PetCareCardState> {
     val normalizedQuery = query.trim()
     return cards.filter { card ->
@@ -27,6 +27,6 @@ internal fun filterPetGallery(
             PetGalleryFilter.DOGS -> card.pet.species == Species.DOG
             PetGalleryFilter.CATS -> card.pet.species == Species.CAT
         }
-        matchesQuery && matchesFilter && (priority == null || card.priority == priority)
-    }
+        matchesQuery && matchesFilter && (state == null || card.health?.state == state)
+    }.let(::orderCardsByHealthState)
 }

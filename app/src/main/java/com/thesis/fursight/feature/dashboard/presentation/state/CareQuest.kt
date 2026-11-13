@@ -41,7 +41,9 @@ internal data class CareQuest(
     /** Only an urgent concern is shown in red; everything else stays on the amber or calm scale. */
     val isUrgent: Boolean = false,
     /** The household's lowest-Care pet; its check-in row stays separate when rows are grouped. */
-    val isWeakestPet: Boolean = false
+    val isWeakestPet: Boolean = false,
+    /** A concern on its last day that asks for a follow-up log; it opens the profile to log. */
+    val isFollowUpNudge: Boolean = false
 ) {
     val isScheduled: Boolean get() = kind == CareQuestKind.CARE_DATE
 }
@@ -63,18 +65,21 @@ internal fun buildCareQuests(
     careScoreByPetId: Map<String, Int> = emptyMap()
 ): List<CareQuest> {
     val namesById = cards.associate { it.pet.id to it.pet.name }
+    val logsById = logs.associateBy { it.id }
     val concerns = cards.filter { it.priority == CarePriority.ATTENTION }.map { card ->
+        val nudge = concernFollowUpNudge(card, card.sourceLogId?.let(logsById::get), today)
         CareQuest(
             id = "concern_${card.pet.id}",
             petId = card.pet.id,
             petName = card.pet.name,
-            title = card.headline,
-            detail = card.detail,
+            title = nudge?.first ?: card.headline,
+            detail = nudge?.second ?: card.detail,
             stage = CareQuestStage.REVIEW,
             kind = CareQuestKind.CONCERN,
             priority = 90 + (card.sortScore / 20).coerceAtMost(9),
             sourceLogId = card.sourceLogId,
-            isUrgent = card.isUrgent
+            isUrgent = card.isUrgent,
+            isFollowUpNudge = nudge != null
         )
     }
     val careDates = upcomingCare.mapNotNull { care ->
@@ -151,4 +156,25 @@ private fun missingChecksLabel(missing: List<LogType>): String {
         }
     }
     return names.joinToString(" and ")
+}
+
+/**
+ * On the last day a non-urgent concern counts (see [CONCERN_WINDOW_DAYS]), its reminder asks
+ * whether the check is back to normal, so the owner logs a follow-up instead of the flag
+ * simply running out. Returns (title, detail), or null to keep the usual concern wording.
+ */
+internal fun concernFollowUpNudge(
+    card: PetCareCardState,
+    sourceLog: LogEntry?,
+    today: LocalDate
+): Pair<String, String>? {
+    if (card.isUrgent || sourceLog == null) return null
+    if (sourceLog.date != today.minusDays(CONCERN_WINDOW_DAYS - 1)) return null
+    val name = card.pet.name
+    return when (sourceLog.type) {
+        LogType.STOOL -> "Is $name's stool back to normal?" to "Log stool to check. This concern ends today."
+        LogType.APPETITE -> "Is $name eating normally again?" to "Log appetite to check. This concern ends today."
+        LogType.ENERGY -> "Is $name's energy back to normal?" to "Log energy to check. This concern ends today."
+        else -> null
+    }
 }

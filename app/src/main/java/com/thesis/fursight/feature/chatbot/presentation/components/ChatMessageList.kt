@@ -124,7 +124,9 @@ internal fun ChatMessageList(
                 }
             }
             if (index == messages.lastIndex && message.role == ChatRole.AI) {
-                CompactSafetyNotice()
+                CompactSafetyNotice(
+                    petNames = message.contextPetIds.mapNotNull { id -> pets.firstOrNull { it.id == id }?.name }
+                )
             }
         }
 

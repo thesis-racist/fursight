@@ -58,6 +58,17 @@ private data class CareSignal(
 /** A sign seen again within this many days is a pattern, not a one-off. */
 private const val RECURRENCE_WINDOW_DAYS = 2L
 
+/**
+ * A daily-check concern stays current for this many calendar days (today and the two days
+ * before), then expires on its own, so a forgotten log cannot flag a pet forever (owner
+ * decision, 2026-11-13). A newer normal log of the same check still clears it sooner.
+ * `pet-care-chat` uses the same window.
+ */
+internal const val CONCERN_WINDOW_DAYS = 3L
+
+internal fun isConcernCurrent(logDate: LocalDate, today: LocalDate): Boolean =
+    !logDate.isBefore(today.minusDays(CONCERN_WINDOW_DAYS - 1)) && !logDate.isAfter(today)
+
 /** Mucus, diarrhea, very poor appetite and blood; two of these at once are urgent. */
 private const val SEVERE_SIGN_SCORE = 75
 
@@ -130,7 +141,8 @@ internal fun prioritizePetsForCare(
             )
         }
         val history = historyByPet[pet.id].orEmpty()
-        val signals = latestByType.mapNotNull { log ->
+        // The latest log of each check decides; it only counts while it is recent.
+        val signals = latestByType.filter { isConcernCurrent(it.date, today) }.mapNotNull { log ->
             when (log.type) {
                 LogType.STOOL -> when (log.categoryCode) {
                     "BLOOD_PRESENT" -> CareSignal(
@@ -256,7 +268,10 @@ internal fun prioritizePetsForCare(
                 else -> null
             }
         }
-        val highestConcern = listOfNotNull(concern, weightConcern).maxByOrNull { it.score }
+        // Weight is mention-only (owner decision, 2026-11-13): it can lead the card and a
+        // Reminder when nothing else is off, but it never sets the concern level, so it never
+        // changes the pet's health state. A daily-check concern always wins the headline.
+        val highestConcern = concern ?: weightConcern
 
         when {
             highestConcern != null -> PetCareCardState(
@@ -273,7 +288,7 @@ internal fun prioritizePetsForCare(
                 sourceLogId = highestConcern.sourceLogId,
                 weightAssessment = weightAssessment,
                 recommendation = highestConcern.recommendation,
-                concernLevel = highestConcern.level
+                concernLevel = concern?.level
             )
             dueCare != null -> PetCareCardState(
                 pet = pet,
@@ -307,7 +322,7 @@ internal fun prioritizePetsForCare(
         card.copy(
             health = petTone(
                 card.pet, historyByPet[card.pet.id].orEmpty(), today, upcomingCare,
-                weightRangeForPet(card.pet), card.concernLevel.takeIf { card.priority == CarePriority.ATTENTION }
+                weightRangeForPet(card.pet), card.concernLevel
             )
         )
     }.sortedWith(

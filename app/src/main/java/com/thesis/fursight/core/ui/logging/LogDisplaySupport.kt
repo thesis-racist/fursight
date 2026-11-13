@@ -2,13 +2,28 @@ package com.thesis.fursight.core.ui.logging
 
 import com.thesis.fursight.R
 import com.thesis.fursight.core.model.LogEntry
+import com.thesis.fursight.core.model.LogType
+import com.thesis.fursight.core.ui.logging.quicklog.AppetiteLevel
+import com.thesis.fursight.core.ui.logging.quicklog.StoolLevel
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.ui.logging.quicklog.PetEmotion
 import com.thesis.fursight.core.ui.logging.quicklog.emotionImageRes
 import com.thesis.fursight.core.ui.logging.quicklog.energyIconResForSpecies
+import com.thesis.fursight.core.ui.logging.quicklog.petEmotionForCode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+/**
+ * The owner's word for a stored daily-check code ("Anxious", "Very poor", "Blood present"), so
+ * log history reads the same as the pickers. Null for other log types or unknown codes.
+ */
+internal fun dailyCheckLabel(type: LogType, code: String?): String? = when (type) {
+    LogType.APPETITE -> AppetiteLevel.entries.firstOrNull { it.name == code }?.label
+    LogType.STOOL -> StoolLevel.entries.firstOrNull { it.name == code }?.label
+    LogType.ENERGY -> petEmotionForCode(code)?.label
+    else -> null
+}
 
 internal fun formatLogType(raw: String): String {
     return raw
@@ -103,8 +118,7 @@ internal fun energyEmotionIcon(
     species: Species?
 ): Int {
     val resolvedSpecies = species ?: Species.DOG
-    val emotion = PetEmotion.entries.firstOrNull { it.name == categoryCode }
-        ?: emotionFromNote(note)
+    val emotion = petEmotionForCode(categoryCode) ?: emotionFromNote(note)
     return emotion?.let { emotionImageRes(resolvedSpecies, it) }
         ?: energyIconResForSpecies(resolvedSpecies)
 }
@@ -112,13 +126,14 @@ internal fun energyEmotionIcon(
 private fun emotionFromNote(note: String): PetEmotion? {
     val value = note.lowercase()
     return when {
-        "joy" in value -> PetEmotion.JOY
+        "joy" in value || "happy" in value -> PetEmotion.JOY
         "fear" in value || "sad" in value -> PetEmotion.FEAR
-        "anger" in value -> PetEmotion.ANGER
-        "anxiety" in value -> PetEmotion.ANXIETY
+        "anger" in value || "angry" in value -> PetEmotion.ANGER
+        "anxiety" in value || "anxious" in value -> PetEmotion.ANXIETY
         "energetic" in value -> PetEmotion.ENERGETIC
         "tired" in value || "lethargic" in value -> PetEmotion.LETHARGIC
-        "love" in value || "affection" in value -> PetEmotion.LOVE
+        // Love is retired and reads as Happy.
+        "love" in value || "affection" in value -> PetEmotion.JOY
         else -> null
     }
 }

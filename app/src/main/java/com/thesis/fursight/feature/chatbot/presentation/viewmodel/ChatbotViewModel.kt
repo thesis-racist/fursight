@@ -85,7 +85,8 @@ class ChatbotViewModel(
                         role = ChatRole.AI,
                         text = reply.text,
                         id = reply.messageId,
-                        createdAt = receivedAt
+                        createdAt = receivedAt,
+                        contextPetIds = reply.focusPetIds
                     )
                     _activeConversationId.value = reply.conversationId
                     if (reply.historySaved) refreshHistory()

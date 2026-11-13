@@ -2,9 +2,10 @@
 // assistant reads the same state the owner sees as a colour. Structured codes only;
 // log notes never enter this calculation. Spec: .agents/pet-tone-and-state-spec.md.
 //
-// Not ported: weight scoring (breed ranges are not loaded server-side, so weight is
-// treated as unmeasured, matching the Android "no reference" rule) and the
-// two-severe-signs-at-once escalation.
+// Weight is left out on both sides: it is mention-only and never moves the state (owner
+// decision, 2026-11-13). The concern rules mirror PetCarePriority.kt: the latest log of each
+// daily check counts only within the 3-day concern window, a serious sign that repeats on
+// another day is urgent, and two severe signs at once are urgent.
 
 export type CheckRow = {
   petId: string;
@@ -24,6 +25,16 @@ export type HealthStateName =
   | "RECOVERING"
   | "QUIET";
 
+/** The concern currently holding the state, as the app shows it on the pet card. */
+export type CurrentConcern = {
+  type: "APPETITE" | "STOOL" | "ENERGY";
+  code: string;
+  loggedOn: string;
+  /** Seen on another day within 2 days of the latest log. */
+  repeated: boolean;
+  urgent: boolean;
+};
+
 export type PetHealth = {
   state: HealthStateName;
   direction: "RISING" | "STEADY" | "FALLING";
@@ -31,6 +42,8 @@ export type PetHealth = {
   silentDays: number;
   /** Today first; G green, L lime, A amber, O orange, R red, "-" no daily check. */
   days: string[];
+  /** The strongest current concern; null when nothing recent is off. */
+  concern?: CurrentConcern | null;
 };
 
 export const STATE_LABELS: Record<HealthStateName, string> = {
@@ -57,16 +70,95 @@ const OBSERVE_TO_CONCERN_DAYS = 3;
 const DAILY = ["APPETITE", "STOOL", "ENERGY"] as const;
 type Daily = typeof DAILY[number];
 
-const CONCERN_CODES: Record<Daily, string[]> = {
-  STOOL: ["BLOOD_PRESENT", "DIARRHEA", "MUCUS_PRESENT", "LOOSE"],
-  APPETITE: ["VERY_POOR", "LOW"],
-  ENERGY: ["FEAR", "ANXIETY", "ANGER", "LETHARGIC"],
+/** A concern counts for today and the 2 days before (CONCERN_WINDOW_DAYS in the app). */
+const CONCERN_WINDOW_DAYS = 3;
+/** A sign seen again within this many days of the latest log is a pattern. */
+const RECURRENCE_DAYS = 2;
+/** Mucus, diarrhea, very poor appetite, repeated tiredness and blood; two at once are urgent. */
+const SEVERE_SCORE = 75;
+/** The serious code of each check and the codes that count as seeing it again. */
+const REPEAT_CODES: Record<Daily, [string, string[]]> = {
+  STOOL: ["DIARRHEA", ["DIARRHEA", "BLOOD_PRESENT"]],
+  APPETITE: ["VERY_POOR", ["VERY_POOR"]],
+  ENERGY: ["LETHARGIC", ["LETHARGIC"]],
 };
-const SERIOUS_REPEAT: Record<Daily, string> = {
-  STOOL: "DIARRHEA",
-  APPETITE: "VERY_POOR",
-  ENERGY: "LETHARGIC",
+
+/** Concern strength, as the app's care priority scores it; null when not a concern. */
+function concernScore(
+  type: Daily,
+  code: string,
+  repeated: boolean,
+): number | null {
+  switch (`${type}:${code}`) {
+    case "STOOL:BLOOD_PRESENT":
+      return 100;
+    case "STOOL:DIARRHEA":
+      return repeated ? 95 : 90;
+    case "STOOL:MUCUS_PRESENT":
+      return 75;
+    case "STOOL:LOOSE":
+      return 65;
+    case "APPETITE:VERY_POOR":
+      return repeated ? 92 : 85;
+    case "APPETITE:LOW":
+      return 60;
+    case "ENERGY:LETHARGIC":
+      return repeated ? 80 : 55;
+    case "ENERGY:FEAR":
+    case "ENERGY:ANXIETY":
+    case "ENERGY:ANGER":
+      return 50;
+    default:
+      return null;
+  }
+}
+
+/** Owner words for a stored daily-check code, the same words the app shows. */
+const CHECK_WORDS: Record<string, string> = {
+  "APPETITE:NORMAL": "normal appetite",
+  "APPETITE:GOOD": "good appetite",
+  "APPETITE:VERY_GOOD": "very good appetite",
+  "APPETITE:LOW": "low appetite",
+  "APPETITE:VERY_POOR": "very poor appetite",
+  "STOOL:NORMAL": "normal stool",
+  "STOOL:SOFT": "soft stool",
+  "STOOL:HARD": "hard stool",
+  "STOOL:LOOSE": "loose stool",
+  "STOOL:MUCUS_PRESENT": "mucus in stool",
+  "STOOL:DIARRHEA": "diarrhea",
+  "STOOL:BLOOD_PRESENT": "blood in stool",
+  "ENERGY:JOY": "happy",
+  // LOVE is retired in the app and reads as Happy.
+  "ENERGY:LOVE": "happy",
+  "ENERGY:ENERGETIC": "energetic",
+  "ENERGY:ANXIETY": "anxious",
+  "ENERGY:FEAR": "sad",
+  "ENERGY:ANGER": "angry",
+  "ENERGY:LETHARGIC": "tired",
 };
+
+/** "low appetite", "blood in stool", "anxious"; null for codes without a word. */
+export function checkWords(type: string, code: string | null): string | null {
+  return code ? CHECK_WORDS[`${type}:${code}`] ?? null : null;
+}
+
+/** The concern in plain words with its day, e.g. "diarrhea on more than one day (latest today)". */
+export function describeConcern(
+  concern: CurrentConcern,
+  today: string,
+): string {
+  const words = checkWords(concern.type, concern.code) ??
+    concern.code.toLowerCase().replaceAll("_", " ");
+  const what = concern.type === "ENERGY" ? `seemed ${words}` : words;
+  const when = concern.loggedOn === today
+    ? "today"
+    : concern.loggedOn === shiftDate(today, -1)
+    ? "yesterday"
+    : `on ${concern.loggedOn}`;
+  return concern.repeated
+    ? `${what} on more than one day (latest ${when})`
+    : `${what}, logged ${when}`;
+}
 
 export function appetitePoints(code: string | null): number {
   switch (code) {
@@ -173,28 +265,77 @@ function levelFor(
 
 const NEEDS_LOOK = new Set<HealthStateName>(["OBSERVE", "CONCERN", "URGENT"]);
 
-/** Latest row first for the same date and type, as the Android "latest log wins" rule. */
+/** The latest row of a check: newest log date, then newest created, as the app decides. */
 function latestOf(rows: CheckRow[], type: Daily): CheckRow | undefined {
   return rows
     .filter((row) => row.type === type)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    .sort((a, b) =>
+      b.loggedOn.localeCompare(a.loggedOn) ||
+      b.createdAt.localeCompare(a.createdAt)
+    )[0];
 }
 
+/**
+ * The strongest current concern, mirroring prioritizePetsForCare in the app: the latest log
+ * of each check counts only within the concern window; a serious sign seen again within 2 days
+ * of it is urgent, blood is urgent, and two severe signs at once make the top one urgent.
+ */
+export function currentConcern(
+  petRows: CheckRow[],
+  today: string,
+): CurrentConcern | null {
+  const windowStart = shiftDate(today, -(CONCERN_WINDOW_DAYS - 1));
+  const found = DAILY.flatMap((type) => {
+    const latest = latestOf(petRows, type);
+    if (!latest?.categoryCode || latest.loggedOn < windowStart) return [];
+    const [serious, repeatCodes] = REPEAT_CODES[type];
+    const repeatStart = shiftDate(latest.loggedOn, -RECURRENCE_DAYS);
+    const repeated = latest.categoryCode === serious &&
+      petRows.some((row) =>
+        row.type === type && repeatCodes.includes(row.categoryCode ?? "") &&
+        row.loggedOn !== latest.loggedOn && row.loggedOn >= repeatStart &&
+        row.loggedOn <= latest.loggedOn
+      );
+    const score = concernScore(type, latest.categoryCode, repeated);
+    if (score === null) return [];
+    const urgent = latest.categoryCode === "BLOOD_PRESENT" || repeated;
+    return [{
+      score,
+      concern: {
+        type,
+        code: latest.categoryCode,
+        loggedOn: latest.loggedOn,
+        repeated,
+        urgent,
+      } as CurrentConcern,
+    }];
+  }).sort((a, b) => b.score - a.score);
+  if (found.length === 0) return null;
+  const top = found[0].concern;
+  const severe = found.filter(({ score }) => score >= SEVERE_SCORE).length;
+  return severe >= 2 ? { ...top, urgent: true } : top;
+}
+
+/**
+ * [vaccinationDueDates] are the next-due dates of the pet's vaccination records; a date before
+ * a given day makes that day's vaccines partial, as the app scores each day.
+ */
 export function computePetHealth(
   pet: { id: string; vaccinated: boolean },
   rows: CheckRow[],
   today: string,
-  hasOverdueVaccination = false,
+  vaccinationDueDates: string[] = [],
   hasVaccineLog = false,
 ): PetHealth {
   const petRows = rows.filter((row) =>
     row.petId === pet.id && row.loggedOn <= today
   );
-  const vaccines = pet.vaccinated && !hasOverdueVaccination
-    ? 5
-    : pet.vaccinated || hasVaccineLog
-    ? 3
-    : 1;
+  const vaccinesOn = (date: string) =>
+    pet.vaccinated && !vaccinationDueDates.some((due) => due < date)
+      ? 5
+      : pet.vaccinated || hasVaccineLog
+      ? 3
+      : 1;
 
   let tone: number | null = null;
   let amberLock: Daily | null = null;
@@ -241,7 +382,9 @@ export function computePetHealth(
     if (logged.length > 0) {
       const checks = (logged.reduce((sum, value) =>
         sum + value, 0) / logged.length) * 20;
-      target = Math.round(Math.min(0.8 * checks + 0.2 * vaccines * 20, cap));
+      target = Math.round(
+        Math.min(0.8 * checks + 0.2 * vaccinesOn(date) * 20, cap),
+      );
     }
     grades.push(target === null ? "-" : grade(target));
 
@@ -303,28 +446,17 @@ export function computePetHealth(
     state = next;
   }
 
-  // Concern overrides, mirroring the Android care-priority urgency rules.
-  const recentStart = shiftDate(today, -2);
-  const recent = petRows.filter((row) => row.loggedOn >= recentStart);
-  const bloodRecently = recent.some((row) =>
-    row.type === "STOOL" && row.categoryCode === "BLOOD_PRESENT"
+  // Concern overrides, mirroring the app: an urgent concern (or blood in the last 2 days)
+  // makes the state urgent, and any current concern holds it at Observe or worse.
+  const bloodStart = shiftDate(today, -RECURRENCE_DAYS);
+  const bloodRecently = petRows.some((row) =>
+    row.type === "STOOL" && row.categoryCode === "BLOOD_PRESENT" &&
+    row.loggedOn >= bloodStart
   );
-  const repeated = DAILY.some((type) => {
-    const days = new Set(
-      recent.filter((row) =>
-        row.type === type && row.categoryCode === SERIOUS_REPEAT[type]
-      ).map((row) => row.loggedOn),
-    );
-    return days.size >= 2;
-  });
-  const latestConcern = DAILY.some((type) => {
-    const latest = latestOf(petRows, type);
-    return latest !== undefined &&
-      CONCERN_CODES[type].includes(latest.categoryCode ?? "");
-  });
+  const concern = currentConcern(petRows, today);
   let finalState: HealthStateName = state ?? "QUIET";
-  if (bloodRecently || repeated) finalState = "URGENT";
-  else if (latestConcern && !NEEDS_LOOK.has(finalState)) finalState = "OBSERVE";
+  if (bloodRecently || concern?.urgent) finalState = "URGENT";
+  else if (concern && !NEEDS_LOOK.has(finalState)) finalState = "OBSERVE";
 
   const newest = tones[tones.length - 1];
   const back = tones[tones.length - 1 - SLOPE_DAYS];
@@ -348,6 +480,7 @@ export function computePetHealth(
     driver: driverCounts[0]?.[0] ?? null,
     silentDays: newest == null ? WINDOW_DAYS : silent,
     days: grades.reverse(),
+    concern,
   };
 }
 
@@ -373,11 +506,17 @@ export function trimDailyLogs<
 }
 
 /** One compact line per pet for the system context. No scores or numbers. */
-export function formatPetHealth(health: PetHealth): string {
+export function formatPetHealth(
+  health: PetHealth,
+  today: string = new Date().toISOString().slice(0, 10),
+): string {
   const parts = [
     `Health state: ${STATE_LABELS[health.state]}`,
     `Direction: ${health.direction.toLowerCase()}`,
     `Main driver: ${health.driver ? health.driver.toLowerCase() : "none"}`,
+    `Current concern: ${
+      health.concern ? describeConcern(health.concern, today) : "none"
+    }`,
     `Days without a daily check: ${health.silentDays}`,
     `Last 14 days, newest first (G green, L lime, A amber, O orange, R red, - not logged): ${
       health.days.join("")

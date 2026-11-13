@@ -160,4 +160,48 @@ class PetToneTest {
         assertEquals(listOf("urgent", "observe", "quiet", "thriving"), ordered.map { it.pet.id })
         assertEquals(PetHealthState.THRIVING, ordered.last().health?.state)
     }
+
+    @Test
+    fun `the ring fill always shrinks as the state needs more attention`() {
+        val byRank = PetHealthState.entries.sortedBy { it.attentionRank }.filter { it != PetHealthState.QUIET }
+        val fills = byRank.map { it.ringFill }
+        assertEquals(fills.sorted(), fills)
+        assertEquals(0.15f, PetHealthState.URGENT.ringFill)
+        assertEquals(1f, PetHealthState.THRIVING.ringFill)
+        assertEquals(0f, PetHealthState.QUIET.ringFill)
+    }
+
+    @Test
+    fun `an urgent pet with a high tone still shows a nearly empty ring`() {
+        val logs = (1..13).flatMap(::good) + day(0, "GOOD", "BLOOD_PRESENT", "JOY")
+        val card = prioritizePetsForCare(listOf(pet), logs, today).single()
+        assertEquals(PetHealthState.URGENT, card.health?.state)
+        assertEquals(PetHealthState.URGENT.ringFill, card.health!!.state.ringFill)
+    }
+
+    @Test
+    fun `pets in the same state lead with the stronger concern, then the lower tone`() {
+        val strong = testPet(id = "strong", name = "Zed")
+        val mild = testPet(id = "mild", name = "Amy")
+        val logs = listOf(
+            testLog(id = "d", petId = "strong", date = today, type = LogType.STOOL, categoryCode = "DIARRHEA",
+                numericValue = null),
+            testLog(id = "l", petId = "mild", date = today, type = LogType.APPETITE, categoryCode = "LOW",
+                numericValue = null)
+        )
+        val ordered = orderCardsByHealthState(prioritizePetsForCare(listOf(mild, strong), logs, today))
+        assertEquals(PetHealthState.OBSERVE, ordered[0].health?.state)
+        assertEquals(PetHealthState.OBSERVE, ordered[1].health?.state)
+        assertEquals(listOf("strong", "mild"), ordered.map { it.pet.id })
+    }
+
+    @Test
+    fun `weight no longer moves the tone`() {
+        val heavy = pet.copy(breed = "Beagle", weightKg = 40.0)
+        val logs = (0..13).flatMap(::good)
+        val withRange = petTone(heavy, logs, today, weightRange = com.thesis.fursight.core.model.BreedWeightRange(9.0, 14.0))
+        val withoutRange = petTone(heavy, logs, today)
+        assertEquals(withoutRange.tone, withRange.tone)
+        assertEquals(withoutRange.state, withRange.state)
+    }
 }

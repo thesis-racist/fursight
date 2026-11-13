@@ -45,7 +45,7 @@ internal fun PetCareStatusPanel(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent by animateColorAsState(
-        targetValue = careAccent(card),
+        targetValue = petStateAccent(card),
         animationSpec = tween(360),
         label = "Care status color"
     )

@@ -82,18 +82,15 @@ private val dailyFactors = listOf(WellnessFactor.APPETITE, WellnessFactor.STOOL,
 
 /**
  * The day's health target: 80% the average of the checks actually logged (a half-logged day
- * is not a sad day) and 20% the standing factors (measured weight and vaccines), capped by
- * the same red flags as the Wellness Score. Null when no daily check was logged.
+ * is not a sad day) and 20% vaccines, capped by the same red flags as the Wellness Score.
+ * Null when no daily check was logged. Weight is left out: it is mention-only and never moves
+ * the health state (owner decision, 2026-11-13), and `pet-care-chat` computes the same target.
  */
 internal fun toneTarget(day: DailyWellness): Int? {
     val logged = dailyFactors.mapNotNull { factor -> day.factors[factor]?.takeIf { it > 0 } }
     if (logged.isEmpty()) return null
     val checks = logged.average() * 20.0
-    val standing = listOfNotNull(
-        day.factors[WellnessFactor.WEIGHT]?.takeIf { it != NOT_MEASURED },
-        day.factors[WellnessFactor.VACCINES]
-    )
-    val carry = if (standing.isEmpty()) checks else standing.average() * 20.0
+    val carry = day.factors[WellnessFactor.VACCINES]?.let { it * 20.0 } ?: checks
     val target = 0.8 * checks + 0.2 * carry
     return minOf(target, (day.redFlag?.cap ?: 100).toDouble()).roundToInt()
 }
@@ -272,13 +269,34 @@ internal val PetHealthState.attentionRank: Int
     }
 
 /**
- * Orders the Home pet carousel by health state, most urgent first. Pets in the same state
- * keep their care-priority order (concerns and overdue care first, then name).
+ * Orders pets by health state, most urgent first (Home carousel and View all). Within a state:
+ * the stronger concern or care need first, then the lower tone, then name.
  */
 internal fun orderCardsByHealthState(cards: List<PetCareCardState>): List<PetCareCardState> =
-    cards.withIndex()
-        .sortedWith(compareBy({ it.value.health?.state?.attentionRank ?: PetHealthState.QUIET.attentionRank }, { it.index }))
-        .map { it.value }
+    cards.sortedWith(
+        compareBy<PetCareCardState> { it.health?.state?.attentionRank ?: PetHealthState.QUIET.attentionRank }
+            .thenByDescending { it.sortScore }
+            .thenBy { it.health?.tone ?: Int.MAX_VALUE }
+            .thenBy { it.pet.name.lowercase() }
+            .thenBy { it.pet.id }
+    )
+
+/**
+ * The ring fill for each state (owner decision, 2026-11-13): a fixed amount, so a state that
+ * needs more attention always looks emptier and the ring can never disagree with the order.
+ * Quiet is empty (drawn as a grey dashed ring).
+ */
+internal val PetHealthState.ringFill: Float
+    get() = when (this) {
+        PetHealthState.THRIVING -> 1f
+        PetHealthState.STEADY -> 0.80f
+        PetHealthState.RECOVERING -> 0.65f
+        PetHealthState.DRIFTING -> 0.60f
+        PetHealthState.OBSERVE -> 0.45f
+        PetHealthState.CONCERN -> 0.30f
+        PetHealthState.URGENT -> 0.15f
+        PetHealthState.QUIET -> 0f
+    }
 
 /** Full confidence for 0-1 silent days, then fading linearly to [MIN_CONFIDENCE] at 5. */
 internal fun toneConfidence(silentDays: Int): Float = when {

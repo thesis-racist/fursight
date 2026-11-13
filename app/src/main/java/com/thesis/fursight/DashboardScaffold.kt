@@ -56,6 +56,7 @@ import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
 import com.thesis.fursight.feature.calendar.presentation.screen.CalendarScreen
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarCareItem
+import com.thesis.fursight.feature.calendar.presentation.viewmodel.CalendarCareViewModel
 import com.thesis.fursight.feature.chatbot.presentation.screen.ChatbotScreen
 import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
 import com.thesis.fursight.feature.dashboard.presentation.components.AllPetCareScreen
@@ -186,6 +187,9 @@ internal fun DashboardScaffold(
     val isLogsListLoading by logsVm.isListLoading.collectAsState()
     val isLogSaving by logsVm.isSaving.collectAsState()
     val careVm: HomeCareViewModel = koinViewModel()
+    val calendarCareVm: CalendarCareViewModel = koinViewModel()
+    val isRemovingCare by calendarCareVm.isSaving.collectAsState()
+    val removeCareError by calendarCareVm.errorMessage.collectAsState()
     val notificationsVm: NotificationsViewModel = koinViewModel()
     val notifications by notificationsVm.items.collectAsState()
     val notificationsLoading by notificationsVm.isLoading.collectAsState()
@@ -613,6 +617,18 @@ internal fun DashboardScaffold(
                                 calendarFocusDateText = date?.toString()
                                 openPetLogsId = null
                                 tab = BottomTab.Calendar
+                            },
+                            // The Calendar's remove rule (calendar-only entries are deleted,
+                            // Passport records and records with photos only lose the date),
+                            // then Home's care list refreshes so every screen agrees.
+                            isRemovingCare = isRemovingCare,
+                            removeCareError = removeCareError,
+                            onClearRemoveCareError = calendarCareVm::clearError,
+                            onRemoveScheduledCare = { care, onRemoved ->
+                                calendarCareVm.remove(care.id, care.recordType) {
+                                    careVm.refresh()
+                                    onRemoved()
+                                }
                             }
                         )
 

@@ -17,6 +17,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.util.UUID
 
 class PhiRemoteDataSource(
@@ -36,6 +37,8 @@ class PhiRemoteDataSource(
                 put("persistHistory", saveHistory)
                 if (saveHistory) put("requestId", UUID.randomUUID().toString())
                 if (conversationId != null) put("conversationId", conversationId)
+                // The phone's date, so the server counts "today" the same way Home does.
+                put("localDate", LocalDate.now().toString())
             }
             val request = authorizedRequest(functionUrl())
                 .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
@@ -53,7 +56,10 @@ class PhiRemoteDataSource(
                 } else {
                     response.optString("messageId").takeIf { it.isNotBlank() }
                 },
-                historySaved = response.optBoolean("historySaved", false)
+                historySaved = response.optBoolean("historySaved", false),
+                focusPetIds = response.optJSONArray("focusPetIds")?.let { ids ->
+                    (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }
+                }.orEmpty()
             )
         }
     }

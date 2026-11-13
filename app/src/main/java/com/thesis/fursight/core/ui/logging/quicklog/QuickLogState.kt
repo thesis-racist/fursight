@@ -8,41 +8,48 @@ internal enum class QuickLogCategory {
     VACCINE
 }
 
+// Entry names are the stored health_logs.category_code values; labels may change freely,
+// names may not. Declaration order is the picker order: normal first, then each swipe one step
+// worse (owner decision, 2026-11-13), so the pickers open on the normal card.
 internal enum class StoolLevel(val label: String) {
     NORMAL("Normal"),
     SOFT("Soft"),
-    LOOSE("Loose"),
-    DIARRHEA("Diarrhea"),
     HARD("Hard"),
-    BLOOD_PRESENT("Blood present"),
-    MUCUS_PRESENT("Mucus present")
+    LOOSE("Loose"),
+    MUCUS_PRESENT("Mucus present"),
+    DIARRHEA("Diarrhea"),
+    BLOOD_PRESENT("Blood present")
 }
 
-// Entry names are the stored health_logs.category_code values; labels may change freely,
-// names may not. Declaration order is the order shown in the mood picker.
+// Labels describe the pet ("Anxious", not "Anxiety"). LOVE is no longer offered: old LOVE rows
+// show and count as Happy through [petEmotionForCode]; the code stays valid in the database.
 internal enum class PetEmotion(
     val label: String,
     val catEmoji: String,
     val dogEmoji: String
 ) {
-    JOY("Joy", "😺", "😄"),
-    LOVE("Love", "😻", "🥰"),
-    FEAR("Sad", "😿", "😢"),
-    ANXIETY("Anxiety", "🙀", "😬"),
+    JOY("Happy", "😺", "😄"),
     ENERGETIC("Energetic", "😸", "🤩"),
-    ANGER("Anger", "😾", "😠"),
+    ANXIETY("Anxious", "🙀", "😬"),
+    FEAR("Sad", "😿", "😢"),
+    ANGER("Angry", "😾", "😠"),
     LETHARGIC("Tired", "😴", "😴")
 }
 
+/** The mood for a stored code; the retired LOVE code reads as Happy. */
+internal fun petEmotionForCode(code: String?): PetEmotion? =
+    if (code == "LOVE") PetEmotion.JOY else PetEmotion.entries.firstOrNull { it.name == code }
+
+// Normal first; the two better levels follow, then the worse ones (owner decision, 2026-11-13).
 internal enum class AppetiteLevel(
     val label: String,
     val score: Int
 ) {
-    VERY_POOR("Very poor", 1),
-    LOW("Low", 2),
     NORMAL("Normal", 3),
     GOOD("Good", 4),
-    VERY_GOOD("Very good", 5)
+    VERY_GOOD("Very good", 5),
+    LOW("Low", 2),
+    VERY_POOR("Very poor", 1)
 }
 
 internal enum class VaccineLogAction(val label: String) {
