@@ -12,6 +12,7 @@ import com.thesis.fursight.feature.users.presentation.state.ProfileUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -111,6 +112,21 @@ class ProfileViewModel(
             preferencesStore.save(preferences)
         }
     }
+
+    /**
+     * Null until DataStore has answered, so the one-time permission sheet never flashes for
+     * someone who already finished it; false shows the sheet, true never again.
+     */
+    val permissionSetupDone: StateFlow<Boolean?> by lazy {
+        preferencesStore.permissionSetupDone.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
+
+    fun markPermissionSetupDone() {
+        viewModelScope.launch { preferencesStore.markPermissionSetupDone() }
+    }
+
+    /** The saved preferences as stored, not the screen's default before they load. */
+    suspend fun loadPreferences(): UserPreferences = preferencesStore.preferences.first()
 
     fun uploadAvatar(imageUri: String, onComplete: (String?) -> Unit = {}) {
         viewModelScope.launch {

@@ -17,6 +17,9 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,7 +48,13 @@ private val Violet: Color @Composable @ReadOnlyComposable get() = FursightTheme.
 private val AgendaTimeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
 @Composable
-internal fun CalendarAgendaCard(item: CalendarAgendaItem, pet: Pet?, date: LocalDate) {
+internal fun CalendarAgendaCard(
+    item: CalendarAgendaItem,
+    pet: Pet?,
+    date: LocalDate,
+    onEdit: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null
+) {
     val colors = MaterialTheme.colorScheme
     val accent = when (item.marker) {
         CalendarMarker.CARE -> Coral
@@ -100,6 +109,18 @@ internal fun CalendarAgendaCard(item: CalendarAgendaItem, pet: Pet?, date: Local
                     color = if (item.marker == CalendarMarker.CARE && !date.isAfter(LocalDate.now()))
                         accent else colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (onEdit != null) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit ${item.title}",
+                        tint = colors.onSurfaceVariant)
+                }
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove ${item.title}",
+                        tint = colors.error)
+                }
             }
         }
     }

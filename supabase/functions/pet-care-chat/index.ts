@@ -7,12 +7,22 @@ import {
 } from "./request.ts";
 import {
   buildProviderMessages,
+  cleanReply,
+  type ConditionContext,
+  type ContextScope,
+  ensureHealthDisclaimer,
   type HistoryMessage,
   type LogContext,
   type MedicalRecordContext,
   type PetContext,
 } from "./prompt.ts";
 import { matchPetNameIds } from "./petMatch.ts";
+import {
+  type CheckRow,
+  computePetHealth,
+  type PetHealth,
+  trimDailyLogs,
+} from "./healthState.ts";
 
 import { requestSpaceCompletion } from "./provider.ts";
 
@@ -54,7 +64,18 @@ const MAX_LOGS = 60;
 const MAX_LOGS_PER_PET = 40;
 const MAX_LOG_FETCH = 200;
 const MAX_RECORDS = 60;
+const MAX_CONDITIONS = 100;
 const MAX_HISTORY_MESSAGES = 12;
+// Fourteen days of the three daily checks for up to MAX_PETS pets, with room for repeats.
+const HEALTH_WINDOW_DAYS = 14;
+const MAX_HEALTH_ROWS = 1000;
+// Raw daily-check logs older than this are left out when the pet has a health state,
+// because the 14-day state already summarises them. Fewer lines help the small model.
+const RAW_DAILY_LOG_DAYS = 3;
+// Provider retry: only a failure within 40 s is retried, within a 110 s total budget.
+const RETRY_IF_FAILED_WITHIN_MILLIS = 40_000;
+const RETRY_DELAY_MILLIS = 1_500;
+const TOTAL_PROVIDER_BUDGET_MILLIS = 110_000;
 const DEFAULT_REQUESTS_PER_HOUR = 20;
 
 Deno.serve(async (request) => {
@@ -159,6 +180,7 @@ Deno.serve(async (request) => {
     return jsonResponse({
       reply: replayResult.exchange.reply,
       conversationId: replayResult.exchange.conversationId,
+      messageId: replayResult.exchange.messageId,
       historySaved: true,
       replayed: true,
     });
@@ -243,12 +265,13 @@ Deno.serve(async (request) => {
     contextResult.logs,
     contextResult.records,
     historyResult.messages,
+    contextResult.health,
+    contextResult.conditions,
+    contextResult.scope,
+    body.value.today,
   );
 
-  const providerResult = await requestSpaceCompletion({
-    apiKey,
-    messages,
-  });
+  const providerResult = await requestCompletionWithRetry(apiKey, messages);
 
   if (!providerResult.ok) {
     return jsonResponse(
@@ -257,8 +280,12 @@ Deno.serve(async (request) => {
     );
   }
 
-  const normalizedReply = providerResult.reply;
+  const normalizedReply = ensureHealthDisclaimer(
+    cleanReply(providerResult.reply),
+    body.value.userMessage,
+  );
   let conversationId = body.value.conversationId;
+  let messageId: string | null = null;
 
   if (body.value.persistHistory) {
     const exchangeId = body.value.requestId ??
@@ -273,9 +300,8 @@ Deno.serve(async (request) => {
         p_user_id: user.id,
         p_conversation_id: body.value.conversationId,
         p_exchange_id: exchangeId,
-        p_context_pet_ids: contextResult.pets.map(
-          (pet) => pet.id,
-        ),
+        // Only the pets the owner picked or named, so an overview chat stays "General guidance" in history.
+        p_context_pet_ids: contextResult.focusPetIds,
         p_user_message: body.value.userMessage,
         p_assistant_message: normalizedReply,
         p_provider_model: model,
@@ -293,14 +319,55 @@ Deno.serve(async (request) => {
     }
 
     conversationId = persistedConversationId;
+    messageId = await findAssistantMessageId(userClient, exchangeId);
   }
 
   return jsonResponse({
     reply: normalizedReply,
     conversationId,
+    messageId,
     historySaved: body.value.persistHistory,
+    // The pets this answer was about (picked or named), so the app can label the reply.
+    focusPetIds: contextResult.focusPetIds,
   });
 });
+
+// The saved assistant message's id, so the app can attach thumbs feedback to it.
+// Best-effort: a lookup failure only hides the feedback buttons for this reply.
+async function findAssistantMessageId(
+  userClient: AppClient,
+  exchangeId: string,
+): Promise<string | null> {
+  const { data, error } = await userClient
+    .from("chat_messages")
+    .select("id")
+    .eq("exchange_id", exchangeId)
+    .eq("role", "ASSISTANT")
+    .maybeSingle();
+  return !error && isRecord(data) && typeof data.id === "string"
+    ? data.id
+    : null;
+}
+
+// The shared-GPU Space fails fast while it wakes up or is briefly busy. One quick
+// retry recovers most of those without the owner seeing an error. A slow failure is
+// not retried, so the whole request stays inside the Edge Function time limit.
+async function requestCompletionWithRetry(
+  apiKey: string,
+  messages: ReturnType<typeof buildProviderMessages>,
+) {
+  const startedAt = Date.now();
+  const first = await requestSpaceCompletion({ apiKey, messages });
+  if (first.ok || first.status === 429) return first;
+  const elapsed = Date.now() - startedAt;
+  if (elapsed > RETRY_IF_FAILED_WITHIN_MILLIS) return first;
+  await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MILLIS));
+  return await requestSpaceCompletion({
+    apiKey,
+    messages,
+    timeoutMillis: TOTAL_PROVIDER_BUDGET_MILLIS - elapsed - RETRY_DELAY_MILLIS,
+  });
+}
 
 async function loadPersistedExchange(
   userClient: AppClient,
@@ -311,6 +378,7 @@ async function loadPersistedExchange(
     exchange: {
       conversationId: string;
       reply: string;
+      messageId: string | null;
     } | null;
   }
   | {
@@ -335,7 +403,7 @@ async function loadPersistedExchange(
   } = await userClient
     .from("chat_messages")
     .select(
-      "conversation_id,role,content,created_at",
+      "id,conversation_id,role,content,created_at",
     )
     .eq(
       "exchange_id",
@@ -414,6 +482,7 @@ async function loadPersistedExchange(
     exchange: {
       conversationId: assistantRow.conversation_id,
       reply: assistantRow.content,
+      messageId: typeof assistantRow.id === "string" ? assistantRow.id : null,
     },
   };
 }
@@ -424,9 +493,14 @@ async function loadPetCareContext(
 ): Promise<
   | {
     ok: true;
+    scope: ContextScope;
+    /** Pets the owner picked or named; saved with the conversation. Empty for an overview. */
+    focusPetIds: string[];
     pets: PetContext[];
     logs: LogContext[];
     records: MedicalRecordContext[];
+    health: Record<string, PetHealth>;
+    conditions: Record<string, ConditionContext[]>;
   }
   | {
     ok: false;
@@ -466,19 +540,34 @@ async function loadPetCareContext(
   // Union the explicit selection with any pets mentioned by name.
   const matchedPetIds = matchPetNameIds(input.userMessage, namedPets);
 
-  const contextPetIds = [
+  const focusPetIds = [
     ...new Set([
       ...input.selectedPetIds,
       ...matchedPetIds,
     ]),
   ];
 
-  if (contextPetIds.length === 0) {
+  // General guidance with no pet picked or named looks at the whole household in brief
+  // (owner decision, 2026-11-12); naming or picking a pet narrows it to those pets.
+  const scope: ContextScope = focusPetIds.length > 0
+    ? "FOCUSED"
+    : namedPets.length > 0
+    ? "OVERVIEW"
+    : "GENERAL";
+  const contextPetIds = scope === "OVERVIEW"
+    ? namedPets.map((pet) => pet.id)
+    : focusPetIds;
+
+  if (scope === "GENERAL") {
     return {
       ok: true,
+      scope,
+      focusPetIds: [],
       pets: [],
       logs: [],
       records: [],
+      health: {},
+      conditions: {},
     };
   }
 
@@ -522,48 +611,60 @@ async function loadPetCareContext(
     };
   }
 
-  const {
-    data: logRows,
-    error: logError,
-  } = await userClient
-    .from("health_logs")
-    .select(
-      "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
-    )
-    .in("pet_id", contextPetIds)
-    .order("logged_on", {
-      ascending: false,
-    })
-    .order("created_at", {
-      ascending: false,
-    })
-    .limit(MAX_LOG_FETCH);
+  const today = input.today;
+  let logs: LogContext[] = [];
 
-  if (logError || !Array.isArray(logRows)) {
-    return {
-      ok: false,
-      error: "Service unavailable",
-      status: 503,
-    };
+  // The overview leaves raw logs out: each pet's health state already summarises them.
+  if (scope === "FOCUSED") {
+    const {
+      data: logRows,
+      error: logError,
+    } = await userClient
+      .from("health_logs")
+      .select(
+        "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
+      )
+      .in("pet_id", contextPetIds)
+      .order("logged_on", {
+        ascending: false,
+      })
+      .order("created_at", {
+        ascending: false,
+      })
+      .limit(MAX_LOG_FETCH);
+
+    if (logError || !Array.isArray(logRows)) {
+      return {
+        ok: false,
+        error: "Service unavailable",
+        status: 503,
+      };
+    }
+
+    logs = capLogsPerPet(
+      logRows
+        .map(toLogContext)
+        .filter(
+          (log): log is LogContext => log !== null,
+        ),
+    );
   }
 
-  const logs = capLogsPerPet(
-    logRows
-      .map(toLogContext)
-      .filter(
-        (log): log is LogContext => log !== null,
-      ),
-  );
-
+  let recordQuery = userClient
+    .from("medical_records")
+    .select(
+      "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes,status,resolved_on",
+    )
+    .in("pet_id", contextPetIds);
+  // The overview needs only what is current: ongoing illness or medication and coming care.
+  if (scope === "OVERVIEW") {
+    // Overdue dates stay in: an overdue vaccination lowers the health state.
+    recordQuery = recordQuery.or("status.eq.ONGOING,next_due_on.not.is.null");
+  }
   const {
     data: recordRows,
     error: recordError,
-  } = await userClient
-    .from("medical_records")
-    .select(
-      "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes",
-    )
-    .in("pet_id", contextPetIds)
+  } = await recordQuery
     .order("occurred_on", {
       ascending: false,
     })
@@ -586,12 +687,144 @@ async function loadPetCareContext(
       (record): record is MedicalRecordContext => record !== null,
     );
 
+  // The health state also reads vaccine logs; the overview fetches only those so its
+  // states match the focused view and the app.
+  const healthLogs = scope === "OVERVIEW"
+    ? await loadVaccineLogs(userClient, contextPetIds)
+    : logs;
+  const health = await loadPetHealth(
+    userClient,
+    pets,
+    healthLogs,
+    records,
+    today,
+  );
+  const conditions = await loadPetConditions(userClient, pets);
+
   return {
     ok: true,
+    scope,
+    focusPetIds: scope === "FOCUSED" ? pets.map((pet) => pet.id) : [],
     pets,
-    logs,
+    logs: trimDailyLogs(
+      logs,
+      health,
+      today,
+      RAW_DAILY_LOG_DAYS,
+    ),
     records,
+    health,
+    conditions,
   };
+}
+
+// Active special conditions the owner shares with FurSight AI (on by default, per
+// condition). Only the name, category, severity and avoid list are read; free-text notes
+// are never sent to the model. Best-effort: on failure the chat answers without them.
+async function loadPetConditions(
+  userClient: AppClient,
+  pets: PetContext[],
+): Promise<Record<string, ConditionContext[]>> {
+  if (pets.length === 0) return {};
+  const { data, error } = await userClient
+    .from("pet_conditions")
+    .select("pet_id,category,name,severity,avoid")
+    .in("pet_id", pets.map((pet) => pet.id))
+    .eq("status", "ACTIVE")
+    .eq("share_with_ai", true)
+    .limit(MAX_CONDITIONS);
+  if (error || !Array.isArray(data)) return {};
+  const byPet: Record<string, ConditionContext[]> = {};
+  for (const row of data.filter(isRecord)) {
+    if (typeof row.pet_id !== "string" || typeof row.name !== "string") {
+      continue;
+    }
+    (byPet[row.pet_id] ??= []).push({
+      category: typeof row.category === "string" ? row.category : "OTHER",
+      name: row.name,
+      severity: typeof row.severity === "string" ? row.severity : null,
+      avoid: typeof row.avoid === "string" ? row.avoid : "",
+    });
+  }
+  return byPet;
+}
+
+// The daily checks of the last 14 days, loaded separately from the capped log list so each
+// pet's tone is computed from its full fortnight. Best-effort: on failure the request still
+// answers, only without the health-state line. Codes only; notes are never selected here.
+async function loadPetHealth(
+  userClient: AppClient,
+  pets: PetContext[],
+  logs: LogContext[],
+  records: MedicalRecordContext[],
+  today: string,
+): Promise<Record<string, PetHealth>> {
+  if (pets.length === 0) return {};
+  const since = new Date(`${today}T00:00:00Z`);
+  since.setUTCDate(since.getUTCDate() - (HEALTH_WINDOW_DAYS - 1));
+
+  const { data, error } = await userClient
+    .from("health_logs")
+    .select("pet_id,logged_on,log_type,category_code,created_at")
+    .in("pet_id", pets.map((pet) => pet.id))
+    .in("log_type", ["APPETITE", "STOOL", "ENERGY"])
+    .gte("logged_on", since.toISOString().slice(0, 10))
+    .limit(MAX_HEALTH_ROWS);
+
+  if (error || !Array.isArray(data)) return {};
+
+  const rows: CheckRow[] = data.filter(isRecord).flatMap((row) =>
+    typeof row.pet_id === "string" && typeof row.logged_on === "string" &&
+      typeof row.log_type === "string"
+      ? [{
+        petId: row.pet_id,
+        loggedOn: row.logged_on,
+        type: row.log_type,
+        categoryCode: typeof row.category_code === "string"
+          ? row.category_code
+          : null,
+        createdAt: typeof row.created_at === "string" ? row.created_at : "",
+      }]
+      : []
+  );
+
+  return Object.fromEntries(
+    pets.map((pet) => [
+      pet.id,
+      computePetHealth(
+        pet,
+        rows,
+        today,
+        records.flatMap((record) =>
+          record.petId === pet.id && record.recordType === "VACCINATION" &&
+            record.nextDueOn !== null
+            ? [record.nextDueOn]
+            : []
+        ),
+        logs.some((log) => log.petId === pet.id && log.type === "VACCINE"),
+      ),
+    ]),
+  );
+}
+
+// One vaccine log per pet is enough for the health state. Best-effort: on failure the
+// state is computed without it.
+async function loadVaccineLogs(
+  userClient: AppClient,
+  petIds: string[],
+): Promise<LogContext[]> {
+  const { data, error } = await userClient
+    .from("health_logs")
+    .select(
+      "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
+    )
+    .in("pet_id", petIds)
+    .eq("log_type", "VACCINE")
+    .limit(MAX_LOG_FETCH);
+  if (error || !Array.isArray(data)) return [];
+  return data.map(toLogContext).filter((log): log is LogContext =>
+    log !== null
+  );
 }
 
 // Keeps the overall log budget bounded while guaranteeing each pet in context
@@ -784,10 +1017,12 @@ function toMedicalRecordContext(
     providerName: typeof value.provider_name === "string"
       ? value.provider_name
       : null,
-    nextDueOn: typeof value.next_due_on === "string"
-      ? value.next_due_on
-      : null,
+    nextDueOn: typeof value.next_due_on === "string" ? value.next_due_on : null,
     notes: typeof value.notes === "string" ? value.notes : "",
+    status: typeof value.status === "string" ? value.status : null,
+    resolvedOn: typeof value.resolved_on === "string"
+      ? value.resolved_on
+      : null,
   };
 }
 

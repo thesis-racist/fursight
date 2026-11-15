@@ -38,6 +38,26 @@ class NotificationsViewModelTest {
     }
 
     @Test
+    fun `dismiss removes at once and restores when the server refuses`() = runTest {
+        coEvery { repository.load() } returns Result.success(listOf(unread, read))
+        coEvery { repository.dismiss(listOf("one")) } returns Result.success(Unit)
+        coEvery { repository.dismiss(listOf("two")) } returns Result.failure(Exception())
+        val viewModel = NotificationsViewModel(repository)
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        viewModel.dismiss("one")
+        assertEquals(listOf("two"), viewModel.items.value.map { it.id })
+        advanceUntilIdle()
+        assertEquals(listOf("two"), viewModel.items.value.map { it.id })
+
+        viewModel.dismiss("two")
+        advanceUntilIdle()
+        assertEquals(listOf("two"), viewModel.items.value.map { it.id })
+        assertEquals("Could not remove this notification.", viewModel.error.value)
+    }
+
+    @Test
     fun `failed read keeps unread status and shows error`() = runTest {
         coEvery { repository.load() } returns Result.success(listOf(unread))
         coEvery { repository.markRead("one") } returns Result.failure(Exception())

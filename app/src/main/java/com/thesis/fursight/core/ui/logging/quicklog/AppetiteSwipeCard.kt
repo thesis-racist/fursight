@@ -96,21 +96,6 @@ internal fun AppetiteSwipeCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Surface(
-                shape = RoundedCornerShape(100.dp),
-                color = accent.copy(alpha = 0.12f)
-            ) {
-                Text(
-                    text = "${level.score}/5",
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent.copy(alpha = 0.95f),
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
         }
     }
 }

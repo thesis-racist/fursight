@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.users.data.remote
 
 import android.content.Context
 import android.net.Uri
+import com.thesis.fursight.core.util.encodePhotoAsJpeg
 import com.thesis.fursight.feature.users.domain.model.AuthProvider as DomainAuthProvider
 import com.thesis.fursight.core.network.SupabaseClient
 import com.thesis.fursight.feature.users.domain.model.UserProfile as DomainUserProfile
@@ -47,7 +48,9 @@ class SupabaseUserProfileDataSource(
 ) {
     companion object {
         private const val BUCKET_NAME = "avatars"
-        private const val MAX_IMAGE_SIZE_MB = 5
+        /** Under the bucket's 2 MiB limit, same as pet and Passport photos. */
+        private const val MAX_AVATAR_BYTES = 1_900_000
+        private const val AVATAR_MAX_DIMENSION = 1024
     }
 
     fun getCurrentUserInfo(): UserInfo? {
@@ -187,15 +190,13 @@ class SupabaseUserProfileDataSource(
             val fileName = "${userId}_${timestamp}.jpg"
             val path = fileName
 
-            val inputStream = context.contentResolver.openInputStream(imageUri)
-                ?: return@withContext Result.failure(Exception("Could not open image"))
-
-            val imageBytes = inputStream.use { it.readBytes() }
-            val sizeInMB = imageBytes.size / (1024.0 * 1024.0)
-
-            if (sizeInMB > MAX_IMAGE_SIZE_MB) {
+            // Re-encoded like pet photos: fits the bucket's 2 MiB limit and strips EXIF
+            // (including GPS location), since avatars are served from a public bucket.
+            val imageBytes = runCatching {
+                encodePhotoAsJpeg(context, imageUri, MAX_AVATAR_BYTES, AVATAR_MAX_DIMENSION)
+            }.getOrElse {
                 return@withContext Result.failure(
-                    Exception("Image too large. Maximum size is ${MAX_IMAGE_SIZE_MB}MB")
+                    Exception("Could not use this photo. Choose a different image.")
                 )
             }
 
@@ -208,14 +209,18 @@ class SupabaseUserProfileDataSource(
         }
     }
 
-    suspend fun deleteAvatar(avatarUrl: String): Result<Unit> =
+    /**
+     * Deletes one of the user's own uploaded avatars. The object lives at `<file>` inside the
+     * `avatars` bucket (the public URL adds `/public/avatars/`), and only files named
+     * `<user-id>_...` are touched, so a Google profile photo URL is never acted on.
+     */
+    suspend fun deleteAvatar(userId: String, avatarUrl: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
-                val path = avatarUrl.substringAfter("/public/avatars/")
-                    .takeIf { it.isNotBlank() }
-                    ?: return@withContext Result.failure(Exception("Invalid avatar URL"))
+                val path = avatarObjectPath(avatarUrl, userId)
+                    ?: return@withContext Result.failure(Exception("Not an uploaded avatar"))
 
-                storage.from(BUCKET_NAME).delete("public/avatars/$path")
+                storage.from(BUCKET_NAME).delete(path)
                 Result.success(Unit)
             } catch (e: Exception) {
                 Result.failure(e)
@@ -281,4 +286,15 @@ class SupabaseUserProfileDataSource(
             authProvider = provider
         )
     }
+}
+
+/**
+ * The object path of one of this user's uploaded avatars, from its public URL, or null when the
+ * URL is not an uploaded avatar of [userId] (for example a Google profile photo).
+ */
+internal fun avatarObjectPath(avatarUrl: String, userId: String): String? {
+    val marker = "/public/avatars/"
+    if (!avatarUrl.contains(marker)) return null
+    val path = avatarUrl.substringAfter(marker).substringBefore('?')
+    return path.takeIf { it.startsWith("${userId}_") && !it.contains('/') }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.MonitorWeight
@@ -111,7 +112,8 @@ internal fun PetLogUpdateSheet(
     petName: String,
     suggestedType: LogType?,
     onDismiss: () -> Unit,
-    onCategorySelected: (ProfileQuickLogType) -> Unit
+    onCategorySelected: (ProfileQuickLogType) -> Unit,
+    missingChecks: Int = 0
 ) {
     val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -145,6 +147,18 @@ internal fun PetLogUpdateSheet(
                     Icon(Icons.Rounded.Close, contentDescription = "Close log options")
                 }
             }
+            if (missingChecks > 0) {
+                LogCategoryTile(
+                    title = "Daily check",
+                    subtitle = if (missingChecks == 3) "Appetite, stool and energy in one go"
+                        else "$missingChecks check${if (missingChecks == 1) "" else "s"} left for today",
+                    icon = Icons.Rounded.Checklist,
+                    accent = colors.primary,
+                    suggested = suggestedType == null,
+                    onClick = { onCategorySelected(ProfileQuickLogType.DailyCheck) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LogCategoryTile(
                     title = "Appetite", subtitle = "Meals & intake", icon = Icons.Rounded.Restaurant,
@@ -154,7 +168,7 @@ internal fun PetLogUpdateSheet(
                 )
                 LogCategoryTile(
                     title = "Stool", subtitle = "Condition & changes", icon = Icons.Rounded.Pets,
-                    accent = colors.error, suggested = suggestedType == LogType.STOOL,
+                    accent = colors.secondary, suggested = suggestedType == LogType.STOOL,
                     onClick = { onCategorySelected(ProfileQuickLogType.Stool) },
                     modifier = Modifier.weight(1f)
                 )

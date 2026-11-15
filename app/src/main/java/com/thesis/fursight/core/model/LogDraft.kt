@@ -126,7 +126,8 @@ data class LogDraft(
             "ANGER",
             "ANXIETY",
             "LOVE",
-            "ENERGETIC"
+            "ENERGETIC",
+            "LETHARGIC"
         )
 
         private val STOOL_CATEGORIES = setOf(

@@ -83,6 +83,19 @@ class LogMemoryStoreTest {
     }
 
     @Test
+    fun `should replace an edited log in place`() {
+        val store = LogMemoryStore()
+        store.add(testLog(id = "one"))
+        store.add(testLog(id = "two", categoryCode = "LOW", numericValue = 2.0))
+
+        store.replace(testLog(id = "two", categoryCode = "GOOD", numericValue = 4.0, note = "Good"))
+
+        assertEquals(listOf("one", "two"), store.logs.value.map { it.id })
+        assertEquals("GOOD", store.logs.value.last().categoryCode)
+        assertEquals(4.0, store.logs.value.last().numericValue)
+    }
+
+    @Test
     fun `should remove and clear logs`() {
         val store = LogMemoryStore()
         store.add(testLog(id = "one"))

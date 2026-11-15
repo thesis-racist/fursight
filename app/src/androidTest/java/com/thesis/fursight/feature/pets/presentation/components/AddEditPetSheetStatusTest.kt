@@ -45,10 +45,11 @@ class AddEditPetSheetStatusTest {
         var saved: Pet? = null
         show(existing) { saved = it }
 
-        composeRule.onNodeWithText("Spayed").performScrollTo().performClick()
+        // Milo is male, so Neutered is offered and Spayed is greyed out (ReproductiveStatus.fitsSex).
+        composeRule.onNodeWithText("Neutered").performScrollTo().performClick()
         composeRule.onNodeWithText("Save").performClick()
 
-        composeRule.runOnIdle { assertEquals(ReproductiveStatus.SPAYED, saved?.reproductiveStatus) }
+        composeRule.runOnIdle { assertEquals(ReproductiveStatus.NEUTERED, saved?.reproductiveStatus) }
     }
 
     @Test

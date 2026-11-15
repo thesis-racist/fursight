@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
 import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
+import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 
@@ -43,6 +44,7 @@ internal fun ChatMessageList(
     showSuggestedPrompts: Boolean,
     onSuggestedPrompt: (String) -> Unit,
     onFeedback: (ChatMessage, ChatFeedback) -> Unit,
+    onFeedbackReason: (ChatMessage, FeedbackReason) -> Unit = { _, _ -> },
     onCopied: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -114,7 +116,10 @@ internal fun ChatMessageList(
                     AiFeedbackRow(
                         feedback = message.feedback,
                         messageText = message.text,
+                        canRate = message.id != null,
                         onFeedback = { feedback -> onFeedback(message, feedback) },
+                        reason = message.feedbackReason,
+                        onReason = { reason -> onFeedbackReason(message, reason) },
                         onCopy = { text ->
                             clipboardManager.setText(AnnotatedString(text))
                             onCopied()
@@ -123,7 +128,9 @@ internal fun ChatMessageList(
                 }
             }
             if (index == messages.lastIndex && message.role == ChatRole.AI) {
-                CompactSafetyNotice()
+                CompactSafetyNotice(
+                    petNames = message.contextPetIds.mapNotNull { id -> pets.firstOrNull { it.id == id }?.name }
+                )
             }
         }
 

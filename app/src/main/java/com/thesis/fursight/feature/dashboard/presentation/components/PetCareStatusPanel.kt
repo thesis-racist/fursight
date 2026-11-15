@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,11 +45,11 @@ internal fun PetCareStatusPanel(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent by animateColorAsState(
-        targetValue = careAccent(card.priority),
+        targetValue = petStateAccent(card),
         animationSpec = tween(360),
         label = "Care status color"
     )
-    val pulse = careHintPulse(card.priority != CarePriority.ON_TRACK)
+    val pulse = careHintPulse(card.isAttentionCue)
     val actionLabel = when {
         card.sourceLogId != null -> "Review & update"
         card.weightAssessment?.status == PetWeightStatus.ABOVE_EXPECTED_RANGE ||
@@ -58,11 +59,13 @@ internal fun PetCareStatusPanel(
         card.priority == CarePriority.CHECK_IN -> "Log care"
         else -> null
     }
-    val icon = when (card.priority) {
-        CarePriority.ATTENTION -> Icons.Rounded.PriorityHigh
-        CarePriority.FOLLOW_UP -> Icons.Rounded.Event
-        CarePriority.CHECK_IN -> Icons.Rounded.Event
-        CarePriority.ON_TRACK -> Icons.Rounded.Check
+    // The icon follows the health state first (never colour alone), then the to-do kind.
+    val icon = when {
+        card.isUrgent -> Icons.Rounded.PriorityHigh
+        card.health?.state?.needsLook == true || card.priority == CarePriority.ATTENTION ->
+            Icons.Rounded.Visibility
+        card.priority == CarePriority.FOLLOW_UP || card.priority == CarePriority.CHECK_IN -> Icons.Rounded.Event
+        else -> Icons.Rounded.Check
     }
 
     Surface(
@@ -99,7 +102,7 @@ internal fun PetCareStatusPanel(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    card.priority.sectionTitle,
+                    card.statusTitle,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.onSurface,
                     fontWeight = FontWeight.Bold,
@@ -135,7 +138,7 @@ internal fun PetCareStatusPanel(
                         style = MaterialTheme.typography.labelSmall,
                         color = accent,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp)
                     )

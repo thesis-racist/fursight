@@ -5,6 +5,7 @@ import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
 import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
+import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
@@ -171,36 +172,149 @@ class ChatbotViewModelTest {
         assertFalse(viewModel.isLoading.value)
     }
 
-    @Test fun `feedback toggles on an AI answer and clears on repeat`() = runTest {
+    @Test fun `feedback is saved, removed on repeat and keeps the saved rating`() = runTest {
         val saved = listOf(
             ChatMessage(role = ChatRole.USER, text = "How is Bella?"),
             ChatMessage(role = ChatRole.AI, text = "Review her notes.", id = "ai-1"),
         )
         coEvery { repository.getMessages("conversation-1") } returns Result.success(saved)
+        coEvery { repository.setFeedback(any(), any(), any()) } returns Result.success(Unit)
         val viewModel = ChatbotViewModel(contextProvider, repository)
         viewModel.openConversation("conversation-1") { }
         advanceUntilIdle()
 
         viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.POSITIVE)
         assertEquals(ChatFeedback.POSITIVE, viewModel.messages.value.last().feedback)
+        advanceUntilIdle()
+        coVerify { repository.setFeedback("ai-1", null, ChatFeedback.POSITIVE) }
 
         viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.POSITIVE)
+        advanceUntilIdle()
         assertNull(viewModel.messages.value.last().feedback)
+        coVerify { repository.setFeedback("ai-1", ChatFeedback.POSITIVE, null) }
     }
 
-    @Test fun `feedback flips and matches id-less answers`() = runTest {
+    @Test fun `a new reply carries its saved id so it can be rated and flipped`() = runTest {
         coEvery {
             repository.sendMessage(emptyList(), "Question", null)
-        } returns Result.success(ChatReply("Advice", "chat-1", true))
+        } returns Result.success(ChatReply("Advice", "chat-1", true, messageId = "ai-9"))
+        coEvery { repository.setFeedback(any(), any(), any()) } returns Result.success(Unit)
         val viewModel = ChatbotViewModel(contextProvider, repository)
         viewModel.sendMessage(emptySet(), "Question")
         advanceUntilIdle()
 
         viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.POSITIVE)
+        advanceUntilIdle()
+        viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.NEGATIVE)
+        advanceUntilIdle()
+
+        assertEquals(ChatFeedback.NEGATIVE, viewModel.messages.value.last().feedback)
+        coVerify { repository.setFeedback("ai-9", ChatFeedback.POSITIVE, ChatFeedback.NEGATIVE) }
+    }
+
+    @Test fun `a thumbs-down reason is saved, cleared on repeat and only for thumbs-down`() = runTest {
+        val saved = listOf(ChatMessage(role = ChatRole.AI, text = "Advice", id = "ai-1", feedback = ChatFeedback.NEGATIVE))
+        coEvery { repository.getMessages("conversation-1") } returns Result.success(saved)
+        coEvery { repository.setFeedbackReason(any(), any()) } returns Result.success(Unit)
+        coEvery { repository.setFeedback(any(), any(), any()) } returns Result.success(Unit)
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.openConversation("conversation-1") { }
+        advanceUntilIdle()
+
+        viewModel.chooseFeedbackReason(viewModel.messages.value.last(), FeedbackReason.TOO_LONG)
+        advanceUntilIdle()
+        assertEquals(FeedbackReason.TOO_LONG, viewModel.messages.value.last().feedbackReason)
+        coVerify { repository.setFeedbackReason("ai-1", FeedbackReason.TOO_LONG) }
+
+        viewModel.chooseFeedbackReason(viewModel.messages.value.last(), FeedbackReason.TOO_LONG)
+        advanceUntilIdle()
+        assertNull(viewModel.messages.value.last().feedbackReason)
+        coVerify { repository.setFeedbackReason("ai-1", null) }
+
+        viewModel.chooseFeedbackReason(viewModel.messages.value.last(), FeedbackReason.INACCURATE)
+        advanceUntilIdle()
+        // Switching to a thumbs-up clears the reason.
+        viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.POSITIVE)
+        advanceUntilIdle()
         assertEquals(ChatFeedback.POSITIVE, viewModel.messages.value.last().feedback)
+        assertNull(viewModel.messages.value.last().feedbackReason)
+    }
+
+    @Test fun `a reason cannot be set without a thumbs-down`() = runTest {
+        val saved = listOf(ChatMessage(role = ChatRole.AI, text = "Advice", id = "ai-1", feedback = ChatFeedback.POSITIVE))
+        coEvery { repository.getMessages("conversation-1") } returns Result.success(saved)
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.openConversation("conversation-1") { }
+        advanceUntilIdle()
+
+        viewModel.chooseFeedbackReason(viewModel.messages.value.last(), FeedbackReason.TOO_LONG)
+        advanceUntilIdle()
+
+        assertNull(viewModel.messages.value.last().feedbackReason)
+        coVerify(exactly = 0) { repository.setFeedbackReason(any(), any()) }
+    }
+
+    @Test fun `a failed reason save restores the previous reason`() = runTest {
+        val saved = listOf(ChatMessage(
+            role = ChatRole.AI, text = "Advice", id = "ai-1",
+            feedback = ChatFeedback.NEGATIVE, feedbackReason = FeedbackReason.NOT_HELPFUL
+        ))
+        coEvery { repository.getMessages("conversation-1") } returns Result.success(saved)
+        coEvery { repository.setFeedbackReason(any(), any()) } returns Result.failure(IllegalStateException("offline"))
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.openConversation("conversation-1") { }
+        advanceUntilIdle()
+
+        viewModel.chooseFeedbackReason(viewModel.messages.value.last(), FeedbackReason.INACCURATE)
+        advanceUntilIdle()
+
+        assertEquals(FeedbackReason.NOT_HELPFUL, viewModel.messages.value.last().feedbackReason)
+        assertEquals("Could not save your feedback. Please try again.", viewModel.errorMessage.value)
+    }
+
+    @Test fun `a failed save restores the previous rating and explains`() = runTest {
+        val saved = listOf(ChatMessage(role = ChatRole.AI, text = "Advice", id = "ai-1", feedback = ChatFeedback.POSITIVE))
+        coEvery { repository.getMessages("conversation-1") } returns Result.success(saved)
+        coEvery { repository.setFeedback(any(), any(), any()) } returns Result.failure(IllegalStateException("offline"))
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.openConversation("conversation-1") { }
+        advanceUntilIdle()
 
         viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.NEGATIVE)
-        assertEquals(ChatFeedback.NEGATIVE, viewModel.messages.value.last().feedback)
+        advanceUntilIdle()
+
+        assertEquals(ChatFeedback.POSITIVE, viewModel.messages.value.last().feedback)
+        assertEquals("Could not save your feedback. Please try again.", viewModel.errorMessage.value)
+    }
+
+    @Test fun `an unsaved reply without an id cannot be rated`() = runTest {
+        coEvery {
+            repository.sendMessage(emptyList(), "Question", null)
+        } returns Result.success(ChatReply("Advice", null, false))
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.sendMessage(emptySet(), "Question")
+        advanceUntilIdle()
+
+        viewModel.toggleFeedback(viewModel.messages.value.last(), ChatFeedback.POSITIVE)
+        advanceUntilIdle()
+
+        assertNull(viewModel.messages.value.last().feedback)
+        coVerify(exactly = 0) { repository.setFeedback(any(), any(), any()) }
+    }
+
+    @Test fun `a busy AI shows the specific server message`() = runTest {
+        coEvery {
+            repository.sendMessage(emptyList(), "Question", null)
+        } returns Result.failure(
+            com.thesis.fursight.feature.chatbot.domain.model.ChatServiceException(
+                "FurSight AI is waking up or busy. Please try again in a moment."
+            )
+        )
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        viewModel.sendMessage(emptySet(), "Question")
+        advanceUntilIdle()
+
+        assertEquals("FurSight AI is waking up or busy. Please try again in a moment.", viewModel.errorMessage.value)
     }
 
     @Test fun `feedback ignores user messages`() = runTest {

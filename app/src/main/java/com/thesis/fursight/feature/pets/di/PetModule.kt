@@ -10,6 +10,9 @@ import com.thesis.fursight.feature.pets.domain.repository.PetRepository
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
 import com.thesis.fursight.feature.pets.presentation.viewmodel.VaccinationViewModel
+import com.thesis.fursight.feature.pets.data.remote.SupabaseHealthPassportDataSource
+import com.thesis.fursight.feature.pets.domain.repository.HealthPassportRepository
+import com.thesis.fursight.feature.pets.presentation.viewmodel.HealthPassportViewModel
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
 
@@ -38,4 +41,9 @@ val petModule = module {
     }
     single<VaccinationRepository> { SupabaseVaccinationDataSource(auth = get(), postgrest = get()) }
     viewModel { VaccinationViewModel(repository = get()) }
+    single {
+        SupabaseHealthPassportDataSource(auth = get(), postgrest = get(), storage = get(), context = get())
+    }
+    single<HealthPassportRepository> { get<SupabaseHealthPassportDataSource>() }
+    viewModel { HealthPassportViewModel(repository = get()) }
 }

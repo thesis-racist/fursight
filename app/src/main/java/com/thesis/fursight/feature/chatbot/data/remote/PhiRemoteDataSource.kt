@@ -2,6 +2,9 @@ package com.thesis.fursight.feature.chatbot.data.remote
 
 import com.thesis.fursight.BuildConfig
 import com.thesis.fursight.feature.chatbot.domain.model.ChatConversation
+import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
+import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
+import com.thesis.fursight.feature.chatbot.domain.model.ChatServiceException
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
@@ -15,6 +18,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.util.UUID
 
 class PhiRemoteDataSource(
@@ -34,6 +38,8 @@ class PhiRemoteDataSource(
                 put("persistHistory", saveHistory)
                 if (saveHistory) put("requestId", UUID.randomUUID().toString())
                 if (conversationId != null) put("conversationId", conversationId)
+                // The phone's date, so the server counts "today" the same way Home does.
+                put("localDate", LocalDate.now().toString())
             }
             val request = authorizedRequest(functionUrl())
                 .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
@@ -46,28 +52,72 @@ class PhiRemoteDataSource(
                 } else {
                     response.optString("conversationId").takeIf { it.isNotBlank() }
                 },
-                historySaved = response.optBoolean("historySaved", false)
+                messageId = if (response.isNull("messageId")) {
+                    null
+                } else {
+                    response.optString("messageId").takeIf { it.isNotBlank() }
+                },
+                historySaved = response.optBoolean("historySaved", false),
+                focusPetIds = response.optJSONArray("focusPetIds")?.let { ids ->
+                    (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }
+                }.orEmpty()
             )
         }
     }
 
+    /**
+     * Conversations with what the history screen needs to organise them: the pets they were
+     * about, the latest reply as a preview and the message count, in one request (PostgREST
+     * embeds the owner's own messages under RLS). If that richer request fails, the plain
+     * list is loaded instead so history never disappears.
+     */
     suspend fun getConversations(): Result<List<ChatConversation>> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = restUrl("chat_conversations")
-                .newBuilder()
-                .addQueryParameter("select", "id,title,last_message_at")
-                .addQueryParameter("order", "last_message_at.desc")
-                .addQueryParameter("limit", "100")
-                .build()
-            val rows = JSONArray(executeRaw(authorizedRequest(url.toString()).get().build()))
-            (0 until rows.length()).map { index ->
-                val row = rows.getJSONObject(index)
-                ChatConversation(
-                    id = row.getString("id"),
-                    title = row.getString("title"),
-                    lastMessageAt = row.getString("last_message_at")
-                )
+            runCatching { loadConversations(detailed = true) }
+                .getOrElse { loadConversations(detailed = false) }
+        }
+    }
+
+    private fun loadConversations(detailed: Boolean): List<ChatConversation> {
+        val url = restUrl("chat_conversations").newBuilder()
+            .addQueryParameter(
+                "select",
+                if (detailed) {
+                    "id,title,last_message_at," +
+                        "latest:chat_messages(content,role)," +
+                        "pets:chat_messages(context_pet_ids)"
+                } else {
+                    "id,title,last_message_at"
+                }
+            )
+            .addQueryParameter("order", "last_message_at.desc")
+            .addQueryParameter("limit", "100")
+            .apply {
+                if (detailed) {
+                    addQueryParameter("latest.order", "created_at.desc")
+                    addQueryParameter("latest.limit", "1")
+                }
             }
+            .build()
+        val rows = JSONArray(executeRaw(authorizedRequest(url.toString()).get().build()))
+        return (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            val petRows = row.optJSONArray("pets")
+            ChatConversation(
+                id = row.getString("id"),
+                title = row.getString("title"),
+                lastMessageAt = row.getString("last_message_at"),
+                petIds = petRows?.let { messages ->
+                    (0 until messages.length()).flatMap { i ->
+                        messages.optJSONObject(i)?.optJSONArray("context_pet_ids")
+                            ?.let { ids -> (0 until ids.length()).map(ids::getString) }
+                            .orEmpty()
+                    }.distinct()
+                }.orEmpty(),
+                preview = row.optJSONArray("latest")?.optJSONObject(0)
+                    ?.optString("content")?.takeIf { it.isNotBlank() },
+                messageCount = petRows?.length() ?: 0
+            )
         }
     }
 
@@ -75,7 +125,10 @@ class PhiRemoteDataSource(
         runCatching {
             val url = restUrl("chat_messages")
                 .newBuilder()
-                .addQueryParameter("select", "id,role,content,created_at,context_pet_ids")
+                .addQueryParameter(
+                    "select",
+                    "id,role,content,created_at,context_pet_ids,chat_message_feedback(rating,reason)"
+                )
                 .addQueryParameter("conversation_id", "eq.$conversationId")
                 .addQueryParameter("order", "created_at.asc,id.asc")
                 .addQueryParameter("limit", "200")
@@ -90,10 +143,85 @@ class PhiRemoteDataSource(
                     createdAt = row.getString("created_at"),
                     contextPetIds = row.optJSONArray("context_pet_ids")?.let { ids ->
                         (0 until ids.length()).map(ids::getString)
-                    }.orEmpty()
+                    }.orEmpty(),
+                    feedback = parseFeedback(row.opt("chat_message_feedback")),
+                    feedbackReason = parseFeedbackReason(row.opt("chat_message_feedback"))
                 )
             }
         }
+    }
+
+    /** Saves a new rating on an assistant message. */
+    suspend fun insertFeedback(messageId: String, feedback: ChatFeedback): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JSONObject()
+                    .put("message_id", messageId)
+                    .put("rating", feedback.name)
+                    .toString().toRequestBody(JSON_MEDIA_TYPE)
+                executeRaw(authorizedRequest(restUrl("chat_message_feedback").toString()).post(body).build())
+                Unit
+            }
+        }
+
+    /**
+     * Changes an existing rating. A reason only explains a thumbs-down, so any change of
+     * rating also clears the reason (the database rejects a reason on a thumbs-up).
+     */
+    suspend fun updateFeedback(messageId: String, feedback: ChatFeedback): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = restUrl("chat_message_feedback").newBuilder()
+                    .addQueryParameter("message_id", "eq.$messageId").build()
+                val body = JSONObject()
+                    .put("rating", feedback.name)
+                    .put("reason", JSONObject.NULL)
+                    .toString().toRequestBody(JSON_MEDIA_TYPE)
+                executeRaw(authorizedRequest(url.toString()).patch(body).build())
+                Unit
+            }
+        }
+
+    /** Saves (or clears with null) why a thumbs-down reply was not helpful. */
+    suspend fun updateFeedbackReason(messageId: String, reason: FeedbackReason?): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = restUrl("chat_message_feedback").newBuilder()
+                    .addQueryParameter("message_id", "eq.$messageId").build()
+                val body = JSONObject().put("reason", reason?.name ?: JSONObject.NULL)
+                    .toString().toRequestBody(JSON_MEDIA_TYPE)
+                executeRaw(authorizedRequest(url.toString()).patch(body).build())
+                Unit
+            }
+        }
+
+    /** Removes the rating when the owner taps the same thumb again. */
+    suspend fun deleteFeedback(messageId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = restUrl("chat_message_feedback").newBuilder()
+                .addQueryParameter("message_id", "eq.$messageId").build()
+            executeRaw(authorizedRequest(url.toString()).delete().build())
+            Unit
+        }
+    }
+
+    // PostgREST embeds a one-to-one relation as an object, older servers as an array.
+    private fun parseFeedback(value: Any?): ChatFeedback? {
+        val row = when (value) {
+            is JSONObject -> value
+            is JSONArray -> value.optJSONObject(0)
+            else -> null
+        } ?: return null
+        return ChatFeedback.entries.firstOrNull { it.name == row.optString("rating") }
+    }
+
+    private fun parseFeedbackReason(value: Any?): FeedbackReason? {
+        val row = when (value) {
+            is JSONObject -> value
+            is JSONArray -> value.optJSONObject(0)
+            else -> null
+        } ?: return null
+        return FeedbackReason.entries.firstOrNull { it.name == row.optString("reason") }
     }
 
     suspend fun renameConversation(conversationId: String, title: String): Result<Unit> = withContext(Dispatchers.IO) {
@@ -144,10 +272,11 @@ class PhiRemoteDataSource(
                 val error = when (response.code) {
                     401 -> "Your session expired. Please sign in again."
                     429 -> "You've reached the AI request limit. Please try again later."
+                    502, 504 -> "FurSight AI is waking up or busy. Please try again in a moment."
                     503 -> "FurSight AI is unavailable right now. Please try again."
                     else -> "FurSight AI couldn't complete that request. Please try again."
                 }
-                throw IllegalStateException(error)
+                throw ChatServiceException(error)
             }
             return body
         }

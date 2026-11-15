@@ -51,13 +51,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Species
-import com.thesis.fursight.core.ui.logging.appetiteIconFromNote
+import com.thesis.fursight.core.ui.logging.appetiteIcon
+import com.thesis.fursight.core.ui.logging.dailyCheckLabel
 import com.thesis.fursight.core.ui.logging.energyEmotionIcon
 import com.thesis.fursight.core.ui.logging.formatLogTime
-import com.thesis.fursight.core.ui.logging.stoolIconFromNote
+import com.thesis.fursight.core.ui.logging.isSavedCheckLabel
+import com.thesis.fursight.core.ui.logging.stoolIcon
+import com.thesis.fursight.feature.dashboard.presentation.state.appetitePoints
+import com.thesis.fursight.feature.dashboard.presentation.state.energyPoints
+import com.thesis.fursight.feature.dashboard.presentation.state.stoolPoints
+import androidx.compose.ui.graphics.Color
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -107,16 +114,21 @@ internal fun PetLogTimelineCard(
     onViewFollowUp: (() -> Unit)?,
     onReview: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    highlightUrgent: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = when {
-        highlighted && !resolved -> colors.error
+        highlighted && !resolved && highlightUrgent -> colors.error
+        highlighted && !resolved -> FursightTheme.colors.warning
         isScheduledCareOutcome(log) -> colors.tertiary
         log.type == LogType.VACCINE || log.type == LogType.DEWORM -> colors.tertiary
-        else -> colors.primary
+        else -> logGradeColor(log) ?: colors.primary
     }
     val pulse = careHintPulse(highlighted && !resolved)
+    // Daily checks and weight change their value; passport-linked and care notes edit the note.
+    val valueEditable = log.type in setOf(LogType.APPETITE, LogType.STOOL, LogType.ENERGY, LogType.WEIGHT)
+    val editLabel = if (valueEditable) "Edit log" else "Edit note"
     val revealWidthPx = with(LocalDensity.current) { 112.dp.toPx() }
     var actionsExpanded by remember(log.id) { mutableStateOf(false) }
     val swipeOffsetPx by animateFloatAsState(
@@ -126,8 +138,8 @@ internal fun PetLogTimelineCard(
     )
     val icon = if (isScheduledCareOutcome(log)) Icons.Rounded.EventRepeat else logTypeIcon(log.type)
     val iconRes = when (log.type) {
-        LogType.APPETITE -> appetiteIconFromNote(log.note)
-        LogType.STOOL -> stoolIconFromNote(log.note)
+        LogType.APPETITE -> appetiteIcon(log.categoryCode, log.note)
+        LogType.STOOL -> stoolIcon(log.categoryCode, log.note)
         LogType.ENERGY -> energyEmotionIcon(log.categoryCode, log.note, petSpecies)
         else -> null
     }
@@ -173,7 +185,8 @@ internal fun PetLogTimelineCard(
                         enabled = actionsExpanded,
                         modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Rounded.NoteAlt, contentDescription = "Edit note",
+                        Icon(if (valueEditable) Icons.Rounded.Edit else Icons.Rounded.NoteAlt,
+                            contentDescription = editLabel,
                             tint = colors.onPrimaryContainer)
                     }
                 }
@@ -203,7 +216,7 @@ internal fun PetLogTimelineCard(
                             onReview()
                             true
                         })
-                        add(CustomAccessibilityAction("Edit note") { onEdit(); true })
+                        add(CustomAccessibilityAction(editLabel) { onEdit(); true })
                         add(CustomAccessibilityAction("Delete log") { onDelete(); true })
                     }
                 },
@@ -284,6 +297,28 @@ internal fun PetLogTimelineCard(
     }
 }
 
+/**
+ * Each daily check is tinted by its own grade, so the timeline shows a drift at a glance.
+ * Red stays reserved for blood; every other low grade is amber.
+ */
+@Composable
+private fun logGradeColor(log: LogEntry): Color? {
+    val status = FursightTheme.colors
+    val points = when (log.type) {
+        LogType.APPETITE -> appetitePoints(log.categoryCode)
+        LogType.STOOL -> stoolPoints(log.categoryCode)
+        LogType.ENERGY -> energyPoints(log.categoryCode)
+        else -> return null
+    }
+    return when {
+        points == 0 -> null
+        log.type == LogType.STOOL && log.categoryCode == "BLOOD_PRESENT" -> status.attention
+        points >= 4 -> status.success
+        points == 3 -> MaterialTheme.colorScheme.primary
+        else -> status.warning
+    }
+}
+
 private fun logTypeIcon(type: LogType): ImageVector = when (type) {
     LogType.APPETITE -> Icons.Rounded.Restaurant
     LogType.STOOL -> Icons.Rounded.Pets
@@ -304,7 +339,7 @@ internal fun logHeadline(log: LogEntry): String {
         LogType.VACCINE -> "Dose given"
         LogType.DEWORM -> "Treatment given"
         LogType.NOTES -> log.note.lineSequence().firstOrNull()?.take(70).orEmpty().ifBlank { "Note" }
-        else -> category ?: "Update recorded"
+        else -> dailyCheckLabel(log.type, log.categoryCode) ?: category ?: "Update recorded"
     }
 }
 
@@ -317,13 +352,16 @@ internal fun logNotePreview(log: LogEntry): String? {
     val extra = raw.substringAfter('•', missingDelimiterValue = "").trim()
     if (extra.isNotBlank()) return extra
     if (raw.equals(logHeadline(log), ignoreCase = true)) return null
+    if (isSavedCheckLabel(log.type, log.categoryCode, raw)) return null
     if (log.type == LogType.VACCINE && raw.equals("Vaccinated today", ignoreCase = true)) return null
     if (log.type == LogType.DEWORM && raw.equals("Dewormed today", ignoreCase = true)) return null
     if (log.type == LogType.NOTES) {
         return raw.lineSequence().drop(1).joinToString(" ").trim().ifBlank { null }
     }
     if (log.type == LogType.WEIGHT && raw.contains(Regex("^\\d+(?:\\.\\d+)?\\s*kg$", RegexOption.IGNORE_CASE))) return null
-    if (raw.matches(Regex("^(Normal|Poor|Very poor|Low|High) \\(\\d/5\\)$", RegexOption.IGNORE_CASE))) return null
+    // Older appetite rows stored "Good (4/5)": the scale disagreed with the Wellness Score,
+    // so the generated label is hidden and the headline (from category_code) is shown alone.
+    if (raw.matches(Regex("^[A-Za-z ]+ \\(\\d/5\\)$"))) return null
     if (log.type == LogType.ENERGY && raw.endsWith("(dog)", ignoreCase = true)) return null
     if (log.type == LogType.ENERGY && raw.endsWith("(cat)", ignoreCase = true)) return null
     return raw

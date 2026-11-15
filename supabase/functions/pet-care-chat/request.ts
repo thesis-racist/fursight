@@ -4,7 +4,29 @@ export type ChatRequest = {
   conversationId: string | null;
   persistHistory: boolean;
   requestId: string | null;
+  /** The owner's local date (YYYY-MM-DD), so "today" matches the phone. */
+  today: string;
 };
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The phone's local date when it is a real date within a day of UTC (every time zone is),
+ * otherwise the UTC date. Health states then count the owner's "today" the same way the app
+ * does instead of losing this morning's logs before 08:00 in UTC+8.
+ */
+export function resolveLocalDate(raw: unknown, now: Date = new Date()): string {
+  const utc = now.toISOString().slice(0, 10);
+  if (typeof raw !== "string" || !DATE_PATTERN.test(raw)) return utc;
+  const parsed = new Date(`${raw}T00:00:00Z`);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== raw
+  ) return utc;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const utcMidnight = new Date(`${utc}T00:00:00Z`).getTime();
+  return Math.abs(parsed.getTime() - utcMidnight) <= dayMs ? raw : utc;
+}
 
 export type ChatRequestResult =
   | {
@@ -138,6 +160,7 @@ export async function readChatRequest(
       conversationId,
       persistHistory,
       requestId,
+      today: resolveLocalDate(input.localDate),
     },
   };
 }

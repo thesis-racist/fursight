@@ -25,7 +25,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,18 +43,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.core.model.Pet
+import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.core.util.PetWeightStatus
+import com.thesis.fursight.feature.dashboard.presentation.state.WellnessFactor
+import com.thesis.fursight.feature.dashboard.presentation.state.WellnessWindow
+import com.thesis.fursight.feature.dashboard.presentation.state.DAILY_CHECK_COUNT
+import com.thesis.fursight.feature.dashboard.presentation.state.dailyChecksLogged
+import com.thesis.fursight.feature.dashboard.presentation.state.petCareScore
+import com.thesis.fursight.feature.dashboard.presentation.state.wellnessSummary
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogDateWindow
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogSection
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
+import com.thesis.fursight.feature.dashboard.presentation.state.SHOW_SCORE_CARDS
 import com.thesis.fursight.feature.dashboard.presentation.state.filterPetLogs
 import com.thesis.fursight.feature.dashboard.presentation.state.historyPage
 import com.thesis.fursight.feature.dashboard.presentation.state.logMonths
@@ -83,7 +96,15 @@ internal fun FullScreenPetProfile(
     onLogClick: (ProfileQuickLogType) -> Unit,
     onOpenFollowUp: () -> Unit,
     onSaveFollowUp: (CareFollowUpUpdate, () -> Unit) -> Unit,
-    onDeleteLog: (LogEntry) -> Unit
+    onDeleteLog: (LogEntry) -> Unit,
+    /** Takes a scheduled care item off the schedule after the owner confirms. */
+    onRemoveScheduledCare: (UpcomingCare, () -> Unit) -> Unit = { _, _ -> },
+    /** Shown with an Undo action after a removal; the removal is committed when it closes. */
+    undoMessage: String? = null,
+    onUndo: () -> Unit = {},
+    onUndoWindowEnded: () -> Unit = {},
+    weightRange: BreedWeightRange? = null,
+    onOpenCareDates: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val currentPet = remember(pets, pet.id) {
@@ -126,7 +147,22 @@ internal fun FullScreenPetProfile(
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val showFindShortcut by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
+    // The back button and trophy float over the list, so a scroll must stop below them,
+    // otherwise the filter bar and the first log end up hidden underneath.
+    val density = LocalDensity.current
+    val belowTopBarOffset = -(WindowInsets.statusBars.getTop(density) +
+        with(density) { PROFILE_TOP_BAR_HEIGHT.roundToPx() })
+    val showFindShortcut by remember { derivedStateOf { listState.firstVisibleItemIndex > FILTERS_ITEM_INDEX - 1 } }
+    // Solid as soon as the photo left on screen is shorter than the bar itself; waiting for
+    // the whole photo to scroll away let the buttons float over the status card below it.
+    val topBarHeightPx = -belowTopBarOffset
+    val heroScrolledAway by remember {
+        derivedStateOf {
+            val hero = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            listState.firstVisibleItemIndex > 0 ||
+                (hero != null && hero.size - listState.firstVisibleItemScrollOffset < topBarHeightPx)
+        }
+    }
     val visibleLogs = remember(petLogs, section, query, dateWindow, type, today) {
         filterPetLogs(petLogs, section, query, dateWindow, type, today)
     }
@@ -145,11 +181,44 @@ internal fun FullScreenPetProfile(
     }
     val sourceLog = petLogs.firstOrNull { it.id == currentCare.sourceLogId }
     val suggestedType = sourceLog?.type
+    // Open on Today only once something was logged today; otherwise the card would greet the
+    // owner with an empty "--" even when yesterday showed a concern.
+    var wellnessWindowName by rememberSaveable(currentPet.id) {
+        mutableStateOf(
+            if (dailyChecksLogged(currentPet.id, today, petLogs) > 0) WellnessWindow.TODAY.name
+            else WellnessWindow.WEEK.name
+        )
+    }
+    val wellnessWindow = WellnessWindow.valueOf(wellnessWindowName)
+    val wellness = remember(currentPet, petLogs, upcomingCare, today, weightRange, wellnessWindow) {
+        wellnessSummary(currentPet, wellnessWindow, petLogs, today, upcomingCare, weightRange)
+    }
+    val petCare = remember(currentPet, petLogs, upcomingCare, today) {
+        petCareScore(currentPet, WellnessWindow.WEEK, petLogs, upcomingCare, today)
+    }
+    var showCareDetails by rememberSaveable(currentPet.id) { mutableStateOf(false) }
+    val selectedFactor = WellnessFactor.entries.firstOrNull { factor ->
+        type == factor.logType && (factor != WellnessFactor.VACCINES || section == PetLogSection.MEDICAL)
+    }
 
     LaunchedEffect(savedMessage) {
         val message = savedMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         onSavedMessageShown()
+    }
+    LaunchedEffect(undoMessage) {
+        val message = undoMessage ?: return@LaunchedEffect
+        var undone = false
+        try {
+            undone = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short
+            ) == SnackbarResult.ActionPerformed
+        } finally {
+            // Also runs when the profile closes mid-snackbar, so a removal is never lost.
+            if (undone) onUndo() else onUndoWindowEnded()
+        }
     }
     LaunchedEffect(section, query, dateWindow, type, selectedMonthText) {
         val filter = listOf(section, query, dateWindow, type, selectedMonthText)
@@ -158,7 +227,7 @@ internal fun FullScreenPetProfile(
             visibleHistoryCount = INITIAL_HISTORY_COUNT
         }
         previousHistoryFilter = filter
-        if (monthChanged && selectedMonthText != null) listState.animateScrollToItem(2)
+        if (monthChanged && selectedMonthText != null) listState.animateScrollToItem(FILTERS_ITEM_INDEX, belowTopBarOffset)
     }
 
     Dialog(
@@ -207,24 +276,37 @@ internal fun FullScreenPetProfile(
                         modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-22).dp)
                     )
                 }
-                item(key = "vaccination_passport") {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-                        PetVaccinationPassportLink(onClick = onOpenVaccinations)
-                    }
+                if (SHOW_SCORE_CARDS) item(key = "wellness") {
+                    PetWellnessCard(
+                        petName = currentPet.name,
+                        summary = wellness,
+                        onWindowChange = { wellnessWindowName = it.name },
+                        selectedFactor = selectedFactor,
+                        onFactorClick = { factor ->
+                            if (factor == selectedFactor) {
+                                type = null
+                                section = PetLogSection.ALL
+                            } else {
+                                section = if (factor == WellnessFactor.VACCINES) PetLogSection.MEDICAL
+                                    else PetLogSection.DAILY
+                                type = factor.logType
+                                scope.launch { listState.animateScrollToItem(FILTERS_ITEM_INDEX, belowTopBarOffset) }
+                            }
+                        },
+                        careScore = petCare,
+                        tone = currentCare.health,
+                        showCareDetails = showCareDetails,
+                        onToggleCareDetails = { showCareDetails = !showCareDetails },
+                        modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-12).dp)
+                    )
                 }
-                if (scheduledCare.isNotEmpty()) {
-                    item(key = "scheduled_care") {
-                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                            ScheduledCareFollowUpSection(
-                                items = scheduledCare,
-                                today = today,
-                                onUpdate = { care ->
-                                    onOpenFollowUp()
-                                    selectedCare = care
-                                }
-                            )
-                        }
-                    }
+                item(key = "actions") {
+                    PetProfileActionRow(
+                        onOpenPassport = onOpenVaccinations,
+                        onOpenCareDates = onOpenCareDates,
+                        onAskAi = onAskAi,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                 }
                 item(key = "filters") {
                     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -263,15 +345,16 @@ internal fun FullScreenPetProfile(
                     items(timelineRows, key = { it.key }) { row ->
                         when (row) {
                             is PetTimelineRow.DateHeading -> Box(
-                                modifier = Modifier.animateItem().padding(horizontal = 16.dp)
+                                modifier = Modifier.animateItem(fadeOutSpec = null).padding(horizontal = 16.dp)
                             ) { PetLogDateHeader(row.date, today) }
                             is PetTimelineRow.Entry -> Box(
-                                modifier = Modifier.animateItem().padding(horizontal = 16.dp)
+                                modifier = Modifier.animateItem(fadeOutSpec = null).padding(horizontal = 16.dp)
                             ) {
                                 PetLogTimelineCard(
                                     log = row.log,
                                     petSpecies = currentPet.species,
                                     highlighted = currentCare.sourceLogId == row.log.id,
+                                    highlightUrgent = currentCare.isUrgent,
                                     resolved = row.log.id in followUpsBySourceId,
                                     onViewFollowUp = followUpsBySourceId[row.log.id]
                                         ?.let { followUp -> { linkedUpdate = followUp } },
@@ -319,7 +402,7 @@ internal fun FullScreenPetProfile(
                 exit = fadeOut(tween(120))
             ) {
                 PetLogFindShortcut(onClick = {
-                    scope.launch { listState.animateScrollToItem(2) }
+                    scope.launch { listState.animateScrollToItem(FILTERS_ITEM_INDEX, belowTopBarOffset) }
                 })
             }
             SnackbarHost(
@@ -327,11 +410,21 @@ internal fun FullScreenPetProfile(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding().padding(bottom = 94.dp)
             )
-            PetProfileTopBar(onBack = onClose, onAskAi = onAskAi)
+            PetProfileTopBar(
+                onBack = onClose,
+                title = currentPet.name,
+                solid = heroScrolledAway,
+                careScore = petCare.score.takeIf { SHOW_SCORE_CARDS },
+                onCareScoreClick = {
+                    showCareDetails = true
+                    scope.launch { listState.animateScrollToItem(WELLNESS_ITEM_INDEX, belowTopBarOffset) }
+                }
+            )
             if (showLogSheet) {
                 PetLogUpdateSheet(
                     petName = currentPet.name,
                     suggestedType = suggestedType,
+                    missingChecks = DAILY_CHECK_COUNT - dailyChecksLogged(currentPet.id, today, petLogs),
                     onDismiss = { showLogSheet = false },
                     onCategorySelected = { selected ->
                         showLogSheet = false
@@ -380,7 +473,8 @@ internal fun FullScreenPetProfile(
                                 nextDueOn = nextDate
                             )
                         ) { selectedCare = null }
-                    }
+                    },
+                    onRemove = { onRemoveScheduledCare(care) { selectedCare = null } }
                 )
             }
             pendingDelete?.let { log ->
@@ -402,6 +496,11 @@ internal fun FullScreenPetProfile(
         }
     }
 }
+
+/** Fixed positions of the profile's leading items: hero, status, (wellness), actions, filters. */
+private const val WELLNESS_ITEM_INDEX = 2
+private val FILTERS_ITEM_INDEX = if (SHOW_SCORE_CARDS) 4 else 3
+private val PROFILE_TOP_BAR_HEIGHT = 72.dp
 
 private sealed interface PetTimelineRow {
     val key: String

@@ -18,6 +18,7 @@ import com.thesis.fursight.feature.dashboard.presentation.components.FullScreenP
 import com.thesis.fursight.feature.dashboard.presentation.components.HomeContent
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestKind
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestStage
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
@@ -68,8 +69,9 @@ private fun PreviewHome(theme: ThemePreference) {
                     title = "Vaccination follow-up",
                     detail = "Annual check-in with your vet",
                     stage = CareQuestStage.UPCOMING,
+                    kind = CareQuestKind.CARE_DATE,
+                    priority = 47,
                     dueOn = LocalDate.now().plusDays(3),
-                    isScheduled = true,
                     dueTime = LocalTime.of(10, 30)
                 )
             ),
@@ -98,6 +100,9 @@ private fun PreviewCalendar(theme: ThemePreference) {
         CalendarCareViewModel(object : CalendarCareRepository {
             override suspend fun scheduleCare(draft: com.thesis.fursight.feature.calendar.domain.model.CalendarCareDraft) =
                 Result.success(Unit)
+            override suspend fun updateCareDate(edit: com.thesis.fursight.feature.calendar.domain.model.CalendarCareEdit) =
+                Result.success(Unit)
+            override suspend fun removeCareDate(careId: String, recordType: String) = Result.success(Unit)
         })
     }
     AppTheme(theme) {

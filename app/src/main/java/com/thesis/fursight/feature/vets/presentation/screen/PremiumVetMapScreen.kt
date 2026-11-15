@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationManager
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.core.net.toUri
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.location.FusedLocationProviderClient
@@ -77,15 +80,28 @@ internal fun PremiumVetMapScreen(viewModel: VetClinicViewModel = koinViewModel()
         }
     }
 
+    // The phone's own Location switch (quick settings), separate from FurSight's permission.
+    var deviceLocationOn by remember { mutableStateOf(context.deviceLocationOn()) }
+    // Permission or the Location switch may change in the phone's settings while the owner is
+    // away; pick up the change on return so allowing it works without reopening the screen.
+    LifecycleResumeEffect(Unit) {
+        val permissionNow = context.hasVetLocationPermission()
+        val locationOnNow = context.deviceLocationOn()
+        if (permissionNow != hasPermission) hasPermission = permissionNow
+        if (locationOnNow != deviceLocationOn) deviceLocationOn = locationOnNow
+        onPauseOrDispose { }
+    }
+
     DisposableEffect(viewModel) { onDispose { viewModel.clear() } }
-    LaunchedEffect(hasPermission, locationRequest) {
-        if (!hasPermission) {
+    LaunchedEffect(hasPermission, deviceLocationOn, locationRequest) {
+        if (!hasPermission || !deviceLocationOn) {
             userLocation = null
+            isLocating = false
             viewModel.clear()
             return@LaunchedEffect
         }
         isLocating = true
-        val found = withTimeoutOrNull(10_000) { fused.awaitVetLocation() }
+        val found = withTimeoutOrNull(LOCATE_TIMEOUT_MS) { fused.awaitVetLocation() }
         userLocation = found?.let { LatLng(it.latitude, it.longitude) }
         isLocating = false
     }
@@ -113,8 +129,10 @@ internal fun PremiumVetMapScreen(viewModel: VetClinicViewModel = koinViewModel()
         hasLocationPermission = hasPermission,
         isLoading = isLocating || state.isLoading,
         errorMessage = when {
+            hasPermission && !deviceLocationOn ->
+                "Location is turned off on this phone. Turn it on in quick settings, then come back."
             hasPermission && !isLocating && userLocation == null ->
-                "Your location is unavailable. Turn on device location and try again."
+                "We couldn't find your location yet. Move near a window or try again."
             else -> state.errorMessage
         },
         radiusMeters = radiusMeters,
@@ -153,6 +171,9 @@ internal fun PremiumVetMapScreen(viewModel: VetClinicViewModel = koinViewModel()
     )
 }
 
+private fun android.content.Context.deviceLocationOn(): Boolean =
+    getSystemService(LocationManager::class.java)?.let(LocationManagerCompat::isLocationEnabled) ?: true
+
 private fun android.content.Context.hasVetLocationPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
         PackageManager.PERMISSION_GRANTED ||
@@ -166,17 +187,28 @@ private suspend fun FusedLocationProviderClient.awaitVetLocation(): Location? {
             .addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
             .addOnFailureListener { if (continuation.isActive) continuation.resume(null) }
     }
-    if (cached?.isRecent() == true) return cached
-    val current = suspendCancellableCoroutine<Location?> { continuation ->
+    if (cached?.isWithin(FRESH_MINUTES) == true) return cached
+    // A fresh fix: the battery-friendly one first, then GPS, which works indoors more slowly.
+    val current = withTimeoutOrNull(FIX_TIMEOUT_MS) { currentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY) }
+        ?: withTimeoutOrNull(FIX_TIMEOUT_MS) { currentLocation(Priority.PRIORITY_HIGH_ACCURACY) }
+    // No fresh fix (indoors, slow GPS): an older known position still finds the same nearby clinics.
+    return current ?: cached?.takeIf { it.isWithin(USABLE_MINUTES) }
+}
+
+@SuppressLint("MissingPermission")
+private suspend fun FusedLocationProviderClient.currentLocation(priority: Int): Location? =
+    suspendCancellableCoroutine { continuation ->
         val cancellation = CancellationTokenSource()
-        getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancellation.token)
+        getCurrentLocation(priority, cancellation.token)
             .addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
             .addOnFailureListener { if (continuation.isActive) continuation.resume(null) }
         continuation.invokeOnCancellation { cancellation.cancel() }
     }
-    return current?.takeIf(Location::isRecent)
-}
 
-private fun Location.isRecent(): Boolean =
-    SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos in
-        0L..TimeUnit.MINUTES.toNanos(5)
+private fun Location.isWithin(minutes: Long): Boolean =
+    SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos in 0L..TimeUnit.MINUTES.toNanos(minutes)
+
+private const val FRESH_MINUTES = 5L
+private const val USABLE_MINUTES = 60L
+private const val FIX_TIMEOUT_MS = 9_000L
+private const val LOCATE_TIMEOUT_MS = 20_000L

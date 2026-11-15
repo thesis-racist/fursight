@@ -2,28 +2,38 @@ package com.thesis.fursight.feature.dashboard.presentation.components
 
 import android.app.DatePickerDialog
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -41,7 +51,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,80 +74,19 @@ private val CareTimeFormat = DateTimeFormatter
     .ofLocalizedTime(FormatStyle.SHORT)
     .withLocale(Locale.getDefault())
 
-@Composable
-internal fun ScheduledCareFollowUpSection(
-    items: List<UpcomingCare>,
-    today: LocalDate,
-    onUpdate: (UpcomingCare) -> Unit
-) {
-    if (items.isEmpty()) return
-    val colors = MaterialTheme.colorScheme
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val visibleItems = if (expanded) items else items.take(2)
+/** What the owner decides to do with a scheduled care item. */
+internal enum class ScheduledCareChoice { COMPLETED, NOT_DONE, REMOVE }
 
-    Column(
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Icon(Icons.Rounded.EventRepeat, contentDescription = null,
-                tint = colors.primary, modifier = Modifier.size(19.dp))
-            Text("Scheduled care", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${items.size}", style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant)
-        }
-        visibleItems.forEach { care ->
-            val accent = when {
-                care.dueOn.isBefore(today) -> colors.error
-                care.dueOn == today -> colors.tertiary
-                else -> colors.primary
-            }
-            val dueLabel = when {
-                care.dueOn.isBefore(today) -> "Past due · ${care.dueOn.format(CareDateFormat)}"
-                care.dueOn == today -> "Due today"
-                else -> care.dueOn.format(CareDateFormat)
-            } + (care.dueTime?.let { " · ${it.format(CareTimeFormat)}" } ?: "")
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
-                shadowElevation = 2.dp
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(shape = RoundedCornerShape(14.dp),
-                        color = accent.copy(alpha = 0.12f)) {
-                        Icon(
-                            if (care.recordType == "VET_VISIT") Icons.Rounded.MedicalServices
-                            else Icons.Rounded.CalendarMonth,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.padding(11.dp).size(22.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(care.title, style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                        Text(dueLabel, style = MaterialTheme.typography.bodySmall,
-                            color = accent, maxLines = 1)
-                    }
-                    TextButton(onClick = { onUpdate(care) }) { Text("Update") }
-                }
-            }
-        }
-        if (items.size > 2) {
-            TextButton(onClick = { expanded = !expanded },
-                modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(if (expanded) "Show less" else "View all ${items.size}")
-            }
-        }
-    }
+/** Completed needs a note; Not done needs a note and a new date; Remove needs only a confirmation. */
+internal fun canSubmitScheduledCare(
+    choice: ScheduledCareChoice,
+    outcome: String,
+    newDueOn: LocalDate?,
+    today: LocalDate
+): Boolean = when (choice) {
+    ScheduledCareChoice.COMPLETED -> outcome.trim().length in 1..1_200
+    ScheduledCareChoice.NOT_DONE -> outcome.trim().length in 1..1_200 && newDueOn?.isBefore(today) == false
+    ScheduledCareChoice.REMOVE -> true
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -142,15 +97,17 @@ internal fun ScheduledCareOutcomeSheet(
     isSaving: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
-    onSave: (CareFollowUpAction, String, LocalDate?) -> Unit
+    onSave: (CareFollowUpAction, String, LocalDate?) -> Unit,
+    onRemove: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    var action by remember(care.id) { mutableStateOf(CareFollowUpAction.COMPLETED) }
+    var choice by remember(care.id) { mutableStateOf(ScheduledCareChoice.COMPLETED) }
     var outcome by remember(care.id) { mutableStateOf("") }
     var newDueOn by remember(care.id) { mutableStateOf<LocalDate?>(null) }
-    val canSave = outcome.trim().length in 1..1_200 &&
-        (action == CareFollowUpAction.COMPLETED || newDueOn?.isBefore(today) == false)
+    var confirmRemove by remember(care.id) { mutableStateOf(false) }
+    val canSubmit = canSubmitScheduledCare(choice, outcome, newDueOn, today)
+    val removing = choice == ScheduledCareChoice.REMOVE
 
     ModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
@@ -160,7 +117,8 @@ internal fun ScheduledCareOutcomeSheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .imePadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                .imePadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)
+                .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(15.dp)
         ) {
             Text("Update scheduled care", style = MaterialTheme.typography.headlineSmall,
@@ -176,38 +134,55 @@ internal fun ScheduledCareOutcomeSheet(
                         color = colors.onSurfaceVariant)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                FilterChip(
-                    selected = action == CareFollowUpAction.COMPLETED,
-                    onClick = { action = CareFollowUpAction.COMPLETED },
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CareChoiceCard(
+                    title = "Completed",
+                    subtitle = "It was done. Add what happened.",
+                    icon = Icons.Rounded.CheckCircle,
+                    accent = colors.primary,
+                    selected = choice == ScheduledCareChoice.COMPLETED,
                     enabled = !isSaving,
-                    label = { Text("Completed") },
-                    leadingIcon = { Icon(Icons.Rounded.CheckCircle, contentDescription = null,
-                        modifier = Modifier.size(17.dp)) }
+                    onClick = { choice = ScheduledCareChoice.COMPLETED }
                 )
-                FilterChip(
-                    selected = action == CareFollowUpAction.RESCHEDULED,
-                    onClick = { action = CareFollowUpAction.RESCHEDULED },
+                CareChoiceCard(
+                    title = "Not done",
+                    subtitle = "Pick a new date for it.",
+                    icon = Icons.Rounded.EventRepeat,
+                    accent = colors.tertiary,
+                    selected = choice == ScheduledCareChoice.NOT_DONE,
                     enabled = !isSaving,
-                    label = { Text("Not done") },
-                    leadingIcon = { Icon(Icons.Rounded.EventRepeat, contentDescription = null,
-                        modifier = Modifier.size(17.dp)) }
+                    onClick = { choice = ScheduledCareChoice.NOT_DONE }
+                )
+                CareChoiceCard(
+                    title = "Remove from schedule",
+                    subtitle = "No longer needed. Take it off Home and the Calendar.",
+                    icon = Icons.Rounded.EventBusy,
+                    accent = colors.error,
+                    selected = removing,
+                    enabled = !isSaving,
+                    onClick = { choice = ScheduledCareChoice.REMOVE }
                 )
             }
-            OutlinedTextField(
-                value = outcome,
-                onValueChange = { if (it.length <= 1_200) outcome = it },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !isSaving,
-                label = { Text("What happened?") },
-                placeholder = { Text(if (action == CareFollowUpAction.COMPLETED)
-                    "Describe the care given or visit outcome"
-                    else "Why wasn't it done?") },
-                minLines = 3,
-                maxLines = 5,
-                supportingText = { Text("${outcome.length}/1200") }
-            )
-            AnimatedVisibility(action == CareFollowUpAction.RESCHEDULED) {
+            AnimatedVisibility(!removing) {
+                OutlinedTextField(
+                    value = outcome,
+                    onValueChange = { if (it.length <= 1_200) outcome = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSaving,
+                    shape = RoundedCornerShape(16.dp),
+                    label = { Text("What happened?") },
+                    placeholder = { Text(if (choice == ScheduledCareChoice.COMPLETED)
+                        "Describe the care given or visit outcome"
+                        else "Why wasn't it done?") },
+                    minLines = 3,
+                    maxLines = 5,
+                    supportingText = { Text("${outcome.length}/1200") }
+                )
+            }
+            AnimatedVisibility(choice == ScheduledCareChoice.NOT_DONE) {
                 OutlinedButton(
                     onClick = {
                         val initial = newDueOn ?: care.dueOn.takeIf { !it.isBefore(today) }
@@ -223,33 +198,157 @@ internal fun ScheduledCareOutcomeSheet(
                                 .toInstant().toEpochMilli()
                         }.show()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
                     enabled = !isSaving
                 ) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null,
-                        modifier = Modifier.size(18.dp))
+                        modifier = Modifier.size(20.dp))
                     Text(newDueOn?.let { "  New date · ${it.format(CareDateFormat)}" }
-                        ?: "  Choose a new date")
+                        ?: "  Choose a new date",
+                        style = MaterialTheme.typography.labelLarge)
                 }
+            }
+            AnimatedVisibility(removing) {
+                Text(
+                    "${care.title} will be taken off the schedule, so Home, the Calendar and " +
+                        "reminders stop showing it. You will be asked to confirm.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
             }
             errorMessage?.let { message ->
                 Text(message, style = MaterialTheme.typography.bodySmall, color = colors.error)
             }
             Button(
-                onClick = { onSave(action, outcome.trim(), newDueOn.takeIf {
-                    action == CareFollowUpAction.RESCHEDULED
-                }) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = canSave && !isSaving
+                onClick = {
+                    when (choice) {
+                        ScheduledCareChoice.REMOVE -> confirmRemove = true
+                        ScheduledCareChoice.COMPLETED ->
+                            onSave(CareFollowUpAction.COMPLETED, outcome.trim(), null)
+                        ScheduledCareChoice.NOT_DONE ->
+                            onSave(CareFollowUpAction.RESCHEDULED, outcome.trim(), newDueOn)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                enabled = canSubmit && !isSaving,
+                colors = if (removing) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = colors.error,
+                        contentColor = colors.onError
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                }
             ) {
                 if (isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = if (removing) colors.onError else colors.onPrimary
+                    )
                 } else {
-                    Text(if (action == CareFollowUpAction.COMPLETED)
-                        "Save completed care" else "Save & reschedule")
+                    if (removing) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null,
+                            modifier = Modifier.size(20.dp))
+                    }
+                    Text(
+                        when (choice) {
+                            ScheduledCareChoice.COMPLETED -> "Save completed care"
+                            ScheduledCareChoice.NOT_DONE -> "Save & reschedule"
+                            ScheduledCareChoice.REMOVE -> "  Remove from schedule"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
+        }
+    }
+
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            icon = { Icon(Icons.Rounded.EventBusy, contentDescription = null, tint = colors.error) },
+            title = { Text("Remove this scheduled care?") },
+            text = {
+                Text(
+                    "${care.title} on ${care.dueOn.format(CareDateFormat)} will be removed from " +
+                        "the schedule. This can't be undone."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmRemove = false
+                        onRemove()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.error,
+                        contentColor = colors.onError
+                    )
+                ) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }) { Text("Keep it") }
+            }
+        )
+    }
+}
+
+/** A large, clearly tappable choice row: the whole card is the touch target. */
+@Composable
+private fun CareChoiceCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        // Opaque tint: a see-through container lets the elevation shadow show as grey.
+        if (selected) accent.copy(alpha = 0.10f).compositeOver(colors.surface) else colors.surfaceContainerLowest,
+        label = "Care choice container"
+    )
+    // The Surface owns the click so the ripple and focus highlight follow the rounded shape.
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)
+            .semantics { role = Role.RadioButton },
+        shape = RoundedCornerShape(18.dp),
+        color = container,
+        border = BorderStroke(if (selected) 2.dp else 1.dp,
+            if (selected) accent else colors.outlineVariant),
+        shadowElevation = if (selected) 2.dp else 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(shape = CircleShape, color = accent.copy(alpha = 0.14f)) {
+                Icon(icon, contentDescription = null, tint = accent,
+                    modifier = Modifier.padding(9.dp).size(22.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) accent else colors.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(
+                if (selected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (selected) accent else colors.outline
+            )
         }
     }
 }

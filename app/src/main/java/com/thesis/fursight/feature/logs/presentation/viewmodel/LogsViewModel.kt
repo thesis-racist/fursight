@@ -87,6 +87,40 @@ class LogsViewModel(
         }
     }
 
+    /**
+     * Saves several logs as one operation (the Daily check). Chaining [addLog] calls would drop
+     * every save after the first, because a save started while another runs is ignored.
+     * [onResult] reports how many were stored, so a partial failure is never silent.
+     */
+    fun addLogs(
+        drafts: List<LogDraft>,
+        onResult: (saved: Int) -> Unit = {}
+    ) {
+        if (saveJob?.isActive == true) {
+            onResult(0)
+            return
+        }
+        mutableIsSaving.value = true
+        mutableErrorMessage.value = null
+        saveJob = viewModelScope.launch {
+            var saved = 0
+            try {
+                for (draft in drafts) {
+                    if (logRepository.addLog(draft).isFailure) {
+                        mutableErrorMessage.value = if (saved == 0) "Could not save this daily check."
+                            else "Saved $saved of ${drafts.size} checks. Please try the rest again."
+                        break
+                    }
+                    saved++
+                }
+            } finally {
+                mutableIsSaving.value = false
+                saveJob = null
+                onResult(saved)
+            }
+        }
+    }
+
     fun syncMedicalRecordLog(
         draft: LogDraft,
         onSuccess: () -> Unit = {}

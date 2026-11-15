@@ -28,18 +28,26 @@ export function extractBreedWeightRanges(
       const metric = weight && typeof weight.metric === "string"
         ? weight.metric
         : "";
-      const match = metric.match(/^\s*(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)\s*$/);
+      const match = metric.match(
+        /^\s*(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)\s*$/,
+      );
       if (!match) {
         return [];
       }
 
       const minimumKg = Number(match[1]);
       const maximumKg = Number(match[2]);
-      if (!Number.isFinite(minimumKg) || !Number.isFinite(maximumKg) || maximumKg < minimumKg) {
+      if (
+        !Number.isFinite(minimumKg) || !Number.isFinite(maximumKg) ||
+        maximumKg < minimumKg
+      ) {
         return [];
       }
 
-      return [[value.name.trim(), { minimum_kg: minimumKg, maximum_kg: maximumKg }]];
+      return [[value.name.trim(), {
+        minimum_kg: minimumKg,
+        maximum_kg: maximumKg,
+      }]];
     }),
   );
 }

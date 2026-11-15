@@ -3,6 +3,8 @@ package com.thesis.fursight.feature.pets.presentation.components
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -42,5 +44,22 @@ class ReproductiveStatusSelectorTest {
         assertEquals(ReproductiveStatus.INTACT, chosen)
         composeRule.onNodeWithText("Intact").performClick()
         composeRule.runOnIdle { assertNull(chosen) }
+    }
+
+    @Test
+    fun test_a_male_pet_cannot_be_spayed_and_a_female_cannot_be_neutered() {
+        var sex by mutableStateOf("Male")
+        composeRule.setContent {
+            AppTheme { ReproductiveStatusSelector(selected = null, onSelect = {}, sex = sex) }
+        }
+
+        composeRule.onNodeWithText("Spayed").assertIsNotEnabled()
+        composeRule.onNodeWithText("Neutered").assertIsEnabled()
+        composeRule.onNodeWithText("Intact").assertIsEnabled()
+
+        sex = "Female"
+        composeRule.onNodeWithText("Spayed").assertIsEnabled()
+        composeRule.onNodeWithText("Neutered").assertIsNotEnabled()
+        composeRule.onNodeWithText("Intact").assertIsEnabled()
     }
 }

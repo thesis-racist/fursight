@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.thesis.fursight.core.common.permission.FirstRunPermissionRequest
 import com.thesis.fursight.core.ui.theme.AppTheme
 import com.thesis.fursight.core.ui.theme.ThemeViewModel
 import com.thesis.fursight.feature.auth.presentation.screen.AccountPickerScreen
@@ -127,6 +128,12 @@ fun AppRoot(
     val profileError =
         profileVm.state.collectAsState().value.errorMessage
     val isLoading = authVm.isLoading.collectAsState().value
+
+    // A newly installed app asks for notifications, location and camera in Android's own
+    // prompts right at launch. Null means the saved answer has not loaded yet.
+    if (profileVm.permissionSetupDone.collectAsState().value == false) {
+        FirstRunPermissionRequest(onFinished = profileVm::markPermissionSetupDone)
+    }
     val emailAuthStep =
         authVm.emailAuthStep.collectAsState().value
     val pendingEmailForOtp =
