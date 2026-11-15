@@ -37,6 +37,23 @@ class CalendarAgendaTest {
     }
 
     @Test
+    fun `daily checks use the picker words, not raw codes`() {
+        val logs = listOf(
+            LogEntry("a", "pet-1", today, LogType.APPETITE, "VERY_GOOD", 5.0, null, "Very good", 300L),
+            LogEntry("b", "pet-1", today, LogType.APPETITE, "GOOD", 4.0, null,
+                "Very good • Finished the bowl", 200L),
+            LogEntry("c", "pet-1", today, LogType.ENERGY, "JOY", null, null, "😄 Happy (dog)", 100L)
+        )
+
+        val agenda = agendaForDate(today, setOf("pet-1"), logs, emptyList())
+
+        assertEquals(listOf("Appetite excellent", "Appetite very good", "Energy happy"),
+            agenda.map { it.title })
+        assertEquals("Health log", agenda[0].detail)
+        assertEquals("Very good • Finished the bowl", agenda[1].detail)
+    }
+
+    @Test
     fun `care marker stays on the due date rather than record date`() {
         val due = today.plusDays(5)
         val care = listOf(CalendarCareItem("care-1", "pet-1", "Vet visit", "VET_VISIT", due))

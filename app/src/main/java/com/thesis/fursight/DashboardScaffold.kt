@@ -1,5 +1,9 @@
 package com.thesis.fursight
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.thesis.fursight.core.common.permission.permissionBlocked
+import com.thesis.fursight.core.common.permission.openNotificationSettings
+import com.thesis.fursight.core.common.permission.notificationsAllowed
 import android.Manifest
 import android.net.ConnectivityManager
 import android.net.Network
@@ -7,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -56,11 +61,17 @@ import com.thesis.fursight.core.model.BreedWeightRange
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
 import com.thesis.fursight.feature.calendar.presentation.screen.CalendarScreen
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarCareItem
+import com.thesis.fursight.feature.calendar.presentation.viewmodel.CalendarCareViewModel
 import com.thesis.fursight.feature.chatbot.presentation.screen.ChatbotScreen
 import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
 import com.thesis.fursight.feature.dashboard.presentation.components.AllPetCareScreen
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
+import com.thesis.fursight.feature.dashboard.presentation.state.careStreak
+import com.thesis.fursight.feature.dashboard.presentation.state.dailyChecksLogged
+import com.thesis.fursight.feature.dashboard.presentation.state.STREAK_MIN_CHECKS
+import com.thesis.fursight.feature.notifications.domain.model.NotificationKind
+import com.thesis.fursight.feature.notifications.presentation.state.InboxStreak
 import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowPetsSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
@@ -181,19 +192,44 @@ internal fun DashboardScaffold(
     val isLogsListLoading by logsVm.isListLoading.collectAsState()
     val isLogSaving by logsVm.isSaving.collectAsState()
     val careVm: HomeCareViewModel = koinViewModel()
+    val calendarCareVm: CalendarCareViewModel = koinViewModel()
+    val isRemovingCare by calendarCareVm.isSaving.collectAsState()
+    val removeCareError by calendarCareVm.errorMessage.collectAsState()
     val notificationsVm: NotificationsViewModel = koinViewModel()
     val notifications by notificationsVm.items.collectAsState()
     val notificationsLoading by notificationsVm.isLoading.collectAsState()
     val notificationsError by notificationsVm.error.collectAsState()
     val savedPreferences by profileVm.preferences.collectAsState()
+    // What the phone itself allows; the Profile switch shows this together with the in-app
+    // choice, so it can never say "on" while Android is blocking notifications.
+    var phoneAllowsNotifications by remember { mutableStateOf(notificationsAllowed(context)) }
+    var notificationsBlockedByPhone by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(savedPreferences.notificationsEnabled) {
+        val allowedNow = notificationsAllowed(context)
+        // Allowed while away (the first-launch prompt or the phone's settings): register now.
+        if (allowedNow && !phoneAllowsNotifications && savedPreferences.notificationsEnabled) {
+            notificationsVm.registerPushIfAllowed()
+        }
+        phoneAllowsNotifications = allowedNow
+        onPauseOrDispose { }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        phoneAllowsNotifications = notificationsAllowed(context)
         if (granted && savedPreferences.notificationsEnabled) notificationsVm.registerPushIfAllowed()
+        if (!granted && Build.VERSION.SDK_INT >= 33) {
+            notificationsBlockedByPhone = permissionBlocked(context, Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     LaunchedEffect(Unit) {
         hasLoadTimedOut = false
+        // Register this phone for push on every start when notifications are allowed, so
+        // reminders work without first tapping the bell (and on Android 12 and older too).
+        launch {
+            if (profileVm.loadPreferences().notificationsEnabled) notificationsVm.registerPushIfAllowed()
+        }
         launch {
             petsVm.loadPets()
             logsVm.loadLogs()
@@ -252,6 +288,8 @@ internal fun DashboardScaffold(
     var vaccinationInitialNote by rememberSaveable { mutableStateOf("") }
     var vaccinationRespondsToId by rememberSaveable { mutableStateOf<String?>(null) }
     var passportLogType by rememberSaveable { mutableStateOf(LogType.VACCINE) }
+    var calendarFocusPetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var calendarFocusDateText by rememberSaveable { mutableStateOf<String?>(null) }
 
     val today by produceState(initialValue = LocalDate.now()) {
         while (true) {
@@ -269,6 +307,13 @@ internal fun DashboardScaffold(
     )
     val careCards = remember(petsState.pets, logs, upcomingCare, today, weightRangeForPet) {
         prioritizePetsForCare(petsState.pets, logs, today, upcomingCare, weightRangeForPet)
+    }
+    val careStreakDays = remember(petsState.pets, logs, today) { careStreak(petsState.pets, logs, today) }
+    val inboxStreak = remember(petsState.pets, logs, today, careStreakDays) {
+        val petsLeft = petsState.pets.filter { dailyChecksLogged(it.id, today, logs) < STREAK_MIN_CHECKS }
+        if (petsState.pets.isEmpty()) null
+        // careStreak already includes today once it counts; the card shows the streak before today otherwise.
+        else InboxStreak(careStreakDays, petsLeft.map { it.name }, petsLeft.firstOrNull()?.id)
     }
     val calendarCare = remember(upcomingCare) {
         upcomingCare.map { item ->
@@ -305,20 +350,52 @@ internal fun DashboardScaffold(
             notifications = notifications,
             isLoading = notificationsLoading,
             error = notificationsError,
+            streak = inboxStreak,
+            pets = petsState.pets,
             onBack = { route = DashboardRoute.Main },
             onRefresh = notificationsVm::refresh,
-            onRead = notificationsVm::markRead,
-            onReadAll = notificationsVm::markAllRead
+            onOpen = { notification ->
+                if (!notification.isRead) notificationsVm.markRead(notification.id)
+                val petId = notification.petId?.takeIf { id -> petsState.pets.any { it.id == id } }
+                when (notification.kind) {
+                    NotificationKind.CARE_DATE -> {
+                        calendarFocusPetId = petId
+                        calendarFocusDateText = notification.dueOn?.toString()
+                        openPetLogsId = null
+                        tab = BottomTab.Calendar
+                        route = DashboardRoute.Main
+                    }
+                    NotificationKind.STREAK, NotificationKind.DAILY_CHECK -> if (petId != null) {
+                        petsVm.selectPet(petId)
+                        openPetLogsId = petId
+                        tab = BottomTab.Home
+                        route = DashboardRoute.Main
+                    }
+                    NotificationKind.ACCOUNT, NotificationKind.OTHER -> Unit
+                }
+            },
+            onDismiss = { ids -> notificationsVm.dismiss(ids) },
+            onMarkRead = { ids -> notificationsVm.markRead(ids) },
+            onReadAll = notificationsVm::markAllRead,
+            onKeepStreak = { petId ->
+                petsVm.selectPet(petId)
+                openPetLogsId = petId
+                tab = BottomTab.Home
+                route = DashboardRoute.Main
+            }
         )
 
         DashboardRoute.Profile -> {
+            // The phone's Back returns to Home instead of closing the app. ProfileScreen's own
+            // handler (unsaved name) is registered later, so it still wins while it is enabled.
+            BackHandler { route = DashboardRoute.Main }
             val hasPassword by authVm.hasPassword.collectAsState()
             val hasGoogleIdentity = authVm.isGoogleUser()
 
             ProfileScreen(
                 userProfile = userProfile,
                 currentTheme = currentTheme,
-                notificationsEnabled = savedPreferences.notificationsEnabled,
+                notificationsEnabled = savedPreferences.notificationsEnabled && phoneAllowsNotifications,
                 remindersEnabled = savedPreferences.remindersEnabled,
                 aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
                 errorMessage = profileState.errorMessage,
@@ -338,8 +415,14 @@ internal fun DashboardScaffold(
                             notificationsEnabled = enabled
                         )
                     )
-                    if (enabled && Build.VERSION.SDK_INT >= 33) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    if (enabled && !phoneAllowsNotifications) {
+                        // Ask Android when it still can; once it is blocked (or on Android 12
+                        // and older), the phone's settings are the only way to turn it on.
+                        if (Build.VERSION.SDK_INT >= 33 && !notificationsBlockedByPhone) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            openNotificationSettings(context)
+                        }
                     }
                 },
                 onRemindersChange = { enabled ->
@@ -416,6 +499,8 @@ internal fun DashboardScaffold(
         }
 
         DashboardRoute.AllPets -> {
+            // The phone's Back returns to Home instead of closing the app.
+            BackHandler { route = DashboardRoute.Main }
             AllPetCareScreen(
                 cards = careCards,
                 onBack = { route = DashboardRoute.Main },
@@ -500,7 +585,8 @@ internal fun DashboardScaffold(
                         },
                         onProfileClick = {
                             route = DashboardRoute.Profile
-                        }
+                        },
+                        streakDays = careStreakDays.takeIf { petsState.pets.isNotEmpty() }
                     )
                 },
                 bottomBar = {
@@ -538,6 +624,7 @@ internal fun DashboardScaffold(
                                 onSelectPet = petsVm::selectPet,
                             onUpdatePet = petsVm::updatePet,
                             onAddLog = logsVm::addLog,
+                            onAddLogs = logsVm::addLogs,
                             onUpdateLog = logsVm::updateLog,
                             onDeleteLog = logsVm::deleteLog,
                             onLogsRefresh = logsVm::loadLogs,
@@ -562,7 +649,25 @@ internal fun DashboardScaffold(
                             onOpenPetLogs = { openPetLogsId = it },
                             onClosePetLogs = { openPetLogsId = null },
                             today = today,
-                            careVm = careVm
+                            careVm = careVm,
+                            onOpenCalendar = { petId, date ->
+                                calendarFocusPetId = petId
+                                calendarFocusDateText = date?.toString()
+                                openPetLogsId = null
+                                tab = BottomTab.Calendar
+                            },
+                            // The Calendar's remove rule (calendar-only entries are deleted,
+                            // Passport records and records with photos only lose the date),
+                            // then Home's care list refreshes so every screen agrees.
+                            isRemovingCare = isRemovingCare,
+                            removeCareError = removeCareError,
+                            onClearRemoveCareError = calendarCareVm::clearError,
+                            onRemoveScheduledCare = { care, onRemoved ->
+                                calendarCareVm.remove(care.id, care.recordType) {
+                                    careVm.refresh()
+                                    onRemoved()
+                                }
+                            }
                         )
 
                         BottomTab.Calendar -> CalendarScreen(
@@ -574,7 +679,13 @@ internal fun DashboardScaffold(
                             onAddNote = logsVm::addLog,
                             onCareSaved = careVm::refresh,
                             onGoManage = { tab = BottomTab.Pets },
-                            isLoading = showPetsSkeleton
+                            isLoading = showPetsSkeleton,
+                            focusPetId = calendarFocusPetId,
+                            focusDate = calendarFocusDateText?.let(LocalDate::parse),
+                            onFocusConsumed = {
+                                calendarFocusPetId = null
+                                calendarFocusDateText = null
+                            }
                         )
 
                         BottomTab.Pets -> ManagePetsScreen(

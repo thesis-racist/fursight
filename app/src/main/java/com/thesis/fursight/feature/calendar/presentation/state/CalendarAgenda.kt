@@ -2,6 +2,8 @@ package com.thesis.fursight.feature.calendar.presentation.state
 
 import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
+import com.thesis.fursight.core.ui.logging.dailyCheckLabel
+import com.thesis.fursight.core.ui.logging.isSavedCheckLabel
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -53,7 +55,8 @@ internal fun agendaForDate(
                 else log.type.displayTitle(log)
             val detail = log.note.trim().takeIf { it.isNotBlank() &&
                 !it.equals(title, ignoreCase = true) &&
-                !it.replace(":", "").equals(title, ignoreCase = true) }
+                !it.replace(":", "").equals(title, ignoreCase = true) &&
+                !isSavedCheckLabel(log.type, log.categoryCode, it) }
             CalendarAgendaItem(
                 id = "log:${log.id}", petId = log.petId,
                 title = title,
@@ -72,14 +75,20 @@ internal fun agendaForDate(
     return orderedCare + orderedLogs
 }
 
+// Daily checks use the picker's own words ("Appetite excellent", "Energy happy"), never raw codes.
 private fun LogType.displayTitle(log: LogEntry): String = when (this) {
-    LogType.APPETITE -> "Appetite ${log.categoryCode?.lowercase()?.replace('_', ' ') ?: "update"}"
-    LogType.STOOL -> "Stool ${log.categoryCode?.lowercase()?.replace('_', ' ') ?: "update"}"
-    LogType.ENERGY -> "Energy ${log.categoryCode?.lowercase()?.replace('_', ' ') ?: "update"}"
+    LogType.APPETITE, LogType.STOOL, LogType.ENERGY ->
+        "${dailyCheckTitle()} ${dailyCheckLabel(this, log.categoryCode)?.lowercase() ?: "update"}"
     LogType.WEIGHT -> "Weight ${log.numericValue?.let { "· $it kg" } ?: "update"}"
     LogType.VACCINE -> "Vaccination logged"
     LogType.DEWORM -> "Deworming logged"
     LogType.NOTES -> "Note"
+}
+
+private fun LogType.dailyCheckTitle(): String = when (this) {
+    LogType.APPETITE -> "Appetite"
+    LogType.STOOL -> "Stool"
+    else -> "Energy"
 }
 
 internal fun markersByDate(

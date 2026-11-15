@@ -2,6 +2,7 @@ package com.thesis.fursight.core.ui.logging.quicklog
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,8 @@ import com.thesis.fursight.core.model.Pet
 internal fun EmotionSwipeSelector(
     pet: Pet,
     selectedEmotion: PetEmotion,
-    onSelectedEmotion: (PetEmotion) -> Unit
+    onSelectedEmotion: (PetEmotion) -> Unit,
+    onPick: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val emotions = PetEmotion.entries
@@ -49,7 +51,10 @@ internal fun EmotionSwipeSelector(
 
     LaunchedEffect(pagerState.currentPage) {
         val emotion = emotions.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
-        if (emotion != selectedEmotion) onSelectedEmotion(emotion)
+        if (emotion != selectedEmotion) {
+            onSelectedEmotion(emotion)
+            onPick()
+        }
     }
 
     Column(
@@ -65,6 +70,10 @@ internal fun EmotionSwipeSelector(
                 pet = pet,
                 emotion = emotion,
                 modifier = Modifier
+                    .clickable(onClickLabel = "Choose ${emotion.label}") {
+                        onSelectedEmotion(emotion)
+                        onPick()
+                    }
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp)
             )
@@ -94,7 +103,7 @@ internal fun EmotionSwipeSelector(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Swipe left or right to choose emotion",
+            text = "Swipe to find the mood, then tap the card to choose it",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant
         )

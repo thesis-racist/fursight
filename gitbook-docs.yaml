@@ -1,0 +1,11 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+site:
+  title: FurSight
+  structure:
+    - type: space
+      key: space-user-manual
+      title: User Manual
+      path: user-manual
+      default: true
+      content:
+        directory: ./docs/user-manual

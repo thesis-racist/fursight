@@ -1,0 +1,3 @@
+# Deno fmt expects LF; keep Edge Function sources LF on Windows checkouts too.
+supabase/functions/**/*.ts text eol=lf
+supabase/functions/**/*.json text eol=lf

@@ -27,7 +27,9 @@ export function matchPetNameIds(
     }
 
     const pattern = new RegExp(
-      `(^|[^\\p{L}\\p{N}])${escapeRegExp(name.toLowerCase())}($|[^\\p{L}\\p{N}])`,
+      `(^|[^\\p{L}\\p{N}])${
+        escapeRegExp(name.toLowerCase())
+      }($|[^\\p{L}\\p{N}])`,
       "u",
     );
 

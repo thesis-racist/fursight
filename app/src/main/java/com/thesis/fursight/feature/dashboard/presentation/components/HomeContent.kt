@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -20,14 +21,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
+import com.thesis.fursight.feature.dashboard.presentation.state.CareBadge
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
+import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestKind
+import com.thesis.fursight.feature.dashboard.presentation.state.OwnerCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
+import com.thesis.fursight.feature.dashboard.presentation.state.SHOW_SCORE_CARDS
 import java.time.LocalDate
 
 @Composable
@@ -40,15 +46,29 @@ internal fun HomeContent(
     onGoManage: () -> Unit,
     onOpenAi: () -> Unit,
     onViewAll: () -> Unit,
-    onPetSelected: (PetCareCardState) -> Unit
+    onPetSelected: (PetCareCardState) -> Unit,
+    moodByPetId: Map<String, PetMoodState> = emptyMap(),
+    ownerCare: OwnerCareScore? = null,
+    badges: Set<CareBadge> = emptySet(),
+    onQuestAction: (CareQuest) -> Unit = {},
+    focusedPetId: String? = null,
+    onFocusedPetChange: (String) -> Unit = {},
+    /** Each increment scrolls Home back to the carousel (a concern reminder was tapped). */
+    scrollToCarouselRequest: Int = 0,
+    cardExtras: PetCardExtras = PetCardExtras()
 ) {
     val colors = MaterialTheme.colorScheme
     val backgroundBrush = Brush.verticalGradient(
         listOf(colors.background, colors.surfaceContainerLowest, colors.background)
     )
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToCarouselRequest) {
+        if (scrollToCarouselRequest > 0) listState.animateScrollToItem(0)
+    }
     Box(modifier = Modifier.fillMaxSize().background(backgroundBrush)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -57,18 +77,33 @@ internal fun HomeContent(
                     cards = cards,
                     onPetSelected = onPetSelected,
                     onViewAll = onViewAll,
-                    onAddPet = onGoManage
+                    onAddPet = onGoManage,
+                    moodByPetId = moodByPetId,
+                    focusedPetId = focusedPetId,
+                    onFocusedPetChange = onFocusedPetChange,
+                    extras = cardExtras
                 )
             }
+            // What to do next comes before how well it has been going.
             if (cards.isNotEmpty()) {
                 item(key = "care_quests") {
                     CareQuestCard(
                         quests = quests,
                         petPhotos = cards.associate { it.pet.id to it.pet.imageUri },
-                        onTrackCount = cards.count { it.priority == CarePriority.ON_TRACK },
                         today = today,
                         isLoading = isCareLoading,
-                        hasError = hasCareError
+                        hasError = hasCareError,
+                        onQuestAction = onQuestAction
+                    )
+                }
+            }
+            if (SHOW_SCORE_CARDS && ownerCare != null && cards.isNotEmpty()) {
+                item(key = "care_trophy") {
+                    CareTrophyCard(
+                        owner = ownerCare,
+                        badges = badges,
+                        pets = cards.map { it.pet },
+                        nextStep = quests.firstOrNull { it.kind == CareQuestKind.DAILY_CHECKS }
                     )
                 }
             }

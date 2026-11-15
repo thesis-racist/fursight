@@ -1,5 +1,14 @@
 package com.thesis.fursight.feature.dashboard.presentation.components
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,13 +56,20 @@ import coil.compose.AsyncImage
 import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetCardBrief
+import com.thesis.fursight.feature.dashboard.presentation.state.TodayChecks
 
 @Composable
 internal fun PetCareCarousel(
     cards: List<PetCareCardState>,
     onPetSelected: (PetCareCardState) -> Unit,
     onViewAll: () -> Unit,
-    onAddPet: () -> Unit
+    onAddPet: () -> Unit,
+    moodByPetId: Map<String, PetMoodState> = emptyMap(),
+    focusedPetId: String? = null,
+    onFocusedPetChange: (String) -> Unit = {},
+    extras: PetCardExtras = PetCardExtras()
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -62,17 +77,20 @@ internal fun PetCareCarousel(
         if (cards.isEmpty()) {
             EmptyPetCareCard(onAddPet = onAddPet)
         } else {
-            val cardIds = cards.map { it.pet.id }
-            var currentIndex by rememberSaveable(cardIds) { mutableIntStateOf(0) }
-            var hasSwiped by rememberSaveable(cardIds) { mutableStateOf(false) }
+            // The carousel remembers the pet, not the position: when the state order changes
+            // (for example right after logging), it stays on the same pet.
+            val currentIndex = carouselIndexFor(cards, focusedPetId)
+            var hasSwiped by rememberSaveable { mutableStateOf(false) }
             StackedPetCards(
                 cards = cards,
                 currentIndex = currentIndex,
                 onIndexChange = {
                     if (it != currentIndex) hasSwiped = true
-                    currentIndex = it
+                    cards.getOrNull(it)?.let { card -> onFocusedPetChange(card.pet.id) }
                 },
-                onPetSelected = onPetSelected
+                onPetSelected = onPetSelected,
+                moodByPetId = moodByPetId,
+                extras = extras
             )
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (cards.size > 1) {
@@ -95,7 +113,7 @@ internal fun PetCareCarousel(
                                         .padding(horizontal = 3.dp)
                                         .size(if (active) 9.dp else 7.dp)
                                         .background(
-                                            if (active) colors.primary else colors.outlineVariant,
+                                            petStateAccent(cards[index]).copy(alpha = if (active) 1f else 0.45f),
                                             CircleShape
                                         )
                                 )
@@ -130,20 +148,32 @@ internal fun PetCareCard(
     card: PetCareCardState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    mood: PetMoodState? = null,
+    brief: PetCardBrief? = null,
+    checks: TodayChecks? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = careAccent(card.priority)
+    val accent by animateColorAsState(petStateAccent(card), tween(600), label = "Pet state")
     val hasPhoto = !card.pet.imageUri.isNullOrBlank()
     val headlineColor = if (hasPhoto) FursightTheme.colors.onImage else colors.onSurface
     val detailColor = if (hasPhoto) FursightTheme.colors.onImage.copy(alpha = 0.9f) else colors.onSurfaceVariant
-    val isAttentionCue = card.priority != CarePriority.ON_TRACK
+    val isAttentionCue = card.isAttentionCue
+    val faceState = card.health?.moodState() ?: mood
     val pulse = careHintPulseState(enabled && isAttentionCue)
+    // The whole card is the button (owner decision, 2026-11-13): it sinks slightly while
+    // pressed, so it feels tappable without a separate button covering the photo.
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(140), label = "Card press")
 
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(306.dp)
+        interactionSource = interaction,
+        modifier = modifier.fillMaxWidth().height(320.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .semantics { onClick(label = "Open ${card.pet.name}'s profile") { onClick(); true } }
             .drawWithContent {
                 drawContent()
                 val inset = 2.dp.toPx()
@@ -180,12 +210,13 @@ internal fun PetCareCard(
                 )
                 Box(
                     modifier = Modifier.fillMaxSize().background(
+                        // Photo first: only a light shade at the top (for the chip and ring)
+                        // and at the very bottom (for the slim strip); the middle stays clear.
                         Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.08f),
-                                Color.Black.copy(alpha = 0.04f),
-                                FursightTheme.colors.imageScrim.copy(alpha = 0.88f)
-                            )
+                            0f to Color.Black.copy(alpha = 0.12f),
+                            0.25f to Color.Transparent,
+                            0.62f to Color.Transparent,
+                            1f to FursightTheme.colors.imageScrim.copy(alpha = 0.55f)
                         )
                     )
                 )
@@ -210,6 +241,10 @@ internal fun PetCareCard(
                 modifier = Modifier.fillMaxSize().padding(18.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) {
                 Surface(
                     modifier = Modifier.drawWithContent {
                         drawContent()
@@ -239,7 +274,7 @@ internal fun PetCareCard(
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            card.priority.sectionTitle,
+                            card.statusTitle,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = accent,
@@ -247,55 +282,26 @@ internal fun PetCareCard(
                         )
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column {
-                        Text(
-                            card.pet.name,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = headlineColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            card.pet.breed,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = detailColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        card.headline,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = headlineColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        card.detail,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = detailColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Button(
-                        onClick = onClick,
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(
-                            if (card.priority == CarePriority.ATTENTION) "Review & update"
-                            else "View " + card.pet.name + "'s logs",
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+                    Spacer(modifier = Modifier.weight(1f))
+                    faceState?.let { state ->
+                        Surface(shape = CircleShape, color = colors.surface.copy(alpha = 0.96f)) {
+                            PetMoodFace(
+                                state = state,
+                                modifier = Modifier.padding(3.dp),
+                                color = if (card.health != null) accent else moodColor(state.mood)
+                            )
+                        }
                     }
                 }
+                PetCardInfo(
+                    card = card,
+                    brief = brief,
+                    checks = checks,
+                    accent = accent,
+                    onPhoto = hasPhoto,
+                    textColor = headlineColor,
+                    subtleColor = detailColor
+                )
             }
         }
     }
@@ -348,7 +354,7 @@ private fun EmptyPetCareCard(onAddPet: () -> Unit) {
 }
 
 @Composable
-internal fun careAccent(priority: CarePriority): Color {
+internal fun carePriorityAccent(priority: CarePriority): Color {
     val status = FursightTheme.colors
     return when (priority) {
         CarePriority.ATTENTION -> status.attention
@@ -357,3 +363,24 @@ internal fun careAccent(priority: CarePriority): Color {
         CarePriority.ON_TRACK -> MaterialTheme.colorScheme.primary
     }
 }
+
+/**
+ * Pet state accents follow the categorical state so an overridden Observe/Urgent state cannot look
+ * healthy because its continuous tone is still high. Tone remains the ring progress and wellness
+ * history colour. Cards without a tone fall back to their care priority.
+ */
+@Composable
+internal fun petStateAccent(card: PetCareCardState): Color = card.health?.let { health ->
+    petStateColor(health.state)
+} ?: when {
+    card.priority == CarePriority.ATTENTION && !card.isUrgent -> FursightTheme.colors.warning
+    else -> carePriorityAccent(card.priority)
+}
+
+/** Only states that ask the owner to look pulse; a pet that is simply unlogged stays calm. */
+internal val PetCareCardState.isAttentionCue: Boolean
+    get() = health?.state?.needsLook ?: (priority != CarePriority.ON_TRACK)
+
+/** The carousel position of [focusedPetId], or the first card when it is unknown or gone. */
+internal fun carouselIndexFor(cards: List<PetCareCardState>, focusedPetId: String?): Int =
+    cards.indexOfFirst { it.pet.id == focusedPetId }.takeIf { it >= 0 } ?: 0

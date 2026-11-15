@@ -195,6 +195,42 @@ class LogsViewModelTest {
         }
 
     @Test
+    fun `should save every daily check in one batch`() =
+        runTest {
+            val drafts = listOf("first", "second", "third").map { draft.copy(note = it) }
+            drafts.forEach { coEvery { repository.addLog(it) } returns Result.success(testLog()) }
+            val viewModel = LogsViewModel(repository)
+            var saved = -1
+
+            viewModel.addLogs(drafts) { saved = it }
+            advanceUntilIdle()
+
+            assertEquals(3, saved)
+            drafts.forEach { coVerify(exactly = 1) { repository.addLog(it) } }
+            assertFalse(viewModel.isSaving.value)
+            assertNull(viewModel.errorMessage.value)
+        }
+
+    @Test
+    fun `should stop a batch at the first failure and report what was saved`() =
+        runTest {
+            val first = draft.copy(note = "first")
+            val second = draft.copy(note = "second")
+            val third = draft.copy(note = "third")
+            coEvery { repository.addLog(first) } returns Result.success(testLog())
+            coEvery { repository.addLog(second) } returns Result.failure(IllegalStateException("offline"))
+            val viewModel = LogsViewModel(repository)
+            var saved = -1
+
+            viewModel.addLogs(listOf(first, second, third)) { saved = it }
+            advanceUntilIdle()
+
+            assertEquals(1, saved)
+            coVerify(exactly = 0) { repository.addLog(third) }
+            assertEquals("Saved 1 of 3 checks. Please try the rest again.", viewModel.errorMessage.value)
+        }
+
+    @Test
     fun `should delegate update and delete`() =
         runTest {
             val log = testLog()

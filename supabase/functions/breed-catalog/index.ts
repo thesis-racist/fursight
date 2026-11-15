@@ -95,8 +95,12 @@ Deno.serve(async (request) => {
     fetchBreedData(CAT_BREEDS_URL, catApiKey),
   ]);
 
-  const dogs = dogsResult.status === "fulfilled" ? dogsResult.value.names : null;
-  const cats = catsResult.status === "fulfilled" ? catsResult.value.names : null;
+  const dogs = dogsResult.status === "fulfilled"
+    ? dogsResult.value.names
+    : null;
+  const cats = catsResult.status === "fulfilled"
+    ? catsResult.value.names
+    : null;
   const dogWeightRanges = dogsResult.status === "fulfilled"
     ? dogsResult.value.weightRanges
     : {};

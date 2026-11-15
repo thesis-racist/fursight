@@ -30,7 +30,7 @@ internal data class StoolUiModel(
 internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion) {
     PetEmotion.JOY -> EmotionUiModel(
         emotion = emotion,
-        title = "Joy",
+        title = "Happy",
         description = "Playful, relaxed, and feeling good.",
         accent = Color(0xFFFFC857)
     )
@@ -48,21 +48,21 @@ internal fun emotionUiModel(emotion: PetEmotion): EmotionUiModel = when (emotion
     )
     PetEmotion.ANGER -> EmotionUiModel(
         emotion = emotion,
-        title = "Anger",
+        title = "Angry",
         description = "Irritated, defensive, or tense.",
         accent = Color(0xFFE57373)
     )
     PetEmotion.ANXIETY -> EmotionUiModel(
         emotion = emotion,
-        title = "Anxiety",
+        title = "Anxious",
         description = "Restless, worried, or stressed.",
         accent = Color(0xFF9FA8DA)
     )
-    PetEmotion.LOVE -> EmotionUiModel(
+    PetEmotion.LETHARGIC -> EmotionUiModel(
         emotion = emotion,
-        title = "Love",
-        description = "Clingy, sweet, and seeking comfort.",
-        accent = Color(0xFFF48FB1)
+        title = "Tired",
+        description = "Sluggish, sleepy, or low on energy.",
+        accent = Color(0xFF8C9BB8)
     )
 }
 
@@ -87,13 +87,13 @@ internal fun appetiteUiModel(level: AppetiteLevel): AppetiteUiModel = when (leve
     )
     AppetiteLevel.GOOD -> AppetiteUiModel(
         level = level,
-        title = "Good",
+        title = AppetiteLevel.GOOD.label,
         subtitle = "Ate well without concern",
         iconRes = R.drawable.ic_appetite_good
     )
     AppetiteLevel.VERY_GOOD -> AppetiteUiModel(
         level = level,
-        title = "Very good",
+        title = AppetiteLevel.VERY_GOOD.label,
         subtitle = "Strong appetite today",
         iconRes = R.drawable.ic_appetite_very_good
     )
@@ -156,20 +156,20 @@ internal fun emotionImageRes(
     return when (species) {
         Species.CAT -> when (emotion) {
             PetEmotion.JOY -> R.drawable.cat_joy
-            PetEmotion.LOVE -> R.drawable.cat_love
             PetEmotion.FEAR -> R.drawable.cat_sad
             PetEmotion.ANXIETY -> R.drawable.cat_anxiety
             PetEmotion.ENERGETIC -> R.drawable.cat_energetic
             PetEmotion.ANGER -> R.drawable.cat_anger
+            PetEmotion.LETHARGIC -> R.drawable.cat_tired
         }
 
         Species.DOG -> when (emotion) {
             PetEmotion.JOY -> R.drawable.dog_joy
-            PetEmotion.LOVE -> R.drawable.dog_love
             PetEmotion.FEAR -> R.drawable.dog_sad
             PetEmotion.ANXIETY -> R.drawable.dog_anxiety
             PetEmotion.ENERGETIC -> R.drawable.dog_energetic
             PetEmotion.ANGER -> R.drawable.dog_anger
+            PetEmotion.LETHARGIC -> R.drawable.dog_tired
         }
     }
 }

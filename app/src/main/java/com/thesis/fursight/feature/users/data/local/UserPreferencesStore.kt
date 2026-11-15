@@ -17,6 +17,7 @@ private object UserPreferencesKeys {
     val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
     val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
     val AI_SUGGESTIONS_ENABLED = booleanPreferencesKey("ai_suggestions_enabled")
+    val PERMISSION_SETUP_DONE = booleanPreferencesKey("permission_setup_done")
 }
 
 class UserPreferencesStore(
@@ -42,6 +43,21 @@ class UserPreferencesStore(
                 preferences.remindersEnabled
             prefs[UserPreferencesKeys.AI_SUGGESTIONS_ENABLED] =
                 preferences.aiSuggestionsEnabled
+        }
+    }
+
+    /**
+     * Whether this phone already saw the one-time "Set up FurSight" permission sheet. Kept per
+     * device (not per account) because the permissions themselves belong to the phone.
+     */
+    val permissionSetupDone: Flow<Boolean> =
+        context.userPreferencesDataStore.data.map { prefs ->
+            prefs[UserPreferencesKeys.PERMISSION_SETUP_DONE] ?: false
+        }
+
+    suspend fun markPermissionSetupDone() {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[UserPreferencesKeys.PERMISSION_SETUP_DONE] = true
         }
     }
 }

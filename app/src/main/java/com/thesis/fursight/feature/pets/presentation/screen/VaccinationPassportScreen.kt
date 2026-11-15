@@ -111,6 +111,11 @@ import com.thesis.fursight.feature.pets.presentation.state.statusFor
 import com.thesis.fursight.feature.pets.presentation.state.dewormingHistory
 import com.thesis.fursight.feature.pets.presentation.state.DewormingHistoryItem
 import com.thesis.fursight.feature.pets.presentation.viewmodel.VaccinationViewModel
+import com.thesis.fursight.feature.pets.presentation.viewmodel.HealthPassportViewModel
+import com.thesis.fursight.feature.pets.presentation.components.HealthHistoryPage
+import com.thesis.fursight.feature.pets.presentation.components.SpecialConditionsPage
+import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.Favorite
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -132,9 +137,16 @@ fun VaccinationPassportScreen(
     startOnDeworming: Boolean = false,
     onRecordUpdated: (VaccinationRecord) -> Unit = {},
     onRecordDeleted: (VaccinationRecord) -> Unit = {},
-    viewModel: VaccinationViewModel = koinViewModel()
+    viewModel: VaccinationViewModel = koinViewModel(),
+    healthViewModel: HealthPassportViewModel = koinViewModel()
 ) {
     val colors = MaterialTheme.colorScheme
+    val healthRecords by healthViewModel.records.collectAsState()
+    val conditions by healthViewModel.conditions.collectAsState()
+    val healthLoading by healthViewModel.isLoading.collectAsState()
+    val healthSaving by healthViewModel.isSaving.collectAsState()
+    val healthError by healthViewModel.errorMessage.collectAsState()
+    LaunchedEffect(pet.id) { healthViewModel.load(pet.id) }
     val records by viewModel.records.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
@@ -306,6 +318,31 @@ fun VaccinationPassportScreen(
                             onRetry = { viewModel.load(pet.id) },
                             hasError = error != null
                         )
+                        PassportSection.HISTORY -> HealthHistoryPage(
+                            pet = pet,
+                            records = healthRecords,
+                            isLoading = healthLoading,
+                            isSaving = healthSaving,
+                            errorMessage = healthError,
+                            onRetry = { healthViewModel.load(pet.id) },
+                            onSave = { record, isNew, onSaved -> healthViewModel.saveRecord(record, isNew) { onSaved() } },
+                            onDelete = { record, onDeleted -> healthViewModel.deleteRecord(record, onDeleted) },
+                            onAddPhoto = healthViewModel::addPhoto,
+                            onDeletePhoto = healthViewModel::deleteAttachment,
+                            loadPhotoUrl = healthViewModel::attachmentUrl,
+                            onClearError = healthViewModel::clearError
+                        )
+                        PassportSection.CONDITIONS -> SpecialConditionsPage(
+                            pet = pet,
+                            conditions = conditions,
+                            isLoading = healthLoading,
+                            isSaving = healthSaving,
+                            errorMessage = healthError,
+                            onRetry = { healthViewModel.load(pet.id) },
+                            onSave = { condition, isNew, onSaved -> healthViewModel.saveCondition(condition, isNew, onSaved) },
+                            onDelete = { condition, onDeleted -> healthViewModel.deleteCondition(condition, onDeleted) },
+                            onClearError = healthViewModel::clearError
+                        )
                         PassportSection.DEWORMING -> DewormingOverview(
                             pet = pet,
                             records = records.filter { it.recordType == PassportRecordType.DEWORMING },
@@ -379,25 +416,32 @@ private fun PassportTabs(page: Int, onSelect: (Int) -> Unit) {
                     targetValue = if (active) colors.onPrimary else colors.onSurfaceVariant,
                     animationSpec = tween(200), label = "Passport tab content"
                 )
-                Row(
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                // Four sections fit on a phone only with the icon above the label.
+                Column(
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
                         .pressScale(interactionSource, 0.97f)
                         .clip(RoundedCornerShape(18.dp))
                         .background(container)
                         .selectable(
                             selected = active, interactionSource = interactionSource, indication = null,
                             role = Role.Tab, onClick = { onSelect(index) }
-                        ),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        )
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(if (item == PassportSection.VACCINES) Icons.Rounded.Vaccines
-                        else Icons.Rounded.Medication,
+                    Icon(
+                        when (item) {
+                            PassportSection.VACCINES -> Icons.Rounded.Vaccines
+                            PassportSection.DEWORMING -> Icons.Rounded.Medication
+                            PassportSection.HISTORY -> Icons.Rounded.HistoryEdu
+                            PassportSection.CONDITIONS -> Icons.Rounded.Favorite
+                        },
                         contentDescription = null, modifier = Modifier.size(20.dp), tint = content)
-                    Text(item.label, modifier = Modifier.padding(start = 8.dp),
-                        style = MaterialTheme.typography.labelLarge,
+                    Text(item.label, modifier = Modifier.padding(top = 2.dp),
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = content)
+                        color = content, maxLines = 1)
                 }
             }
         }
