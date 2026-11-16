@@ -66,6 +66,34 @@ class ChatbotViewModelTest {
         coVerify(exactly = 1) { repository.sendMessage(listOf("pet-1"), "Help", null) }
     }
 
+    @Test fun `a reply keeps its knowledge-base source and a plain reply has none`() = runTest {
+        coEvery { repository.sendMessage(emptyList(), "Why is my dog vomiting?", null) } returns
+            Result.success(
+                ChatReply(
+                    text = "Vomiting has many causes.",
+                    conversationId = "chat-1",
+                    historySaved = true,
+                    sourceCitation = "Merck/Merial Manual for Pet Health - Digestive Disorders of Dogs, p. 312"
+                )
+            )
+        coEvery { repository.sendMessage(emptyList(), "Thanks", "chat-1") } returns
+            Result.success(ChatReply("You're welcome.", "chat-1", true))
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+
+        viewModel.sendMessage(emptySet(), "Why is my dog vomiting?")
+        advanceUntilIdle()
+        viewModel.sendMessage(emptySet(), "Thanks")
+        advanceUntilIdle()
+
+        val replies = viewModel.messages.value.filter { it.role == ChatRole.AI }
+        assertEquals(
+            "Merck/Merial Manual for Pet Health - Digestive Disorders of Dogs, p. 312",
+            replies.first().sourceCitation
+        )
+        assertNull(replies.last().sourceCitation)
+        assertNull(viewModel.messages.value.first().sourceCitation)
+    }
+
     @Test fun `question appears while AI response is pending`() = runTest {
         val pendingReply = CompletableDeferred<Result<ChatReply>>()
         coEvery {

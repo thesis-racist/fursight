@@ -19,5 +19,7 @@ data class ChatReply(
     /** The saved assistant message id; null when the reply was not stored. */
     val messageId: String? = null,
     /** The pets the answer was about (picked or named); empty for general guidance. */
-    val focusPetIds: List<String> = emptyList()
+    val focusPetIds: List<String> = emptyList(),
+    /** The knowledge-base passage the answer was based on (book, section, page); null when none. */
+    val sourceCitation: String? = null
 )

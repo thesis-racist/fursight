@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.chatbot.presentation.components
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -89,6 +90,39 @@ class ChatMessageListTest {
         composeRule.onNodeWithContentDescription("Copy response").performClick()
 
         assertEquals(1, copiedCount)
+    }
+
+    @Test
+    fun test_source_line_shows_only_under_a_reply_that_has_one() {
+        val citation = "Merck/Merial Manual for Pet Health - Digestive Disorders of Dogs, p. 312"
+        composeRule.setContent {
+            AppTheme {
+                ChatMessageList(
+                    listState = rememberLazyListState(),
+                    pets = emptyList(),
+                    selectedPetIds = emptySet(),
+                    messages = listOf(
+                        ChatMessage(role = ChatRole.USER, text = "Why is my dog vomiting?"),
+                        ChatMessage(
+                            role = ChatRole.AI,
+                            text = "Vomiting has many causes.",
+                            id = "ai-1",
+                            sourceCitation = citation
+                        ),
+                        ChatMessage(role = ChatRole.USER, text = "Thanks"),
+                        ChatMessage(role = ChatRole.AI, text = "You're welcome.", id = "ai-2"),
+                    ),
+                    isAiLoading = false,
+                    showSuggestedPrompts = false,
+                    onSuggestedPrompt = { },
+                    onFeedback = { _, _ -> },
+                    onCopied = { },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Source: $citation").assertIsDisplayed()
+        assertEquals(1, composeRule.onAllNodesWithTag("ai_reply_source").fetchSemanticsNodes().size)
     }
 
     @Test

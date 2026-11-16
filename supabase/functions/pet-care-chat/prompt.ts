@@ -227,7 +227,12 @@ export function buildProviderMessages(
   conditions: Record<string, ConditionContext[]> = {},
   scope: ContextScope = pets.length === 0 ? "GENERAL" : "FOCUSED",
   today: string = new Date().toISOString().slice(0, 10),
+  /** Knowledge-base passages for this question (see knowledge.ts); empty when none apply. */
+  referenceNotes: string = "",
 ): ProviderMessage[] {
+  const context = scope === "OVERVIEW" && pets.length > 0
+    ? buildOverviewContext(pets, records, health, conditions, today)
+    : buildContext(pets, logs, records, health, conditions, today);
   return [
     {
       role: "system",
@@ -235,9 +240,9 @@ export function buildProviderMessages(
     },
     {
       role: "system",
-      content: scope === "OVERVIEW" && pets.length > 0
-        ? buildOverviewContext(pets, records, health, conditions, today)
-        : buildContext(pets, logs, records, health, conditions, today),
+      // The notes ride in the same message as the pet context, so the model still sees
+      // exactly two system messages.
+      content: referenceNotes ? `${context}\n\n${referenceNotes}` : context,
     },
     ...history.map((message) => ({
       role: message.role === "USER" ? "user" as const : "assistant" as const,

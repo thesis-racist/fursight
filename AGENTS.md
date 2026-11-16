@@ -53,6 +53,7 @@ The architecture migration and production hardening are complete. New and change
 - Chat backend: `chat_conversations` and immutable `chat_messages` support opt-in durable AI history; `chat_message_feedback` holds the owner's rating and optional thumbs-down reason per reply
 - Veterinary finder backend: authenticated `vet-clinic-search` proxies the Geoapify Places API (`pet.veterinary` category) without persisting coordinates or clinic content
 - Breed catalog backend: authenticated `breed-catalog` proxies TheDogAPI and TheCatAPI `/v1/breeds` with a 24-hour server-side cache and returns breed names with metric weight ranges where providers supply them; `THE_DOG_API_KEY` and `THE_CAT_API_KEY` stay in Supabase secrets
+- Knowledge base backend (owner decision, 2026-11-15, from the panel's revision list): `knowledge_passages` holds passages of the Merck/Merial Manual for Pet Health (Home Edition) with a gte-small embedding (pgvector, 384 numbers) and a full-text column. It is server-only (RLS on, no client policy or grant). The secret-protected `knowledge-ingest` Edge Function embeds and stores passages; `pet-care-chat` reads them through `match_knowledge_passages`
 - Notification backend: durable `notification_preferences` and `notifications` generate deduplicated medical due reminders through Supabase Cron
 - Push backend: FCM device registrations and delivery attempts are server-controlled, deduplicated, and dispatched through a secret-protected Edge Function
 - Account deletion: authenticated `delete-account` purges the caller's Storage objects and removes the Supabase Auth user, cascading every durable table
@@ -61,6 +62,7 @@ The architecture migration and production hardening are complete. New and change
 - FurSight AI conversation is text-only and uses the current Phi-4-mini-instruct deployment. Chat has no file or image upload action.
 - AI context: with the owner's explicit approval, the Edge Function loads selected pet profiles, their Care Passport records, active special conditions shared with the AI, their recent health logs, each pet's health state (derived from the last 14 days of daily-check codes, never notes), and recent chat text; pet photos and other pets' notes are excluded
 - AI scope (owner decision, 2026-11-12): picking or naming pets gives a FOCUSED context (full profiles, records, recent logs) for those pets only. General guidance with no pet picked or named is a household OVERVIEW: every owned pet in brief, ordered by attention (Contact your vet first), with health state, shared conditions, ongoing illness/medication titles and next care dates only. No raw logs and no record notes are sent in an overview. The prompt tells the model to answer general care questions generally and mention a pet only when it changes the advice. Overview chats save no context pets, so they stay "General guidance" in chat history. An owner with no pets gets GENERAL (no pet data).
+- AI knowledge base (owner decisions, 2026-11-15): for every question `pet-care-chat` looks up the closest passages (`knowledge.ts`). Meaning search comes first: the question, plus the species and current concern words of one or two focused pets, is embedded with the Edge Runtime's built-in gte-small model and matched by cosine similarity (`MIN_SIMILARITY` 0.8, up to 3 passages). Keyword search is the backup and runs only when the embedding could not be made; a keyword match must share two key words with the question. The passages join the pet-context system message as "Vetted reference notes", and the best passage becomes the reply's source line (`source` in the response, `chat_messages.source_citation` in history through `persist_chat_exchange_with_source`). The app shows one line under the reply, "Source: book - section, p. N" (`ReplySourceLine`), and never the book's text. No passage means no source line and the reply works as before, so an empty knowledge base changes nothing. A lookup failure never fails the chat. The similarity threshold has not been tuned against real questions yet, because the book has not been imported. Only structured check words reach the lookup: never pet names, notes or record text.
 - FurSight AI screen (owner decision, 2026-11-14): the pet-picker chip ("General guidance" / "About X") is gone; a **Chat history** button sits in its place under the title, and the top bar keeps only New chat. Pets still focus a chat three ways: Ask AI on a pet profile (`initialPetId`), naming a pet in the question (server-side), and reopening a saved conversation. `PetPickerBottomSheet`, `QuickScopeRow` and `PremiumFocusCard` are no longer used by the screen but were kept (deleting production files needs the owner's OK).
 - Persistence:
   - Supabase for durable remote pet/profile data, structured health logs, medical records, private attachment metadata, in-app notifications, and push-delivery state
@@ -124,7 +126,14 @@ supabase secrets set `
     THE_CAT_API_KEY="<your-thecatapi-key>"
 ```
 
-Apply migrations and deploy the authenticated Edge Functions to the correct linked Supabase project:
+Configure the knowledge base import secret (at least 32 characters; hosted secrets only):
+
+```powershell
+supabase secrets set `
+    KNOWLEDGE_INGEST_SECRET="<a-long-random-secret>"
+```
+
+Apply migrations and deploy the authenticated Edge Functions to the correct linked Supabase project. Run `supabase db push` first: the app and `pet-care-chat` read columns and functions the migrations create.
 
 ```powershell
 supabase db push
@@ -132,9 +141,12 @@ supabase functions deploy pet-care-chat
 supabase functions deploy vet-clinic-search
 supabase functions deploy delete-account
 supabase functions deploy breed-catalog
+supabase functions deploy knowledge-ingest
 ```
 
-Do not deploy `pet-care-chat`, `vet-clinic-search`, `delete-account`, or `breed-catalog` with `--no-verify-jwt`.
+`knowledge-ingest` fills the knowledge base. It accepts `POST` with the header `x-fursight-ingest-secret` and a JSON body `{ "sourceTitle": "...", "passages": [{ "chapter", "section", "pageStart", "pageEnd", "species", "content" }] }`, at most 10 passages per request. Sending the same passage text again updates it. Keep JWT verification on for it too (send the anon key as the bearer token); the secret is the real guard.
+
+Do not deploy `pet-care-chat`, `vet-clinic-search`, `delete-account`, `breed-catalog`, or `knowledge-ingest` with `--no-verify-jwt`.
 
 ## Common Commands
 
@@ -171,12 +183,13 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 
 ## Current Testing Baseline
 
-- 443 JVM unit tests covering the first-run permission list, reproductive status by sex, the pet card brief and today's check marks, Furi feedback thanks copy and thumbs-down reasons, the avatar object path, carousel pet memory, inbox count labels, reply scope labels, concern follow-up nudges, the scheduled-care choices (complete, reschedule, remove), the state-led carousel (ring fill, ordering, the 3-day concern window, mention-only weight), picker order and mood wording, the notification inbox (grouping, filters, check-in bundles, relative time, streak card copy, optimistic dismiss), the Care Passport health history and conditions, pet tone and state, Daily check batch saving, reminder grouping, concern urgency (observe versus urgent), the Wellness Score (daily points, completeness caps, red flags, 7/14-day windows, mood), the Care Score (coverage, follow-through, scheduled care, load bonus, streak, badges), ranked Home quests, calendar care-date edit and removal, Quick Log mood categories and mood icon mapping, ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, breed catalog loading, suggestion filtering, field synchronization, chat suggestion-prompt visibility, dashboard load-start timing, and the home skeleton readiness/timeout predicate.
-- 132 instrumentation tests covering the FurSight reminder notification (logo icon and green), reproductive status options by sex, Furi feedback reasons, calendar pet filter chips and care-date removal, login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, breed autocomplete suggestions, AI chat suggestion visibility, the dashboard skeleton placeholders, the offline banner, and encrypted remembered-session storage.
+- 451 JVM unit tests covering the FurSight AI source line (label and reply mapping), the first-run permission list, reproductive status by sex, the pet card brief and today's check marks, Furi feedback thanks copy and thumbs-down reasons, the avatar object path, carousel pet memory, inbox count labels, reply scope labels, concern follow-up nudges, the scheduled-care choices (complete, reschedule, remove), the state-led carousel (ring fill, ordering, the 3-day concern window, mention-only weight), picker order and mood wording, the notification inbox (grouping, filters, check-in bundles, relative time, streak card copy, optimistic dismiss), the Care Passport health history and conditions, pet tone and state, Daily check batch saving, reminder grouping, concern urgency (observe versus urgent), the Wellness Score (daily points, completeness caps, red flags, 7/14-day windows, mood), the Care Score (coverage, follow-through, scheduled care, load bonus, streak, badges), ranked Home quests, calendar care-date edit and removal, Quick Log mood categories and mood icon mapping, ViewModels, repositories, password policy, session cleanup, in-memory projections, row mapping, domain validation, the vets clinic-search integration, breed catalog loading, suggestion filtering, field synchronization, chat suggestion-prompt visibility, dashboard load-start timing, and the home skeleton readiness/timeout predicate.
+- 133 instrumentation tests covering the FurSight AI source line under a reply, the FurSight reminder notification (logo icon and green), reproductive status options by sex, Furi feedback reasons, calendar pet filter chips and care-date removal, login, registration, OTP verification, forgot-password, calendar, dashboard log-history controls, the vaccination passport, vet clinic cards, breed autocomplete suggestions, AI chat suggestion visibility, the dashboard skeleton placeholders, the offline banner, and encrypted remembered-session storage.
 - `GoogleNetworkCheckInstrumentedTest` and `DashboardConnectivityInstrumentedTest` assert the device is offline, so they only pass when the device under test has no network. Run `connectedDebugAndroidTest` with the emulator/device in airplane mode (`adb shell svc wifi disable; adb shell svc data disable`) or those tests will fail with "Expected the device to be offline for this test" for environmental reasons. Filter single connectivity checks with `-Pandroid.testInstrumentationRunnerArguments.class=<fully-qualified-class-name>` (quoted, one class per run) instead of `--tests`, which newer AGP rejects for `connectedDebugAndroidTest`.
 - New and changed behavior should target at least 70% meaningful coverage.
 - Test source sets are not packaged into the release APK and should remain version-controlled.
 - The `breed-catalog` Edge Function has provider response-mapping Deno tests.
+- `pet-care-chat` has knowledge base Deno tests (`knowledge_test.ts`: key words, species, lookup and keyword backup, source line, reference notes), and `knowledge-ingest` has batch validation Deno tests (`passages_test.ts`).
 
 ## Security Requirements
 
@@ -189,6 +202,7 @@ Connected instrumentation tests must pass before final acceptance. Before accept
 - Do not persist user search coordinates or Geoapify place content; clinic results are transient and returned with `Cache-Control: no-store`.
 - Chat messages are persisted only through `persist_chat_exchange`; authenticated clients may read their history but may not forge assistant messages.
 - AI context consent for the Care Passport (owner decision, 2026-11-12): `pet-care-chat` sends each context pet's `medical_records` rows (title, type, dates, clinic, notes, illness/medication status) and its active `pet_conditions` rows whose `share_with_ai` is true. Conditions share by default and can be switched off per condition; only a condition's name, category, severity and avoid list are sent, never its notes. Attachment metadata, Storage paths and medical files must never be sent to the AI.
+- The knowledge base is server-only. `knowledge_passages` must keep RLS on with no client policy or grant, `match_knowledge_passages` must stay executable by `service_role` only, and the app must never receive a passage's text: only the short source line (book, section, page). `knowledge-ingest` must reject every request without the matching `KNOWLEDGE_INGEST_SECRET`, and the app must never call it. Questions are embedded inside the Edge Runtime; do not send them to an outside embedding service.
 - Never log tokens, passwords, email addresses, health notes, profile data, provider responses, or other PII.
 - Keep Android cleartext traffic disabled.
 - Keep Android app backup disabled and preserve complete cloud-backup and device-transfer exclusions for every app-data domain.

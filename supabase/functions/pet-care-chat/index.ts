@@ -25,6 +25,12 @@ import {
 } from "./healthState.ts";
 
 import { requestSpaceCompletion } from "./provider.ts";
+import {
+  buildKnowledgeQuery,
+  findKnowledgePassages,
+  formatCitation,
+  formatReferenceNotes,
+} from "./knowledge.ts";
 
 // CreateClient's inferred return type is SupabaseClient<any, "public", ...>,
 // which does not match ReturnType<typeof createClient> (unknown, never schema).
@@ -183,6 +189,10 @@ Deno.serve(async (request) => {
       messageId: replayResult.exchange.messageId,
       historySaved: true,
       replayed: true,
+      source: await findSourceCitation(
+        userClient,
+        replayResult.exchange.messageId,
+      ),
     });
   }
 
@@ -259,6 +269,21 @@ Deno.serve(async (request) => {
     );
   }
 
+  // Knowledge base: the passages that cover this question become reference notes for the
+  // model, and the best one becomes the reply's source line. No passage, no source line.
+  const passages = await findKnowledgePassages(
+    (name, args) => adminClient.rpc(name, args),
+    buildKnowledgeQuery(
+      body.value.userMessage,
+      contextResult.pets,
+      contextResult.health,
+      contextResult.scope,
+    ),
+  );
+  const sourceCitation = passages.length > 0
+    ? formatCitation(passages[0])
+    : null;
+
   const messages = buildProviderMessages(
     body.value.userMessage,
     contextResult.pets,
@@ -269,6 +294,7 @@ Deno.serve(async (request) => {
     contextResult.conditions,
     contextResult.scope,
     body.value.today,
+    formatReferenceNotes(passages),
   );
 
   const providerResult = await requestCompletionWithRetry(apiKey, messages);
@@ -291,22 +317,26 @@ Deno.serve(async (request) => {
     const exchangeId = body.value.requestId ??
       crypto.randomUUID();
 
+    const exchange = {
+      p_user_id: user.id,
+      p_conversation_id: body.value.conversationId,
+      p_exchange_id: exchangeId,
+      // Only the pets the owner picked or named, so an overview chat stays "General guidance" in history.
+      p_context_pet_ids: contextResult.focusPetIds,
+      p_user_message: body.value.userMessage,
+      p_assistant_message: normalizedReply,
+      p_provider_model: model,
+    };
+    // A reply with a source line is saved together with it; other replies save as before.
     const {
       data: persistedConversationId,
       error: persistenceError,
-    } = await adminClient.rpc(
-      "persist_chat_exchange",
-      {
-        p_user_id: user.id,
-        p_conversation_id: body.value.conversationId,
-        p_exchange_id: exchangeId,
-        // Only the pets the owner picked or named, so an overview chat stays "General guidance" in history.
-        p_context_pet_ids: contextResult.focusPetIds,
-        p_user_message: body.value.userMessage,
-        p_assistant_message: normalizedReply,
-        p_provider_model: model,
-      },
-    );
+    } = sourceCitation
+      ? await adminClient.rpc("persist_chat_exchange_with_source", {
+        ...exchange,
+        p_source_citation: sourceCitation,
+      })
+      : await adminClient.rpc("persist_chat_exchange", exchange);
 
     if (
       persistenceError ||
@@ -329,6 +359,8 @@ Deno.serve(async (request) => {
     historySaved: body.value.persistHistory,
     // The pets this answer was about (picked or named), so the app can label the reply.
     focusPetIds: contextResult.focusPetIds,
+    // The knowledge-base passage the answer was based on (book, section, page), or null.
+    source: sourceCitation,
   });
 });
 
@@ -346,6 +378,24 @@ async function findAssistantMessageId(
     .maybeSingle();
   return !error && isRecord(data) && typeof data.id === "string"
     ? data.id
+    : null;
+}
+
+// The saved source line of a replayed reply. Best-effort and read on its own, so the replay
+// check itself never depends on the source column.
+async function findSourceCitation(
+  userClient: AppClient,
+  messageId: string | null,
+): Promise<string | null> {
+  if (!messageId) return null;
+  const { data, error } = await userClient
+    .from("chat_messages")
+    .select("source_citation")
+    .eq("id", messageId)
+    .maybeSingle();
+  return !error && isRecord(data) && typeof data.source_citation === "string" &&
+      data.source_citation.trim()
+    ? data.source_citation
     : null;
 }
 

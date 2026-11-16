@@ -10,6 +10,8 @@ data class ChatMessage(
     val feedback: ChatFeedback? = null,
     /** Why a thumbs-down was given; always null for a thumbs-up or no rating. */
     val feedbackReason: FeedbackReason? = null,
+    /** The knowledge-base passage an AI reply was based on (book, section, page); null when none. */
+    val sourceCitation: String? = null,
 )
 
 enum class ChatRole {

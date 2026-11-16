@@ -60,7 +60,8 @@ class PhiRemoteDataSource(
                 historySaved = response.optBoolean("historySaved", false),
                 focusPetIds = response.optJSONArray("focusPetIds")?.let { ids ->
                     (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }
-                }.orEmpty()
+                }.orEmpty(),
+                sourceCitation = sourceCitation(response, "source")
             )
         }
     }
@@ -121,35 +122,52 @@ class PhiRemoteDataSource(
         }
     }
 
+    /**
+     * A saved conversation's messages, each reply with its source line. If the request that
+     * includes the source line fails (a server without that column yet), the messages are
+     * loaded without it, so history never disappears.
+     */
     suspend fun getMessages(conversationId: String): Result<List<ChatMessage>> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = restUrl("chat_messages")
-                .newBuilder()
-                .addQueryParameter(
-                    "select",
-                    "id,role,content,created_at,context_pet_ids,chat_message_feedback(rating,reason)"
-                )
-                .addQueryParameter("conversation_id", "eq.$conversationId")
-                .addQueryParameter("order", "created_at.asc,id.asc")
-                .addQueryParameter("limit", "200")
-                .build()
-            val rows = JSONArray(executeRaw(authorizedRequest(url.toString()).get().build()))
-            (0 until rows.length()).map { index ->
-                val row = rows.getJSONObject(index)
-                ChatMessage(
-                    role = if (row.getString("role") == "USER") ChatRole.USER else ChatRole.AI,
-                    text = row.getString("content"),
-                    id = row.getString("id"),
-                    createdAt = row.getString("created_at"),
-                    contextPetIds = row.optJSONArray("context_pet_ids")?.let { ids ->
-                        (0 until ids.length()).map(ids::getString)
-                    }.orEmpty(),
-                    feedback = parseFeedback(row.opt("chat_message_feedback")),
-                    feedbackReason = parseFeedbackReason(row.opt("chat_message_feedback"))
-                )
-            }
+            runCatching { loadMessages(conversationId, withSource = true) }
+                .getOrElse { loadMessages(conversationId, withSource = false) }
         }
     }
+
+    private fun loadMessages(conversationId: String, withSource: Boolean): List<ChatMessage> {
+        val url = restUrl("chat_messages")
+            .newBuilder()
+            .addQueryParameter(
+                "select",
+                "id,role,content,created_at,context_pet_ids," +
+                    (if (withSource) "source_citation," else "") +
+                    "chat_message_feedback(rating,reason)"
+            )
+            .addQueryParameter("conversation_id", "eq.$conversationId")
+            .addQueryParameter("order", "created_at.asc,id.asc")
+            .addQueryParameter("limit", "200")
+            .build()
+        val rows = JSONArray(executeRaw(authorizedRequest(url.toString()).get().build()))
+        return (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            ChatMessage(
+                role = if (row.getString("role") == "USER") ChatRole.USER else ChatRole.AI,
+                text = row.getString("content"),
+                id = row.getString("id"),
+                createdAt = row.getString("created_at"),
+                contextPetIds = row.optJSONArray("context_pet_ids")?.let { ids ->
+                    (0 until ids.length()).map(ids::getString)
+                }.orEmpty(),
+                feedback = parseFeedback(row.opt("chat_message_feedback")),
+                feedbackReason = parseFeedbackReason(row.opt("chat_message_feedback")),
+                sourceCitation = sourceCitation(row, "source_citation")
+            )
+        }
+    }
+
+    /** The reply's source line; null when the field is missing, null or blank. */
+    private fun sourceCitation(json: JSONObject, key: String): String? =
+        if (json.isNull(key)) null else json.optString(key).trim().takeIf { it.isNotEmpty() }
 
     /** Saves a new rating on an assistant message. */
     suspend fun insertFeedback(messageId: String, feedback: ChatFeedback): Result<Unit> =

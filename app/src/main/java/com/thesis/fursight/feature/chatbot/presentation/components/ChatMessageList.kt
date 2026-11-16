@@ -113,6 +113,7 @@ internal fun ChatMessageList(
             Column {
                 ChatBubble(message = message)
                 if (message.role == ChatRole.AI) {
+                    ReplySourceLine(message.sourceCitation)
                     AiFeedbackRow(
                         feedback = message.feedback,
                         messageText = message.text,
