@@ -27,6 +27,6 @@ internal fun filterPetGallery(
             PetGalleryFilter.DOGS -> card.pet.species == Species.DOG
             PetGalleryFilter.CATS -> card.pet.species == Species.CAT
         }
-        matchesQuery && matchesFilter && (state == null || card.health?.state == state)
+        matchesQuery && matchesFilter && (state == null || card.healthState == state)
     }.let(::orderCardsByHealthState)
 }

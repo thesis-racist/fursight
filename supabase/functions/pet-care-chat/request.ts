@@ -59,6 +59,7 @@ export function isJsonContentType(
 
 export async function readChatRequest(
   request: Request,
+  isAssessment = false,
 ): Promise<ChatRequestResult> {
   const declaredLength = readDeclaredContentLength(request);
 
@@ -90,7 +91,9 @@ export async function readChatRequest(
     return failure("Invalid request body", 400);
   }
 
-  const userMessage = typeof input.userMessage === "string"
+  const userMessage = isAssessment
+    ? "Assess this pet's current care needs."
+    : typeof input.userMessage === "string"
     ? input.userMessage.trim()
     : "";
 
@@ -140,6 +143,15 @@ export async function readChatRequest(
       "Invalid request identifier",
       400,
     );
+  }
+
+  if (
+    isAssessment &&
+    (selectedPetIdsResult.value.length !== 1 ||
+      input.persistHistory === true || conversationId !== null ||
+      requestId !== null)
+  ) {
+    return failure("An assessment requires one pet and no chat history", 400);
   }
 
   const persistHistory = input.persistHistory === true ||

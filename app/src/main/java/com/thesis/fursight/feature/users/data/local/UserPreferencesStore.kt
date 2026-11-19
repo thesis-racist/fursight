@@ -5,9 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.thesis.fursight.feature.users.domain.model.UserPreferences
+import com.thesis.fursight.feature.users.domain.repository.AccountAgreement
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.userPreferencesDataStore: DataStore<Preferences> by
@@ -58,6 +61,33 @@ class UserPreferencesStore(
     suspend fun markPermissionSetupDone() {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[UserPreferencesKeys.PERMISSION_SETUP_DONE] = true
+        }
+    }
+
+    internal suspend fun cachedAgreement(userId: String): AccountAgreement? {
+        val preferences = context.userPreferencesDataStore.data.first()
+        val terms = preferences[intPreferencesKey("terms_version_$userId")] ?: return null
+        return AccountAgreement(
+            termsVersion = terms,
+            furiConsentVersion = preferences[intPreferencesKey("furi_consent_version_$userId")],
+            automaticFuri = preferences[booleanPreferencesKey("automatic_furi_$userId")] == true
+        )
+    }
+
+    internal suspend fun cacheAgreement(userId: String, agreement: AccountAgreement?) {
+        context.userPreferencesDataStore.edit { preferences ->
+            val terms = intPreferencesKey("terms_version_$userId")
+            val consent = intPreferencesKey("furi_consent_version_$userId")
+            val automatic = booleanPreferencesKey("automatic_furi_$userId")
+            if (agreement == null) {
+                preferences.remove(terms)
+                preferences.remove(consent)
+                preferences.remove(automatic)
+            } else {
+                preferences[terms] = agreement.termsVersion
+                agreement.furiConsentVersion?.let { preferences[consent] = it } ?: preferences.remove(consent)
+                preferences[automatic] = agreement.automaticFuri
+            }
         }
     }
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.dashboard.presentation.state.CareBadge
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestKind
+import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentState
 import com.thesis.fursight.feature.dashboard.presentation.state.OwnerCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
@@ -55,7 +56,8 @@ internal fun HomeContent(
     onFocusedPetChange: (String) -> Unit = {},
     /** Each increment scrolls Home back to the carousel (a concern reminder was tapped). */
     scrollToCarouselRequest: Int = 0,
-    cardExtras: PetCardExtras = PetCardExtras()
+    cardExtras: PetCardExtras = PetCardExtras(),
+    furiAssessments: Map<String, FuriAssessmentState> = emptyMap()
 ) {
     val colors = MaterialTheme.colorScheme
     val backgroundBrush = Brush.verticalGradient(
@@ -83,6 +85,17 @@ internal fun HomeContent(
                     onFocusedPetChange = onFocusedPetChange,
                     extras = cardExtras
                 )
+            }
+            cards.firstOrNull {
+                it.furiNextStep != null || furiAssessments[it.pet.id] == FuriAssessmentState.Loading
+            }?.let { firstPet ->
+                item(key = "furi_home_recommendation") {
+                    if (firstPet.furiNextStep != null) {
+                        FuriHomeRecommendation(firstPet, onOpenProfile = { onPetSelected(firstPet) })
+                    } else {
+                        FuriAssessmentLoading(firstPet.pet.name)
+                    }
+                }
             }
             // What to do next comes before how well it has been going.
             if (cards.isNotEmpty()) {

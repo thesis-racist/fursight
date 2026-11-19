@@ -7,6 +7,7 @@ import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.util.PetWeightAssessment
 import com.thesis.fursight.core.util.PetWeightStatus
 import com.thesis.fursight.core.util.assessPetWeight
+import com.thesis.fursight.feature.dashboard.domain.model.FuriAssessment
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import java.time.LocalDate
 
@@ -36,11 +37,24 @@ internal data class PetCareCardState(
     val recommendation: String? = null,
     val concernLevel: ConcernLevel? = null,
     /** The pet's tone and state: the one health signal every chip, colour and face reads. */
-    val health: PetTone? = null
+    val health: PetTone? = null,
+    val furiAssessment: FuriAssessment? = null
 ) {
+    val healthState: PetHealthState?
+        get() = if (isUrgent) PetHealthState.URGENT else health?.state
+
+    val displayStatus: String get() = healthState?.label ?: "Not Assessed"
+
+    val furiObservation: String? get() = (furiAssessment?.evidence ?: furiAssessment?.observation)
+        ?.takeUnless { isUrgent }
+    val furiNextStep: String? get() = when {
+        isUrgent -> "Seek immediate veterinary care."
+        else -> furiAssessment?.nextStep
+    }
+
     val isUrgent: Boolean get() = concernLevel == ConcernLevel.URGENT || health?.state == PetHealthState.URGENT
 
-    val statusTitle: String get() = health?.state?.label ?: when {
+    val statusTitle: String get() = healthState?.label ?: when {
         priority != CarePriority.ATTENTION -> priority.sectionTitle
         isUrgent -> "Needs a closer look"
         else -> "Observe"

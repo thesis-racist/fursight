@@ -88,7 +88,8 @@ internal data class VaccinationRow(
     val notes: String = "",
     @SerialName("administering_veterinarian") val administeringVeterinarian: String? = null,
     @SerialName("prc_number") val prcNumber: String? = null,
-    @SerialName("expires_on") val expiresOn: String? = null
+    @SerialName("expires_on") val expiresOn: String? = null,
+    @SerialName("product_name") val productName: String? = null
 )
 
 internal fun VaccinationRow.toRecord() = VaccinationRecord(
@@ -102,7 +103,8 @@ internal fun VaccinationRow.toRecord() = VaccinationRecord(
     recordType = PassportRecordType.valueOf(recordType),
     administeringVeterinarian = administeringVeterinarian,
     prcNumber = prcNumber,
-    expiresOn = expiresOn?.let(LocalDate::parse)
+    expiresOn = expiresOn?.let(LocalDate::parse),
+    productName = productName
 )
 
 internal fun VaccinationRecord.toRow(userId: String) = VaccinationRow(
@@ -117,5 +119,6 @@ internal fun VaccinationRecord.toRow(userId: String) = VaccinationRow(
     notes = notes,
     administeringVeterinarian = administeringVeterinarian,
     prcNumber = prcNumber,
-    expiresOn = expiresOn?.toString()
+    expiresOn = expiresOn?.toString(),
+    productName = productName
 )

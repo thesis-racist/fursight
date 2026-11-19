@@ -39,13 +39,13 @@ import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogT
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.buildCareQuests
 import com.thesis.fursight.feature.dashboard.presentation.state.orderCardsByHealthState
+import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentState
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuest
 import com.thesis.fursight.feature.dashboard.presentation.state.CareQuestKind
 import com.thesis.fursight.feature.dashboard.presentation.state.WellnessWindow
 import com.thesis.fursight.feature.dashboard.presentation.state.careStreak
 import com.thesis.fursight.feature.dashboard.presentation.state.earnedBadges
 import com.thesis.fursight.feature.dashboard.presentation.state.ownerCareScore
-import com.thesis.fursight.feature.dashboard.presentation.components.moodState
 import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowHomeSkeleton
 import java.time.LocalDate
 
@@ -53,6 +53,8 @@ import java.time.LocalDate
 internal fun HomeScreen(
     pets: List<Pet>,
     logs: List<LogEntry>,
+    furiAssessments: Map<String, FuriAssessmentState>,
+    onAssessPet: (String) -> Unit,
     weightRangeForPet: (Pet) -> BreedWeightRange? = { null },
     isPetsLoading: Boolean = false,
     isLogsLoading: Boolean = false,
@@ -113,8 +115,11 @@ internal fun HomeScreen(
             savedMessage = removeCareError
         }
     }
-    val careCards = remember(pets, logs, upcomingCare, today, weightRangeForPet) {
-        prioritizePetsForCare(pets, logs, today, upcomingCare, weightRangeForPet)
+    val careCards = remember(pets, logs, upcomingCare, today, weightRangeForPet, furiAssessments) {
+        prioritizePetsForCare(pets, logs, today, upcomingCare, weightRangeForPet).map { card ->
+            val result = furiAssessments[card.pet.id] as? FuriAssessmentState.Ready
+            card.copy(furiAssessment = result?.assessment)
+        }
     }
     val ownerCare = remember(pets, logs, upcomingCare, today) {
         ownerCareScore(pets, WellnessWindow.WEEK, logs, upcomingCare, today)
@@ -123,17 +128,12 @@ internal fun HomeScreen(
     val badges = remember(pets, ownerCare, streak, logs, upcomingCare, today) {
         earnedBadges(pets, ownerCare, streak, logs, upcomingCare, today)
     }
-    // The mood face reads the same tone as the card colour and chip (one health source).
-    val moodByPetId = remember(careCards) {
-        careCards.mapNotNull { card -> card.health?.let { card.pet.id to it.moodState() } }.toMap()
-    }
     val quests = remember(careCards, upcomingCare, today, logs, ownerCare) {
         buildCareQuests(
             careCards, upcomingCare, today, logs,
             ownerCare?.pets?.associate { it.petId to it.score }.orEmpty()
         )
     }
-    // The carousel leads with the pets whose health state most needs attention.
     val carouselCards = remember(careCards) { orderCardsByHealthState(careCards) }
     // The pet the carousel shows, kept across reorders, profile visits and reminder taps.
     var carouselPetId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -206,6 +206,7 @@ internal fun HomeScreen(
             } else {
                 HomeContent(
                     cards = carouselCards,
+                    furiAssessments = furiAssessments,
                     quests = quests,
                     today = today,
                     isCareLoading = isCareLoading,
@@ -218,7 +219,6 @@ internal fun HomeScreen(
                         onSelectPet(card.pet.id)
                         onOpenPetLogs(card.pet.id)
                     },
-                    moodByPetId = moodByPetId,
                     ownerCare = ownerCare,
                     badges = badges,
                     onQuestAction = ::handleQuest,
@@ -240,6 +240,8 @@ internal fun HomeScreen(
             logs = logs,
             upcomingCare = upcomingCare,
             careCard = careCards.firstOrNull { it.pet.id == latestPet.id },
+            assessmentState = furiAssessments[latestPet.id],
+            onAssess = { onAssessPet(latestPet.id) },
             weightRange = weightRangeForPet(latestPet),
             today = today,
             onOpenCareDates = {

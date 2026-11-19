@@ -15,7 +15,8 @@ data class VaccinationRecord(
     val recordType: PassportRecordType = PassportRecordType.VACCINATION,
     val administeringVeterinarian: String? = null,
     val prcNumber: String? = null,
-    val expiresOn: LocalDate? = null
+    val expiresOn: LocalDate? = null,
+    val productName: String? = null
 )
 
 const val MAX_PRC_NUMBER_LENGTH = 40

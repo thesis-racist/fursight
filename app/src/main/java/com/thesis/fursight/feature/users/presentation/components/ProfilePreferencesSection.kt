@@ -1,6 +1,8 @@
 package com.thesis.fursight.feature.users.presentation.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 
 @Composable
 internal fun ProfilePreferencesSection(
@@ -9,7 +11,8 @@ internal fun ProfilePreferencesSection(
     aiSuggestionsEnabled: Boolean,
     onNotificationsChange: (Boolean) -> Unit,
     onRemindersChange: (Boolean) -> Unit,
-    onAiSuggestionsChange: (Boolean) -> Unit
+    onAiSuggestionsChange: (Boolean) -> Unit,
+    onOpenTermsPrivacy: (() -> Unit)? = null
 ) {
     ProfileSectionCard(
         title = "Preferences",
@@ -39,5 +42,9 @@ internal fun ProfilePreferencesSection(
             checked = aiSuggestionsEnabled,
             onCheckedChange = onAiSuggestionsChange
         )
+        if (onOpenTermsPrivacy != null) {
+            PreferenceDivider()
+            TextButton(onClick = onOpenTermsPrivacy) { Text("Terms and Privacy") }
+        }
     }
 }

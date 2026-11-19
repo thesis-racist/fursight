@@ -1,6 +1,13 @@
 package com.thesis.fursight.feature.pets.presentation.screen
 
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import android.graphics.Bitmap
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +22,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import com.thesis.fursight.core.model.Pet
 import com.thesis.fursight.core.model.Species
 import com.thesis.fursight.core.model.LogEntry
@@ -57,11 +67,15 @@ class VaccinationPassportScreenTest {
         composeRule.onNodeWithText("Rabies").performClick()
         composeRule.onNodeWithText("Merck Veterinary Manual ↗").assertDoesNotExist()
         composeRule.onNodeWithText("Add record").performClick()
+        composeRule.onNodeWithTag("vaccine_product").performScrollTo().performTextInput("Rabi")
+        composeRule.onNodeWithText("Rabisin").performClick()
+        selectRequiredVaccineDates()
         composeRule.onNodeWithText("Save record").performClick()
         composeRule.waitUntil(5_000) { saved != null }
 
         composeRule.runOnIdle {
             assertEquals("Rabies", saved?.vaccineName)
+            assertEquals("Rabisin", saved?.productName)
             assertEquals(1, repository.records.size)
         }
         composeRule.onNodeWithText("Latest record").assertExists()
@@ -147,6 +161,7 @@ class VaccinationPassportScreenTest {
         composeRule.onNodeWithText("Administering veterinarian").performScrollTo()
         composeRule.onNodeWithText("Optional · name as stamped on the card").performTextInput("Dr. Cruz")
         composeRule.onNodeWithText("Optional · license number").performTextInput("0012345")
+        selectRequiredVaccineDates()
         composeRule.onNodeWithText("Save record").performClick()
         composeRule.waitUntil(5_000) { repository.records.size == 1 }
 
@@ -216,6 +231,7 @@ class VaccinationPassportScreenTest {
         composeRule.onNodeWithText("Add vaccine record").performClick()
         composeRule.onNodeWithText("Select vaccine").performClick()
         composeRule.onNodeWithText("Rabies").performClick()
+        selectRequiredVaccineDates()
         composeRule.onNodeWithText("Save record").performClick()
         composeRule.waitUntil(5_000) { saved != null }
         composeRule.runOnIdle {
@@ -243,12 +259,18 @@ class VaccinationPassportScreenTest {
 
         composeRule.onNodeWithTag("care_passport_pages").performTouchInput { swipeLeft() }
         composeRule.onNodeWithText("Add deworming record").performClick()
+        composeRule.onNodeWithText("Save record").assertIsNotEnabled()
+        // The brand is mandatory: dates alone are not enough to save.
+        selectRequiredVaccineDates()
+        composeRule.onNodeWithText("Save record").assertIsNotEnabled()
+        composeRule.onNodeWithTag("vaccine_product").performScrollTo().performTextInput("Drontal Plus")
         composeRule.onNodeWithText("Save record").performClick()
         composeRule.waitUntil(5_000) { saved != null }
 
         composeRule.runOnIdle {
             assertEquals(PassportRecordType.DEWORMING, saved?.recordType)
             assertEquals("Deworming", repository.records.single().vaccineName)
+            assertEquals("Drontal Plus", repository.records.single().productName)
         }
         composeRule.onNodeWithText("Treatment history").assertExists()
         composeRule.onNodeWithTag("care_passport_pages").performTouchInput { swipeRight() }
@@ -275,6 +297,7 @@ class VaccinationPassportScreenTest {
 
         composeRule.onNodeWithText("Rabies").performClick()
         composeRule.onNodeWithText("Add record").performClick()
+        selectRequiredVaccineDates()
         composeRule.onNodeWithText("Save record").performClick()
         composeRule.waitUntil(5_000) { repository.records.size == 1 }
         composeRule.onNodeWithContentDescription("Edit Rabies record").performClick()
@@ -307,6 +330,9 @@ class VaccinationPassportScreenTest {
 
         composeRule.onNodeWithTag("care_passport_pages").performTouchInput { swipeLeft() }
         composeRule.onNodeWithText("Add deworming record").performClick()
+        composeRule.onNodeWithText("Save record").assertIsNotEnabled()
+        composeRule.onNodeWithTag("vaccine_product").performScrollTo().performTextInput("Drontal Plus")
+        selectRequiredVaccineDates()
         composeRule.onNodeWithText("Save record").performClick()
         composeRule.waitUntil(5_000) { repository.records.size == 1 }
         composeRule.onNodeWithContentDescription("Delete deworming record").performClick()
@@ -341,6 +367,48 @@ class VaccinationPassportScreenTest {
 
         composeRule.onNodeWithTag("care_passport_pages").performTouchInput { swipeLeft() }
         composeRule.onNodeWithText("Dewormed at clinic").assertExists()
+    }
+
+    @Test
+    fun test_vaccine_save_requires_given_and_expiry_dates() {
+        val repository = MemoryVaccinationRepository()
+        val viewModel = VaccinationViewModel(repository)
+        composeRule.setContent {
+            AppTheme {
+                VaccinationPassportScreen(pet = pet, onBack = {}, onRecordSaved = {}, viewModel = viewModel)
+            }
+        }
+
+        composeRule.onNodeWithText("Rabies").performClick()
+        composeRule.onNodeWithText("Add record").performClick()
+        composeRule.onNodeWithText("Date given").assertExists()
+        composeRule.onNodeWithText("Expiry date").assertExists()
+        composeRule.onNodeWithContentDescription("Date given, mandatory").assertExists()
+        composeRule.onNodeWithContentDescription("Expiry date, mandatory").assertExists()
+        composeRule.onNodeWithText("Next date advised by vet").assertDoesNotExist()
+        val screenshot = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        val directory = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)
+        File(directory, "vaccine-form-preview.png").outputStream().use {
+            screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        composeRule.onNodeWithText("Save record").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("date_given").performScrollTo().performClick()
+        onView(withId(android.R.id.button1)).perform(click())
+        composeRule.onNodeWithText("Save record").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("expiry_date").performScrollTo().performClick()
+        onView(withId(android.R.id.button1)).perform(click())
+        composeRule.onNodeWithText("Save record").performClick()
+        composeRule.waitUntil(5_000) { repository.records.size == 1 }
+        composeRule.runOnIdle { assertTrue(repository.records.single().expiresOn != null) }
+    }
+
+    private fun selectRequiredVaccineDates() {
+        composeRule.onNodeWithTag("date_given").performScrollTo().performClick()
+        onView(withId(android.R.id.button1)).perform(click())
+        composeRule.onNodeWithTag("expiry_date").performScrollTo().performClick()
+        onView(withId(android.R.id.button1)).perform(click())
     }
 }
 

@@ -1,12 +1,14 @@
 package com.thesis.fursight.feature.auth.presentation.screen
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.thesis.fursight.core.ui.theme.AppTheme
 import com.thesis.fursight.feature.auth.domain.model.RememberedAccount
@@ -67,9 +69,11 @@ class AccountPickerScreenTest {
         composeRule.onNodeWithText("Ann").performClick()
         composeRule.onNodeWithText("Login").assertIsNotEnabled()
         composeRule.onNode(hasSetTextAction()).performTextInput("hunter22")
-        composeRule.onNodeWithText("Login").performClick()
+        composeRule.onNodeWithText("Login").assertIsEnabled().performScrollTo().performClick()
 
-        assertEquals(Triple("ann@example.com", "hunter22", false), signedIn)
+        composeRule.runOnIdle {
+            assertEquals(Triple("ann@example.com", "hunter22", false), signedIn)
+        }
     }
 
     @Test

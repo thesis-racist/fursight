@@ -1,5 +1,6 @@
 package com.thesis.fursight.feature.dashboard.presentation.components
 
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -100,8 +101,8 @@ internal fun moodForState(state: PetHealthState): PetMood = when (state) {
 }
 
 /** The face, ring fill and spoken label all follow the state; the tone number is never shown. */
-internal fun PetTone.moodState(): PetMoodState =
-    PetMoodState(moodForState(state), tone, ringFill = state.ringFill, stateLabel = state.label)
+internal fun PetHealthState.moodState(tone: Int? = null): PetMoodState =
+    PetMoodState(moodForState(this), tone, ringFill = ringFill, stateLabel = label)
 
 /**
  * Care is owner effort, not pet health, so it never borrows the health warning colours:

@@ -274,7 +274,7 @@ internal val PetHealthState.attentionRank: Int
  */
 internal fun orderCardsByHealthState(cards: List<PetCareCardState>): List<PetCareCardState> =
     cards.sortedWith(
-        compareBy<PetCareCardState> { it.health?.state?.attentionRank ?: PetHealthState.QUIET.attentionRank }
+        compareBy<PetCareCardState> { it.healthState?.attentionRank ?: PetHealthState.QUIET.attentionRank }
             .thenByDescending { it.sortScore }
             .thenBy { it.health?.tone ?: Int.MAX_VALUE }
             .thenBy { it.pet.name.lowercase() }

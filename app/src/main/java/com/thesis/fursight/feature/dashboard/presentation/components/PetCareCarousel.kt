@@ -56,6 +56,7 @@ import coil.compose.AsyncImage
 import com.thesis.fursight.core.ui.theme.FursightTheme
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetHealthState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetMoodState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCardBrief
 import com.thesis.fursight.feature.dashboard.presentation.state.TodayChecks
@@ -159,7 +160,7 @@ internal fun PetCareCard(
     val headlineColor = if (hasPhoto) FursightTheme.colors.onImage else colors.onSurface
     val detailColor = if (hasPhoto) FursightTheme.colors.onImage.copy(alpha = 0.9f) else colors.onSurfaceVariant
     val isAttentionCue = card.isAttentionCue
-    val faceState = card.health?.moodState() ?: mood
+    val faceState = card.healthState?.moodState(card.health?.tone) ?: mood ?: PetHealthState.QUIET.moodState()
     val pulse = careHintPulseState(enabled && isAttentionCue)
     // The whole card is the button (owner decision, 2026-11-13): it sinks slightly while
     // pressed, so it feels tappable without a separate button covering the photo.
@@ -274,23 +275,21 @@ internal fun PetCareCard(
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            card.statusTitle,
+                            card.displayStatus,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = accent,
-                            maxLines = 1
+                            color = colors.onSurface,
+                            maxLines = 2
                         )
                     }
                 }
                     Spacer(modifier = Modifier.weight(1f))
-                    faceState?.let { state ->
-                        Surface(shape = CircleShape, color = colors.surface.copy(alpha = 0.96f)) {
-                            PetMoodFace(
-                                state = state,
-                                modifier = Modifier.padding(3.dp),
-                                color = if (card.health != null) accent else moodColor(state.mood)
-                            )
-                        }
+                    Surface(shape = CircleShape, color = colors.surface.copy(alpha = 0.96f)) {
+                        PetMoodFace(
+                            state = faceState,
+                            modifier = Modifier.padding(3.dp),
+                            color = accent
+                        )
                     }
                 }
                 PetCardInfo(
@@ -364,22 +363,11 @@ internal fun carePriorityAccent(priority: CarePriority): Color {
     }
 }
 
-/**
- * Pet state accents follow the categorical state so an overridden Observe/Urgent state cannot look
- * healthy because its continuous tone is still high. Tone remains the ring progress and wellness
- * history colour. Cards without a tone fall back to their care priority.
- */
 @Composable
-internal fun petStateAccent(card: PetCareCardState): Color = card.health?.let { health ->
-    petStateColor(health.state)
-} ?: when {
-    card.priority == CarePriority.ATTENTION && !card.isUrgent -> FursightTheme.colors.warning
-    else -> carePriorityAccent(card.priority)
-}
+internal fun petStateAccent(card: PetCareCardState): Color = petStateColor(card.healthState ?: PetHealthState.QUIET)
 
-/** Only states that ask the owner to look pulse; a pet that is simply unlogged stays calm. */
 internal val PetCareCardState.isAttentionCue: Boolean
-    get() = health?.state?.needsLook ?: (priority != CarePriority.ON_TRACK)
+    get() = healthState?.needsLook == true
 
 /** The carousel position of [focusedPetId], or the first card when it is unknown or gone. */
 internal fun carouselIndexFor(cards: List<PetCareCardState>, focusedPetId: String?): Int =

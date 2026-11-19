@@ -38,9 +38,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -66,6 +68,11 @@ import com.thesis.fursight.feature.chatbot.presentation.screen.ChatbotScreen
 import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
 import com.thesis.fursight.feature.dashboard.presentation.components.AllPetCareScreen
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
+import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentInput
+import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentState
+import com.thesis.fursight.feature.dashboard.presentation.viewmodel.FuriAssessmentViewModel
+import com.thesis.fursight.feature.users.presentation.screen.TermsPrivacyScreen
+import com.thesis.fursight.feature.users.presentation.viewmodel.AccountAgreementState
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.careStreak
 import com.thesis.fursight.feature.dashboard.presentation.state.dailyChecksLogged
@@ -120,6 +127,7 @@ private fun VaccinationRecord.toPetLogDraft(respondsToLogId: String? = null): Lo
 private enum class DashboardRoute {
     Main,
     Profile,
+    TermsPrivacy,
     Notifications,
     Ai,
     AllPets,
@@ -136,6 +144,8 @@ internal fun DashboardScaffold(
     authVm: AuthViewModel,
     profileVm: ProfileViewModel,
     themeVm: ThemeViewModel,
+    agreementState: AccountAgreementState,
+    onFuriChoice: (Boolean) -> Unit,
     onRequireLogin: () -> Unit,
     onAccountDeleted: () -> Unit = {}
 ) {
@@ -192,6 +202,19 @@ internal fun DashboardScaffold(
     val isLogsListLoading by logsVm.isListLoading.collectAsState()
     val isLogSaving by logsVm.isSaving.collectAsState()
     val careVm: HomeCareViewModel = koinViewModel()
+    val furiAssessmentVm: FuriAssessmentViewModel = koinViewModel()
+    val furiAssessments by furiAssessmentVm.assessments.collectAsState()
+    var assessmentForeground by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(furiAssessmentVm) {
+        assessmentForeground = true
+        onPauseOrDispose {
+            assessmentForeground = false
+            furiAssessmentVm.updateAutomaticInputs(emptyList())
+        }
+    }
+    DisposableEffect(furiAssessmentVm) {
+        onDispose { furiAssessmentVm.clear() }
+    }
     val calendarCareVm: CalendarCareViewModel = koinViewModel()
     val isRemovingCare by calendarCareVm.isSaving.collectAsState()
     val removeCareError by calendarCareVm.errorMessage.collectAsState()
@@ -254,6 +277,7 @@ internal fun DashboardScaffold(
 
 
     val upcomingCare by careVm.items.collectAsState()
+    val isUpcomingCareLoading by careVm.isLoading.collectAsState()
     val logsError by logsVm.errorMessage.collectAsState()
     val currentTheme = themeVm.themePreference.collectAsState().value
     val colors = MaterialTheme.colorScheme
@@ -305,8 +329,41 @@ internal fun DashboardScaffold(
         hasPets = petsState.pets.isNotEmpty(),
         isLoadTimedOut = hasLoadTimedOut
     )
-    val careCards = remember(petsState.pets, logs, upcomingCare, today, weightRangeForPet) {
-        prioritizePetsForCare(petsState.pets, logs, today, upcomingCare, weightRangeForPet)
+    val passportRevisions = remember { mutableStateMapOf<String, Int>() }
+    val currentPassportRevisions = passportRevisions.toMap()
+    val assessmentInputs = remember(petsState.pets, logs, upcomingCare, today, currentPassportRevisions) {
+        val firstDay = today.minusDays(13)
+        val recentLogsByPet = logs.filter { it.date in firstDay..today }.groupBy { it.petId }
+        val careByPet = upcomingCare.groupBy { it.petId }
+        petsState.pets.associate { pet ->
+            pet.id to FuriAssessmentInput(
+                pet, today, recentLogsByPet[pet.id].orEmpty(), careByPet[pet.id].orEmpty(),
+                currentPassportRevisions[pet.id] ?: 0
+            )
+        }
+    }
+    val runAutomaticFuri = agreementState.agreement?.allowsAutomaticFuri == true &&
+        !agreementState.busy && assessmentForeground && !isOffline
+    val readyForAssessments = !petsState.isLoading && !isLogsListLoading && !isUpcomingCareLoading
+    LaunchedEffect(runAutomaticFuri, readyForAssessments, assessmentInputs, openPetLogsId) {
+        if (!runAutomaticFuri) {
+            furiAssessmentVm.updateAutomaticInputs(emptyList())
+        } else if (readyForAssessments) {
+            val eligible = assessmentInputs.values.filter {
+                it.pet.id == openPetLogsId || it.recentLogs.isNotEmpty() ||
+                    it.upcomingCare.isNotEmpty() || it.passportRevision > 0
+            }
+            furiAssessmentVm.updateAutomaticInputs(eligible.sortedBy { it.pet.id != openPetLogsId })
+        }
+    }
+    val currentAssessments = remember(assessmentInputs, furiAssessments) {
+        furiAssessments.filterValues { assessmentInputs[it.input.pet.id] == it.input }.mapValues { it.value.state }
+    }
+    val careCards = remember(petsState.pets, logs, upcomingCare, today, weightRangeForPet, currentAssessments) {
+        prioritizePetsForCare(petsState.pets, logs, today, upcomingCare, weightRangeForPet).map { card ->
+            val result = currentAssessments[card.pet.id] as? FuriAssessmentState.Ready
+            card.copy(furiAssessment = result?.assessment)
+        }
     }
     val careStreakDays = remember(petsState.pets, logs, today) { careStreak(petsState.pets, logs, today) }
     val inboxStreak = remember(petsState.pets, logs, today, careStreakDays) {
@@ -398,6 +455,7 @@ internal fun DashboardScaffold(
                 notificationsEnabled = savedPreferences.notificationsEnabled && phoneAllowsNotifications,
                 remindersEnabled = savedPreferences.remindersEnabled,
                 aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
+                onOpenTermsPrivacy = { route = DashboardRoute.TermsPrivacy },
                 errorMessage = profileState.errorMessage,
                 hasPassword = hasPassword,
                 hasGoogleIdentity = hasGoogleIdentity,
@@ -487,6 +545,14 @@ internal fun DashboardScaffold(
             )
         }
 
+        DashboardRoute.TermsPrivacy -> {
+            TermsPrivacyScreen(
+                state = agreementState,
+                onFuriChoice = onFuriChoice,
+                onBack = { route = DashboardRoute.Profile }
+            )
+        }
+
         DashboardRoute.Ai -> {
             ChatbotScreen(
                 initialPetId = aiPetId,
@@ -540,6 +606,7 @@ internal fun DashboardScaffold(
                         route = DashboardRoute.Main
                     },
                     onRecordSaved = { record ->
+                        passportRevisions[pet.id] = (passportRevisions[pet.id] ?: 0) + 1
                         val savedLogType = if (record.recordType == PassportRecordType.DEWORMING)
                             LogType.DEWORM else LogType.VACCINE
                         val respondsToLogId = vaccinationRespondsToId.takeIf {
@@ -551,13 +618,18 @@ internal fun DashboardScaffold(
                         }
                     },
                     onRecordUpdated = { record ->
+                        passportRevisions[pet.id] = (passportRevisions[pet.id] ?: 0) + 1
                         logsVm.syncMedicalRecordLog(record.toPetLogDraft()) {
                             careVm.refresh()
                         }
                     },
                     onRecordDeleted = {
+                        passportRevisions[pet.id] = (passportRevisions[pet.id] ?: 0) + 1
                         logsVm.loadLogs(forceRefresh = true)
                         careVm.refresh()
+                    },
+                    onHealthContextChanged = {
+                        passportRevisions[pet.id] = (passportRevisions[pet.id] ?: 0) + 1
                     }
                 )
             }
@@ -617,6 +689,10 @@ internal fun DashboardScaffold(
                             BottomTab.Home -> HomeScreen(
                                 pets = petsState.pets,
                                 logs = logs,
+                                furiAssessments = currentAssessments,
+                                onAssessPet = { petId ->
+                                    assessmentInputs[petId]?.let(furiAssessmentVm::assess)
+                                },
                                 weightRangeForPet = weightRangeForPet,
                                 isPetsLoading = petsState.isLoading,
                                 isLogsLoading = isLogsListLoading,

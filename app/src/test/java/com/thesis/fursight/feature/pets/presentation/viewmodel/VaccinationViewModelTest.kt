@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.pets.presentation.viewmodel
 
 import com.thesis.fursight.feature.pets.domain.model.MAX_PRC_NUMBER_LENGTH
+import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import com.thesis.fursight.test.MainDispatcherRule
@@ -24,7 +25,8 @@ class VaccinationViewModelTest {
     private val repository = mockk<VaccinationRepository>()
     private val sample = VaccinationRecord(
         id = "record-1", petId = "pet-1", vaccineName = "Rabies",
-        dateGiven = LocalDate.now().minusDays(1), nextDueOn = LocalDate.now().plusYears(1)
+        dateGiven = LocalDate.now().minusDays(1), nextDueOn = LocalDate.now().plusYears(1),
+        expiresOn = LocalDate.now().plusYears(1)
     )
 
     @Test
@@ -108,6 +110,50 @@ class VaccinationViewModelTest {
 
         assertTrue(viewModel.errorMessage.value != null)
         coVerify(exactly = 0) { repository.addRecord(any()) }
+    }
+
+    @Test
+    fun `vaccine without expiry is rejected before add or update`() = runTest {
+        val viewModel = VaccinationViewModel(repository)
+        val missingExpiry = sample.copy(expiresOn = null)
+
+        viewModel.add(missingExpiry) { error("Should not save") }
+        viewModel.update(missingExpiry) { error("Should not update") }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.errorMessage.value != null)
+        coVerify(exactly = 0) { repository.addRecord(any()) }
+        coVerify(exactly = 0) { repository.updateRecord(any()) }
+    }
+
+    @Test
+    fun `deworming without expiry is rejected`() = runTest {
+        val deworming = sample.copy(recordType = PassportRecordType.DEWORMING, expiresOn = null)
+        coEvery { repository.addRecord(deworming) } returns Result.success(Unit)
+        val viewModel = VaccinationViewModel(repository)
+
+        viewModel.add(deworming) { }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.records.value.isEmpty())
+        coVerify(exactly = 0) { repository.addRecord(any()) }
+    }
+
+    @Test
+    fun `deworming without a brand is rejected but a vaccine without one is accepted`() = runTest {
+        val noBrand = sample.copy(recordType = PassportRecordType.DEWORMING, productName = "  ")
+        val withBrand = noBrand.copy(id = "record-2", productName = "Drontal Plus")
+        coEvery { repository.addRecord(any()) } returns Result.success(Unit)
+        val viewModel = VaccinationViewModel(repository)
+
+        viewModel.add(noBrand) { error("Should not save") }
+        viewModel.add(withBrand) { }
+        viewModel.add(sample.copy(id = "record-3", productName = null)) { }
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { repository.addRecord(noBrand) }
+        coVerify(exactly = 1) { repository.addRecord(withBrand) }
+        coVerify(exactly = 2) { repository.addRecord(any()) }
     }
 
     @Test

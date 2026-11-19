@@ -29,13 +29,14 @@ class VaccinationRowTest {
             id = "record-2", petId = "pet-1", vaccineName = "Rabies",
             dateGiven = LocalDate.of(2026, 10, 1),
             administeringVeterinarian = "Dr. Cruz", prcNumber = "0012345",
-            expiresOn = LocalDate.of(2028, 1, 18)
+            expiresOn = LocalDate.of(2028, 1, 18), productName = "Rabisin"
         )
 
         val row = record.toRow("owner-1")
 
         assertEquals("Dr. Cruz", row.administeringVeterinarian)
         assertEquals("0012345", row.prcNumber)
+        assertEquals("Rabisin", row.productName)
         assertEquals("2028-01-18", row.expiresOn)
         assertEquals(record, row.toRecord())
     }

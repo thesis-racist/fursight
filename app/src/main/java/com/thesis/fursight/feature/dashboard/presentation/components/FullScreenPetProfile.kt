@@ -62,6 +62,7 @@ import com.thesis.fursight.feature.dashboard.presentation.state.wellnessSummary
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogDateWindow
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogSection
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
@@ -104,7 +105,9 @@ internal fun FullScreenPetProfile(
     onUndo: () -> Unit = {},
     onUndoWindowEnded: () -> Unit = {},
     weightRange: BreedWeightRange? = null,
-    onOpenCareDates: () -> Unit = {}
+    onOpenCareDates: () -> Unit = {},
+    assessmentState: FuriAssessmentState? = null,
+    onAssess: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val currentPet = remember(pets, pet.id) {
@@ -299,6 +302,16 @@ internal fun FullScreenPetProfile(
                         onToggleCareDetails = { showCareDetails = !showCareDetails },
                         modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-12).dp)
                     )
+                }
+                if (onAssess != null) {
+                    item(key = "furi_assessment_action") {
+                        FuriAssessmentAction(
+                            petName = currentPet.name,
+                            state = assessmentState,
+                            onAssess = onAssess,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
                 }
                 item(key = "actions") {
                     PetProfileActionRow(

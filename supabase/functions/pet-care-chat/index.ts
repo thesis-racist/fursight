@@ -6,6 +6,7 @@ import {
   readChatRequest,
 } from "./request.ts";
 import {
+  buildContext,
   buildProviderMessages,
   cleanReply,
   type ConditionContext,
@@ -19,12 +20,18 @@ import {
 import { matchPetNameIds } from "./petMatch.ts";
 import {
   type CheckRow,
+  checkWords,
   computePetHealth,
   type PetHealth,
   trimDailyLogs,
 } from "./healthState.ts";
 
 import { requestSpaceCompletion } from "./provider.ts";
+import {
+  assessmentForHealth,
+  assessmentMessages,
+  urgentAssessment,
+} from "./assessment.ts";
 import {
   buildKnowledgeQuery,
   findKnowledgePassages,
@@ -83,6 +90,9 @@ const RETRY_IF_FAILED_WITHIN_MILLIS = 40_000;
 const RETRY_DELAY_MILLIS = 1_500;
 const TOTAL_PROVIDER_BUDGET_MILLIS = 110_000;
 const DEFAULT_REQUESTS_PER_HOUR = 20;
+const CURRENT_TERMS_VERSION = 1;
+const CURRENT_FURI_CONSENT_VERSION = 1;
+const ASSESSMENT_CACHE_VERSION = 2;
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
@@ -161,7 +171,10 @@ Deno.serve(async (request) => {
     );
   }
 
-  const body = await readChatRequest(request);
+  const path = new URL(request.url).pathname;
+  const isAutomaticAssessment = path.endsWith("/assessment/automatic");
+  const isAssessment = isAutomaticAssessment || path.endsWith("/assessment");
+  const body = await readChatRequest(request, isAssessment);
 
   if (!body.ok) {
     return jsonResponse(
@@ -212,31 +225,18 @@ Deno.serve(async (request) => {
     DEFAULT_REQUESTS_PER_HOUR,
   );
 
-  const { data: allowed, error: quotaError } = await adminClient.rpc(
-    "consume_ai_quota",
-    {
-      p_user_id: user.id,
-      p_limit: requestLimit,
-    },
-  );
-
-  if (quotaError) {
-    return jsonResponse(
-      { error: "Service unavailable" },
-      503,
-    );
-  }
-
-  if (allowed !== true) {
-    return jsonResponse(
-      { error: "Rate limit exceeded" },
-      429,
-    );
+  if (isAutomaticAssessment) {
+    const consentError = await checkAutomaticConsent(userClient, user.id);
+    if (consentError) return consentError;
+  } else {
+    const quotaError = await checkAiQuota(adminClient, user.id, requestLimit);
+    if (quotaError) return quotaError;
   }
 
   const contextResult = await loadPetCareContext(
     userClient,
     body.value,
+    isAssessment,
   );
 
   if (!contextResult.ok) {
@@ -262,16 +262,123 @@ Deno.serve(async (request) => {
 
   const model = "Phi-4-mini-instruct";
 
-  if (!apiKey) {
-    return jsonResponse(
-      { error: "Service unavailable" },
-      503,
+  if (isAssessment) {
+    const petId = body.value.selectedPetIds[0];
+    const health = contextResult.health[petId];
+    const urgent = urgentAssessment(health, body.value.today);
+    if (urgent) return jsonResponse({ assessment: urgent });
+    if (!apiKey || !health) {
+      return jsonResponse({ error: "Assessment unavailable" }, 503);
+    }
+    const context = buildContext(
+      contextResult.pets,
+      contextResult.logs,
+      contextResult.records,
+      contextResult.health,
+      contextResult.conditions,
+      body.value.today,
     );
+    const snapshotKey = isAutomaticAssessment
+      ? await assessmentSnapshotKey(context, body.value.today)
+      : null;
+    if (snapshotKey) {
+      const { data: cached, error: cacheError } = await adminClient
+        .from("furi_assessment_cache")
+        .select("assessment")
+        .eq("user_id", user.id)
+        .eq("pet_id", petId)
+        .eq("snapshot_key", snapshotKey)
+        .maybeSingle();
+      if (cacheError) {
+        return jsonResponse({ error: "Assessment unavailable" }, 503);
+      }
+      const consentError = await checkAutomaticConsent(userClient, user.id);
+      if (consentError) return consentError;
+      const assessment = cached
+        ? assessmentForHealth(
+          JSON.stringify(cached.assessment),
+          health,
+          body.value.today,
+        )
+        : null;
+      if (assessment) return jsonResponse({ assessment });
+      // Reserve part of the existing per-user budget for manual requests and chat.
+      const quotaError = await checkAiQuota(
+        adminClient,
+        user.id,
+        Math.max(1, Math.floor(requestLimit / 2)),
+      );
+      if (quotaError) return quotaError;
+    }
+    const concern = health.concern ?? health.followUps?.[0];
+    const sign = concern ? checkWords(concern.type, concern.code) : null;
+    const references = sign
+      ? await findKnowledgePassages(
+        (name, args) => adminClient.rpc(name, args),
+        buildKnowledgeQuery(
+          `Care guidance for ${sign}`,
+          contextResult.pets,
+          {},
+          "FOCUSED",
+        ),
+      )
+      : [];
+    const result = await requestCompletionWithRetry(
+      apiKey,
+      assessmentMessages(
+        context,
+        body.value.today,
+        formatReferenceNotes(references),
+      ),
+    );
+    if (!result.ok) {
+      return jsonResponse({ error: "AI service unavailable" }, result.status);
+    }
+    const assessment = assessmentForHealth(
+      result.reply,
+      health,
+      body.value.today,
+    );
+    if (!assessment) {
+      return jsonResponse({ error: "Invalid AI assessment" }, 502);
+    }
+    if (snapshotKey) {
+      const consentError = await checkAutomaticConsent(userClient, user.id);
+      if (consentError) return consentError;
+      const { error: cacheError } = await adminClient.from(
+        "furi_assessment_cache",
+      )
+        .upsert({
+          pet_id: petId,
+          user_id: user.id,
+          snapshot_key: snapshotKey,
+          assessment,
+          assessed_at: new Date().toISOString(),
+        }, { onConflict: "pet_id" });
+      if (cacheError) {
+        return jsonResponse({ error: "Assessment unavailable" }, 503);
+      }
+    }
+    return jsonResponse({ assessment });
   }
 
   // Knowledge base: the passages that cover this question become reference notes for the
   // model, and the best one becomes the reply's source line. No passage, no source line.
-  const passages = await findKnowledgePassages(
+  const urgentUpdates = contextResult.scope === "FOCUSED"
+    ? contextResult.pets.flatMap((pet) => {
+      const alert = urgentAssessment(
+        contextResult.health[pet.id],
+        body.value.today,
+      );
+      return alert
+        ? [`${pet.name}: ${alert.observation} ${alert.nextStep}`]
+        : [];
+    })
+    : [];
+  if (!urgentUpdates.length && !apiKey) {
+    return jsonResponse({ error: "Service unavailable" }, 503);
+  }
+  const passages = urgentUpdates.length ? [] : await findKnowledgePassages(
     (name, args) => adminClient.rpc(name, args),
     buildKnowledgeQuery(
       body.value.userMessage,
@@ -297,7 +404,9 @@ Deno.serve(async (request) => {
     formatReferenceNotes(passages),
   );
 
-  const providerResult = await requestCompletionWithRetry(apiKey, messages);
+  const providerResult = urgentUpdates.length
+    ? { ok: true as const, reply: urgentUpdates.join("\n\n") }
+    : await requestCompletionWithRetry(apiKey, messages);
 
   if (!providerResult.ok) {
     return jsonResponse(
@@ -325,7 +434,7 @@ Deno.serve(async (request) => {
       p_context_pet_ids: contextResult.focusPetIds,
       p_user_message: body.value.userMessage,
       p_assistant_message: normalizedReply,
-      p_provider_model: model,
+      p_provider_model: urgentUpdates.length ? "furi-care-rules" : model,
     };
     // A reply with a source line is saved together with it; other replies save as before.
     const {
@@ -540,6 +649,7 @@ async function loadPersistedExchange(
 async function loadPetCareContext(
   userClient: AppClient,
   input: ChatRequest,
+  isAssessment = false,
 ): Promise<
   | {
     ok: true;
@@ -588,7 +698,9 @@ async function loadPetCareContext(
     );
 
   // Union the explicit selection with any pets mentioned by name.
-  const matchedPetIds = matchPetNameIds(input.userMessage, namedPets);
+  const matchedPetIds = isAssessment
+    ? []
+    : matchPetNameIds(input.userMessage, namedPets);
 
   const focusPetIds = [
     ...new Set([
@@ -666,15 +778,21 @@ async function loadPetCareContext(
 
   // The overview leaves raw logs out: each pet's health state already summarises them.
   if (scope === "FOCUSED") {
-    const {
-      data: logRows,
-      error: logError,
-    } = await userClient
+    let logQuery = userClient
       .from("health_logs")
       .select(
-        "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
+        isAssessment
+          ? "pet_id,logged_on,log_type,category_code,numeric_value,unit,created_at"
+          : "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
       )
-      .in("pet_id", contextPetIds)
+      .in("pet_id", contextPetIds);
+    if (isAssessment) {
+      const start = new Date(`${today}T00:00:00Z`);
+      start.setUTCDate(start.getUTCDate() - HEALTH_WINDOW_DAYS + 1);
+      logQuery = logQuery.gte("logged_on", start.toISOString().slice(0, 10))
+        .lte("logged_on", today);
+    }
+    const { data: logRows, error: logError } = await logQuery
       .order("logged_on", {
         ascending: false,
       })
@@ -703,7 +821,9 @@ async function loadPetCareContext(
   let recordQuery = userClient
     .from("medical_records")
     .select(
-      "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes,status,resolved_on",
+      isAssessment
+        ? "pet_id,record_type,title,occurred_on,next_due_on,status,resolved_on"
+        : "pet_id,record_type,title,occurred_on,provider_name,next_due_on,notes,status,resolved_on",
     )
     .in("pet_id", contextPetIds);
   // The overview needs only what is current: ongoing illness or medication and coming care.
@@ -737,11 +857,8 @@ async function loadPetCareContext(
       (record): record is MedicalRecordContext => record !== null,
     );
 
-  // The health state also reads vaccine logs; the overview fetches only those so its
-  // states match the focused view and the app.
-  const healthLogs = scope === "OVERVIEW"
-    ? await loadVaccineLogs(userClient, contextPetIds)
-    : logs;
+  // Use the same health inputs in chat and assessment, independent of the prompt's log cap.
+  const healthLogs = await loadVaccineLogs(userClient, contextPetIds);
   const health = await loadPetHealth(
     userClient,
     pets,
@@ -749,6 +866,9 @@ async function loadPetCareContext(
     records,
     today,
   );
+  if (scope === "FOCUSED" && pets.some((pet) => !health[pet.id])) {
+    return { ok: false, error: "Service unavailable", status: 503 };
+  }
   const conditions = await loadPetConditions(userClient, pets);
 
   return {
@@ -756,7 +876,7 @@ async function loadPetCareContext(
     scope,
     focusPetIds: scope === "FOCUSED" ? pets.map((pet) => pet.id) : [],
     pets,
-    logs: trimDailyLogs(
+    logs: isAssessment ? logs : trimDailyLogs(
       logs,
       health,
       today,
@@ -800,8 +920,7 @@ async function loadPetConditions(
 }
 
 // The daily checks of the last 14 days, loaded separately from the capped log list so each
-// pet's tone is computed from its full fortnight. Best-effort: on failure the request still
-// answers, only without the health-state line. Codes only; notes are never selected here.
+// pet's tone is computed from its full fortnight. Codes only; notes are never selected here.
 async function loadPetHealth(
   userClient: AppClient,
   pets: PetContext[],
@@ -819,6 +938,9 @@ async function loadPetHealth(
     .in("pet_id", pets.map((pet) => pet.id))
     .in("log_type", ["APPETITE", "STOOL", "ENERGY"])
     .gte("logged_on", since.toISOString().slice(0, 10))
+    .lte("logged_on", today)
+    .order("logged_on", { ascending: false })
+    .order("created_at", { ascending: false })
     .limit(MAX_HEALTH_ROWS);
 
   if (error || !Array.isArray(data)) return {};
@@ -866,7 +988,7 @@ async function loadVaccineLogs(
   const { data, error } = await userClient
     .from("health_logs")
     .select(
-      "pet_id,logged_on,log_type,category_code,numeric_value,unit,note,created_at",
+      "pet_id,logged_on,log_type,category_code,numeric_value,unit,created_at",
     )
     .in("pet_id", petIds)
     .eq("log_type", "VACCINE")
@@ -1086,8 +1208,7 @@ function toLogContext(
   if (
     typeof value.pet_id !== "string" ||
     typeof value.logged_on !== "string" ||
-    typeof value.log_type !== "string" ||
-    typeof value.note !== "string"
+    typeof value.log_type !== "string"
   ) {
     return null;
   }
@@ -1105,7 +1226,7 @@ function toLogContext(
       ? null
       : Number(value.numeric_value),
     unit: typeof value.unit === "string" ? value.unit : null,
-    note: value.note,
+    note: typeof value.note === "string" ? value.note : "",
   };
 }
 
@@ -1117,6 +1238,52 @@ function isRecord(
     value !== null &&
     !Array.isArray(value)
   );
+}
+
+async function checkAutomaticConsent(
+  client: AppClient,
+  ownerId: string,
+): Promise<Response | null> {
+  const { data, error } = await client.from("account_agreements")
+    .select("terms_version,furi_consent_version,automatic_furi")
+    .eq("user_id", ownerId)
+    .maybeSingle();
+  if (error) return jsonResponse({ error: "Assessment unavailable" }, 503);
+  const allowed = data?.terms_version === CURRENT_TERMS_VERSION &&
+    data?.furi_consent_version === CURRENT_FURI_CONSENT_VERSION &&
+    data?.automatic_furi === true;
+  return allowed
+    ? null
+    : jsonResponse({ error: "Automatic assessment is turned off" }, 403);
+}
+
+async function checkAiQuota(
+  client: AppClient,
+  ownerId: string,
+  limit: number,
+): Promise<Response | null> {
+  const { data, error } = await client.rpc("consume_ai_quota", {
+    p_user_id: ownerId,
+    p_limit: limit,
+  });
+  if (error) return jsonResponse({ error: "Service unavailable" }, 503);
+  return data === true
+    ? null
+    : jsonResponse({ error: "Rate limit exceeded" }, 429);
+}
+
+async function assessmentSnapshotKey(
+  context: string,
+  today: string,
+): Promise<string> {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify([ASSESSMENT_CACHE_VERSION, today, context]),
+  );
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(
+    new Uint8Array(digest),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 function parsePositiveInteger(

@@ -62,7 +62,8 @@ internal fun ProfileScreen(
         currentPassword: String?,
         newPassword: String,
         onSuccess: () -> Unit
-    ) -> Unit = { _, _, _ -> }
+    ) -> Unit = { _, _, _ -> },
+    onOpenTermsPrivacy: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
@@ -186,7 +187,8 @@ internal fun ProfileScreen(
                 aiSuggestionsEnabled = aiSuggestionsEnabled,
                 onNotificationsChange = onNotificationsChange,
                 onRemindersChange = onRemindersChange,
-                onAiSuggestionsChange = onAiSuggestionsChange
+                onAiSuggestionsChange = onAiSuggestionsChange,
+                onOpenTermsPrivacy = onOpenTermsPrivacy
             )
 
             Spacer(modifier = Modifier.height(20.dp))

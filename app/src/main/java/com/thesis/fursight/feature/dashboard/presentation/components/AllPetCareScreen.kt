@@ -187,7 +187,7 @@ internal fun AllPetCareScreen(
                             stateFilter = null
                             filterMenuOpen = false
                         })
-                        PetHealthState.entries.sortedBy { it.attentionRank }.forEach { option ->
+                        PetHealthState.entries.forEach { option ->
                             DropdownMenuItem(text = { Text(option.label) }, onClick = {
                                 stateFilter = option
                                 filterMenuOpen = false
@@ -292,10 +292,10 @@ private fun PetGalleryGridCard(card: PetCareCardState, onClick: () -> Unit) {
                 Text(card.pet.name, style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    card.statusTitle,
+                    card.displayStatus,
                     style = MaterialTheme.typography.labelSmall,
-                    color = accent,
-                    maxLines = 1,
+                    color = colors.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -352,7 +352,7 @@ private fun PetGalleryListCard(card: PetCareCardState, onClick: () -> Unit) {
                 Text(card.pet.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(card.pet.breed, style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(card.statusTitle, style = MaterialTheme.typography.labelMedium, color = accent)
+                Text(card.displayStatus, style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
             }
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.primary)
         }

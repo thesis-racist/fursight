@@ -137,6 +137,7 @@ fun VaccinationPassportScreen(
     startOnDeworming: Boolean = false,
     onRecordUpdated: (VaccinationRecord) -> Unit = {},
     onRecordDeleted: (VaccinationRecord) -> Unit = {},
+    onHealthContextChanged: () -> Unit = {},
     viewModel: VaccinationViewModel = koinViewModel(),
     healthViewModel: HealthPassportViewModel = koinViewModel()
 ) {
@@ -325,8 +326,18 @@ fun VaccinationPassportScreen(
                             isSaving = healthSaving,
                             errorMessage = healthError,
                             onRetry = { healthViewModel.load(pet.id) },
-                            onSave = { record, isNew, onSaved -> healthViewModel.saveRecord(record, isNew) { onSaved() } },
-                            onDelete = { record, onDeleted -> healthViewModel.deleteRecord(record, onDeleted) },
+                            onSave = { record, isNew, onSaved ->
+                                healthViewModel.saveRecord(record, isNew) {
+                                    onHealthContextChanged()
+                                    onSaved()
+                                }
+                            },
+                            onDelete = { record, onDeleted ->
+                                healthViewModel.deleteRecord(record) {
+                                    onHealthContextChanged()
+                                    onDeleted()
+                                }
+                            },
                             onAddPhoto = healthViewModel::addPhoto,
                             onDeletePhoto = healthViewModel::deleteAttachment,
                             loadPhotoUrl = healthViewModel::attachmentUrl,
@@ -339,8 +350,18 @@ fun VaccinationPassportScreen(
                             isSaving = healthSaving,
                             errorMessage = healthError,
                             onRetry = { healthViewModel.load(pet.id) },
-                            onSave = { condition, isNew, onSaved -> healthViewModel.saveCondition(condition, isNew, onSaved) },
-                            onDelete = { condition, onDeleted -> healthViewModel.deleteCondition(condition, onDeleted) },
+                            onSave = { condition, isNew, onSaved ->
+                                healthViewModel.saveCondition(condition, isNew) {
+                                    onHealthContextChanged()
+                                    onSaved()
+                                }
+                            },
+                            onDelete = { condition, onDeleted ->
+                                healthViewModel.deleteCondition(condition) {
+                                    onHealthContextChanged()
+                                    onDeleted()
+                                }
+                            },
                             onClearError = healthViewModel::clearError
                         )
                         PassportSection.DEWORMING -> DewormingOverview(
@@ -1055,10 +1076,11 @@ private fun VaccineDetail(
 
 private fun VaccinationRecord.hasSavedDetails(): Boolean =
     providerName != null || administeringVeterinarian != null || prcNumber != null ||
-        expiresOn != null || notes.isNotBlank()
+        expiresOn != null || productName != null || notes.isNotBlank()
 
 @Composable
 private fun RecordDetailLines(record: VaccinationRecord) {
+    record.productName?.let { DetailLine("Brand / product name", it, Icons.Rounded.Vaccines) }
     record.nextDueOn?.let { DetailLine("Next date from vet", it.format(DateFormat), Icons.Rounded.EventRepeat) }
     record.expiresOn?.let { DetailLine("Expiry date", it.format(DateFormat), Icons.Rounded.EventBusy) }
     record.providerName?.let { DetailLine("Clinic or hospital", it, Icons.Rounded.LocalHospital) }

@@ -3,6 +3,7 @@ package com.thesis.fursight.feature.pets.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thesis.fursight.feature.pets.domain.model.MAX_PRC_NUMBER_LENGTH
+import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
 import java.time.LocalDate
@@ -89,6 +90,8 @@ class VaccinationViewModel(private val repository: VaccinationRepository) : View
         val isValid = !record.dateGiven.isAfter(LocalDate.now()) &&
             record.nextDueOn?.isBefore(record.dateGiven) != true &&
             record.vaccineName.isNotBlank() && record.vaccineName.length <= 200 &&
+            record.expiresOn != null && record.productName.orEmpty().length <= 200 &&
+            (record.recordType != PassportRecordType.DEWORMING || !record.productName.isNullOrBlank()) &&
             record.expiresOn?.isBefore(record.dateGiven) != true &&
             record.providerName.orEmpty().length <= 200 &&
             record.administeringVeterinarian.orEmpty().length <= 200 &&

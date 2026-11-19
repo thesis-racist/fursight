@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.PetHealthState
 import com.thesis.fursight.core.util.PetWeightAssessment
 import com.thesis.fursight.core.util.PetWeightStatus
 
@@ -59,13 +60,12 @@ internal fun PetCareStatusPanel(
         card.priority == CarePriority.CHECK_IN -> "Log care"
         else -> null
     }
-    // The icon follows the health state first (never colour alone), then the to-do kind.
-    val icon = when {
-        card.isUrgent -> Icons.Rounded.PriorityHigh
-        card.health?.state?.needsLook == true || card.priority == CarePriority.ATTENTION ->
-            Icons.Rounded.Visibility
-        card.priority == CarePriority.FOLLOW_UP || card.priority == CarePriority.CHECK_IN -> Icons.Rounded.Event
-        else -> Icons.Rounded.Check
+    val icon = when (card.healthState) {
+        PetHealthState.URGENT -> Icons.Rounded.PriorityHigh
+        PetHealthState.OBSERVE, PetHealthState.CONCERN, PetHealthState.DRIFTING,
+        PetHealthState.RECOVERING -> Icons.Rounded.Visibility
+        PetHealthState.THRIVING, PetHealthState.STEADY -> Icons.Rounded.Check
+        else -> Icons.Rounded.Event
     }
 
     Surface(
@@ -102,20 +102,17 @@ internal fun PetCareStatusPanel(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    card.statusTitle,
+                    card.displayStatus,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.onSurface,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    card.detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val observation = card.furiObservation ?: card.detail
+                if (observation.isNotBlank()) {
+                    Text(observation, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
                 card.weightAssessment
                     ?.takeUnless { it.status == PetWeightStatus.NO_REFERENCE }
                     ?.let { assessment ->
@@ -132,14 +129,16 @@ internal fun PetCareStatusPanel(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                card.recommendation?.let { recommendation ->
+                card.furiNextStep?.let { nextStep ->
+                    if (!card.isUrgent) {
+                        Text("Furi suggests", style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary, modifier = Modifier.padding(top = 6.dp))
+                    }
                     Text(
-                        "Recommendation: $recommendation",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
+                        nextStep,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }

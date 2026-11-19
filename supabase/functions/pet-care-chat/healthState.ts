@@ -44,6 +44,15 @@ export type PetHealth = {
   days: string[];
   /** The strongest current concern; null when nothing recent is off. */
   concern?: CurrentConcern | null;
+  followUps?: ConcernFollowUp[];
+};
+
+type ConcernFollowUp = {
+  type: Daily;
+  code: string;
+  date: string;
+  laterChecks: { date: string; code: string }[];
+  returned: boolean;
 };
 
 export const STATE_LABELS: Record<HealthStateName, string> = {
@@ -275,6 +284,52 @@ function latestOf(rows: CheckRow[], type: Daily): CheckRow | undefined {
     )[0];
 }
 
+function concernFollowUps(rows: CheckRow[], today: string): ConcernFollowUp[] {
+  return DAILY.flatMap((type) => {
+    const checks = Array.from({ length: WINDOW_DAYS }, (_, index) => {
+      const date = shiftDate(today, -index);
+      const day = rows.filter((row) => row.loggedOn === date);
+      // A normal entry on the same day must not hide a blood flag.
+      const check = (type === "STOOL" && day.find((row) =>
+        row.type === type && row.categoryCode === "BLOOD_PRESENT"
+      )) || latestOf(day, type);
+      return check?.categoryCode ? [{ date, code: check.categoryCode }] : [];
+    }).flat();
+    const isConcern = (code: string) =>
+      concernScore(type, code, false) !== null;
+    const index = checks.findIndex(({ code }) => isConcern(code));
+    if (index < 0) return [];
+    const previous = checks.slice(index + 1);
+    const earlierNormal = previous.findIndex(({ code }) =>
+      !isConcern(code) && POINTS[type](code) >= 4
+    );
+    return [{
+      type,
+      ...checks[index],
+      laterChecks: checks.slice(0, index).slice(0, 3).reverse(),
+      returned: earlierNormal >= 0 &&
+        previous.slice(earlierNormal + 1).some(({ code }) => isConcern(code)),
+    }];
+  }).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function formatConcernFollowUp(followUp: ConcernFollowUp): string {
+  const { type, code, date, laterChecks, returned } = followUp;
+  const sign = checkWords(type, code) ?? type.toLowerCase();
+  const later = laterChecks.flatMap((check) => {
+    const words = checkWords(type, check.code);
+    return words ? [`${words} on ${check.date}`] : [];
+  });
+  return [
+    `${sign} logged on ${date}${
+      returned ? " after an earlier normal check" : ""
+    }`,
+    later.length
+      ? `later checks: ${later.join(", ")}`
+      : "no later check for this sign",
+  ].join("; ") + ".";
+}
+
 /**
  * The strongest current concern, mirroring prioritizePetsForCare in the app: the latest log
  * of each check counts only within the concern window; a serious sign seen again within 2 days
@@ -481,6 +536,7 @@ export function computePetHealth(
     silentDays: newest == null ? WINDOW_DAYS : silent,
     days: grades.reverse(),
     concern,
+    followUps: concernFollowUps(petRows, today),
   };
 }
 

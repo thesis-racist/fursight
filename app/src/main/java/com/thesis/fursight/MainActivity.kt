@@ -32,6 +32,8 @@ import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthEntryViewMode
 import com.thesis.fursight.feature.users.domain.model.AuthProvider
 import com.thesis.fursight.feature.auth.presentation.state.EmailAuthStep
 import com.thesis.fursight.feature.auth.presentation.viewmodel.AuthViewModel
+import com.thesis.fursight.feature.users.presentation.screen.AccountAgreementScreen
+import com.thesis.fursight.feature.users.presentation.viewmodel.AccountAgreementViewModel
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
 import com.thesis.fursight.feature.dashboard.presentation.screen.DashboardLoadingScreen
 import com.thesis.fursight.feature.logs.presentation.viewmodel.LogsViewModel
@@ -117,6 +119,8 @@ fun AppRoot(
     val context = androidx.compose.ui.platform.LocalContext.current
     val googleSignInActivity = context as? android.app.Activity
     val isLoggedIn = authVm.isLoggedIn.collectAsState().value
+    val agreementVm: AccountAgreementViewModel = koinViewModel()
+    val agreementState = agreementVm.state.collectAsState().value
     val isSessionChecked =
         authVm.isSessionChecked.collectAsState().value
     val themePreference =
@@ -155,6 +159,23 @@ fun AppRoot(
             entry != null && entry.accounts.isNotEmpty() -> LaunchState.PICKER
             entry != null && !entry.introSeen -> LaunchState.INTRO
             else -> LaunchState.LOGIN
+        }
+    }
+
+    fun returnToSignIn() {
+        agreementVm.clear()
+        petsVm.clearPets()
+        logsVm.clearLogs()
+        profileVm.clearUserProfile()
+        chatVm.clearChat()
+        authVm.logout { launchState = signedOutDestination() }
+    }
+
+    LaunchedEffect(launchState, isLoggedIn) {
+        if (launchState == LaunchState.DASHBOARD && isLoggedIn) {
+            agreementVm.load()
+        } else {
+            agreementVm.clear()
         }
     }
 
@@ -399,28 +420,34 @@ fun AppRoot(
             }
 
             LaunchState.DASHBOARD -> {
-
-                DashboardScaffold(
-                    openNotificationsOnLaunch = openNotificationsOnLaunch,
-                    onNotificationsOpened = onNotificationsOpened,
-                    petsVm = petsVm,
-                    logsVm = logsVm,
-                    authVm = authVm,
-                    profileVm = profileVm,
-                    themeVm = themeVm,
-                    onAccountDeleted = {
-                        profile?.let { entryVm.forgetAccount(it.id) }
-                    },
-                    onRequireLogin = {
-                        petsVm.clearPets()
-                        logsVm.clearLogs()
-                        profileVm.clearUserProfile()
-                        chatVm.clearChat()
-                        authVm.logout {
-                            launchState = signedOutDestination()
-                        }
-                    }
-                )
+                if (!isLoggedIn ||
+                    agreementState.agreement?.acceptedCurrentTerms != true ||
+                    agreementState.agreement?.madeFuriChoice != true
+                ) {
+                    AccountAgreementScreen(
+                        state = agreementState,
+                        onRetry = agreementVm::load,
+                        onAcceptTerms = agreementVm::acceptTerms,
+                        onFuriChoice = agreementVm::setAutomaticFuri,
+                        onDeclineTerms = ::returnToSignIn
+                    )
+                } else {
+                    DashboardScaffold(
+                        openNotificationsOnLaunch = openNotificationsOnLaunch,
+                        onNotificationsOpened = onNotificationsOpened,
+                        petsVm = petsVm,
+                        logsVm = logsVm,
+                        authVm = authVm,
+                        profileVm = profileVm,
+                        themeVm = themeVm,
+                        agreementState = agreementState,
+                        onFuriChoice = agreementVm::setAutomaticFuri,
+                        onAccountDeleted = {
+                            profile?.let { entryVm.forgetAccount(it.id) }
+                        },
+                        onRequireLogin = ::returnToSignIn
+                    )
+                }
             }
         }
     }
