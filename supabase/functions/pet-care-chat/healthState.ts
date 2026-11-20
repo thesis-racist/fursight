@@ -567,16 +567,27 @@ export function formatPetHealth(
   today: string = new Date().toISOString().slice(0, 10),
 ): string {
   const parts = [
-    `Health state: ${STATE_LABELS[health.state]}`,
-    `Direction: ${health.direction.toLowerCase()}`,
-    `Main driver: ${health.driver ? health.driver.toLowerCase() : "none"}`,
-    `Current concern: ${
-      health.concern ? describeConcern(health.concern, today) : "none"
-    }`,
-    `Days without a daily check: ${health.silentDays}`,
-    `Last 14 days, newest first (G green, L lime, A amber, O orange, R red, - not logged): ${
-      health.days.join("")
-    }`,
+    `Care summary: ${STATE_LABELS[health.state]}.`,
+    health.direction === "FALLING"
+      ? "Recent check-ins have become less reassuring."
+      : health.direction === "RISING"
+      ? "Recent check-ins have become more reassuring."
+      : "The recent pattern has changed little.",
+    health.concern
+      ? `Recorded change: ${describeConcern(health.concern, today)}.`
+      : "No current daily-check concern was flagged; this does not confirm health or recovery.",
+    health.driver
+      ? `The check to follow is ${
+        health.driver === "APPETITE"
+          ? "eating"
+          : health.driver === "ENERGY"
+          ? "energy and mood"
+          : "stool"
+      }.`
+      : "",
+    health.silentDays > 0
+      ? `The last daily check was ${health.silentDays} days ago.`
+      : "",
   ];
-  return parts.join(" | ");
+  return parts.filter(Boolean).join(" ");
 }

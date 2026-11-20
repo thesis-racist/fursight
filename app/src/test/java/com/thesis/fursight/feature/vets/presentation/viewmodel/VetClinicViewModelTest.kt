@@ -46,6 +46,20 @@ class VetClinicViewModelTest {
         assertTrue(viewModel.state.value.errorMessage?.contains("try again") == true)
         assertFalse(viewModel.state.value.errorMessage?.contains("provider secret") == true)
     }
+
+    @Test
+    fun `chat can reuse location search without storing clinics in map state`() = runTest {
+        val far = VetClinic("far", "Far clinic", "Address", 14.6, 121.0, 2_500)
+        val near = far.copy(placeId = "near", name = "Near clinic", distanceMeters = 599)
+        val repository = FakeVetRepository(Result.success(listOf(far, near)))
+        val viewModel = VetClinicViewModel(repository)
+
+        val result = viewModel.findNearby(14.6, 121.0, 20_000).getOrThrow()
+
+        assertEquals(listOf("near", "far"), result.map { it.placeId })
+        assertEquals(20_000, repository.radius)
+        assertEquals(VetClinicUiState(), viewModel.state.value)
+    }
 }
 
 private class FakeVetRepository(private val result: Result<List<VetClinic>>) : VetClinicRepository {

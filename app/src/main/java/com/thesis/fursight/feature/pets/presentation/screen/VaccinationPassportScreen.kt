@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,6 +115,7 @@ import com.thesis.fursight.feature.pets.presentation.viewmodel.VaccinationViewMo
 import com.thesis.fursight.feature.pets.presentation.viewmodel.HealthPassportViewModel
 import com.thesis.fursight.feature.pets.presentation.components.HealthHistoryPage
 import com.thesis.fursight.feature.pets.presentation.components.SpecialConditionsPage
+import com.thesis.fursight.feature.pets.presentation.components.VaccineGuidanceCard
 import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Favorite
 import java.time.LocalDate
@@ -149,6 +151,7 @@ fun VaccinationPassportScreen(
     val healthError by healthViewModel.errorMessage.collectAsState()
     LaunchedEffect(pet.id) { healthViewModel.load(pet.id) }
     val records by viewModel.records.collectAsState()
+    val catalog by viewModel.vaccineCatalog.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
     val error by viewModel.errorMessage.collectAsState()
@@ -168,7 +171,12 @@ fun VaccinationPassportScreen(
     var formSession by remember(pet.id) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberAmbientMotionEnabled()
-    val vaccines = remember(pet.species) { VaccineCatalog.forSpecies(pet.species) }
+    val vaccines = remember(pet.species, catalog) {
+        catalog.options.takeIf { catalog.species == pet.species && it.isNotEmpty() }
+            ?: VaccineCatalog.forSpecies(pet.species)
+    }
+
+    LaunchedEffect(pet.species) { viewModel.loadVaccineCatalog(pet.species) }
 
     LaunchedEffect(pet.id) { viewModel.load(pet.id) }
     LaunchedEffect(showSavedEffect) {
@@ -276,7 +284,7 @@ fun VaccinationPassportScreen(
                 selectedVaccine?.let { vaccine ->
                     VaccineDetail(
                         pet = pet,
-                        vaccine = vaccine,
+                        vaccine = vaccines.firstOrNull { it.name == vaccine.name } ?: vaccine,
                         records = records.filter {
                             it.recordType == PassportRecordType.VACCINATION && it.vaccineName == vaccine.name
                         },
@@ -317,7 +325,9 @@ fun VaccinationPassportScreen(
                                 isAdding = true
                             },
                             onRetry = { viewModel.load(pet.id) },
-                            hasError = error != null
+                            hasError = error != null,
+                            referenceUnavailable = catalog.isUnavailable,
+                            onRetryReferences = { viewModel.loadVaccineCatalog(pet.species) },
                         )
                         PassportSection.HISTORY -> HealthHistoryPage(
                             pet = pet,
@@ -725,7 +735,9 @@ private fun PassportOverview(
     onVaccineClick: (VaccineOption) -> Unit,
     onAddRecord: () -> Unit,
     onRetry: () -> Unit,
-    hasError: Boolean
+    hasError: Boolean,
+    referenceUnavailable: Boolean,
+    onRetryReferences: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
@@ -823,6 +835,15 @@ private fun PassportOverview(
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
         }
+        if (referenceUnavailable) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Showing the basic vaccine list. Source guidance is temporarily unavailable.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    TextButton(onClick = onRetryReferences) { Text("Reload vaccine guide") }
+                }
+            }
+        }
         if (isLoading) {
             item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
@@ -918,6 +939,9 @@ private fun VaccineCatalogCard(vaccine: VaccineOption, latest: VaccinationRecord
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(vaccine.protectsAgainst, style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 2)
+                vaccine.guidance?.let {
+                    Text(it.category, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                }
                 Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = 0.12f)) {
                     Text(status.label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall, color = accent,
@@ -1032,6 +1056,9 @@ private fun VaccineDetail(
                         }
                     }
                 }
+            }
+            vaccine.guidance?.let { guidance ->
+                item { VaccineGuidanceCard(guidance) }
             }
             item {
                 Text("Record history", style = MaterialTheme.typography.titleMedium,

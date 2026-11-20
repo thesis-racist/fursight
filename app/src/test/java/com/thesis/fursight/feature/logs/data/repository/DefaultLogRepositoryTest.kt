@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.logs.data.repository
 
 import com.thesis.fursight.core.model.LogDraft
+import com.thesis.fursight.core.model.LogEntry
 import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.feature.logs.data.local.LogMemoryStore
 import com.thesis.fursight.feature.logs.data.remote.SupabaseLogDataSource
@@ -8,6 +9,10 @@ import com.thesis.fursight.test.testLog
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -76,6 +81,50 @@ class DefaultLogRepositoryTest {
                 repository.logs.value
             )
         }
+
+    @Test
+    fun `a refresh started before a save keeps the new log and loads the older history`() = runTest {
+        val older = testLog(id = "older")
+        val saved = testLog(id = "saved")
+        val staleSnapshot = CompletableDeferred<List<LogEntry>>()
+        var loads = 0
+        coEvery { remoteDataSource.getLogsForCurrentUser() } coAnswers {
+            Result.success(if (++loads == 1) staleSnapshot.await() else listOf(saved, older))
+        }
+        coEvery { remoteDataSource.createLog(draft) } returns Result.success(saved)
+        val refresh = async(start = CoroutineStart.UNDISPATCHED) { repository.loadLogs() }
+
+        repository.addLog(draft)
+        assertEquals(listOf(saved), repository.logs.value)
+        staleSnapshot.complete(listOf(older))
+
+        assertEquals(listOf(saved, older), refresh.await().getOrThrow())
+        assertEquals(setOf(saved, older), repository.logs.value.toSet())
+        assertEquals(2, loads)
+    }
+
+    @Test
+    fun `clearing logs invalidates a refresh and a write already in flight`() = runTest {
+        val resumeResponse = CompletableDeferred<Unit>()
+        val log = testLog()
+        coEvery { remoteDataSource.getLogsForCurrentUser() } coAnswers {
+            resumeResponse.await()
+            Result.success(listOf(log))
+        }
+        coEvery { remoteDataSource.createLog(draft) } coAnswers {
+            resumeResponse.await()
+            Result.success(log)
+        }
+        val refresh = async(start = CoroutineStart.UNDISPATCHED) { repository.loadLogs() }
+        val write = async(start = CoroutineStart.UNDISPATCHED) { repository.addLog(draft) }
+
+        repository.clearLogs()
+        resumeResponse.complete(Unit)
+
+        assertTrue(runCatching { refresh.await() }.exceptionOrNull() is CancellationException)
+        assertTrue(runCatching { write.await() }.exceptionOrNull() is CancellationException)
+        assertTrue(repository.logs.value.isEmpty())
+    }
 
     @Test
     fun `should add a log only after remote success`() =

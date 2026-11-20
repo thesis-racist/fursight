@@ -4,6 +4,10 @@ import {
   buildProviderMessages,
   cleanReply,
   ensureHealthDisclaimer,
+  formatCalendarDate,
+  formatChatLogDate,
+  formatReplyDates,
+  HEALTH_DISCLAIMER,
   orderByAttention,
   type PetContext,
   SYSTEM_PROMPT,
@@ -156,7 +160,10 @@ test("general guidance does not inherit an earlier pet-specific topic", () => {
     ],
   );
 
-  assert.match(messages[0].content, /Do not continue a prior topic/);
+  assert.match(
+    messages[0].content,
+    /Treat a standalone question as a new topic/,
+  );
   assert.match(messages[1].content, /Current scope: General guidance/);
   assert.match(
     messages[1].content,
@@ -343,12 +350,19 @@ test("each pet carries its health state line and the prompt explains it", () => 
     },
   );
 
-  assert.match(messages[0].content, /Drifting: mention the pattern/);
+  assert.match(
+    messages[0].content,
+    /when a specific serious, worsening, or recurrent concern warrants it/,
+  );
   assert.match(
     messages[1].content,
-    /Health state: Drifting \| Direction: falling \| Main driver: appetite/,
+    /Care summary: Drifting\. Recent check-ins have become less reassuring/,
   );
-  assert.match(messages[1].content, /ALGGGGGGGGGGGG/);
+  assert.match(messages[1].content, /The check to follow is eating/);
+  assert.doesNotMatch(
+    messages[1].content,
+    /Direction:|Main driver:|ALGGGGGGGGGGGG/,
+  );
 });
 
 test("a pet without a computed state says so instead of guessing", () => {
@@ -360,10 +374,13 @@ test("a pet without a computed state says so instead of guessing", () => {
     [],
   );
 
-  assert.match(messages[1].content, /Health state: Not available/);
+  assert.match(
+    messages[1].content,
+    /Recent health information is not available/,
+  );
 });
 
-test("the prompt asks for a short, fixed answer shape with examples", () => {
+test("the prompt keeps the answer conversational and focused on the current question", () => {
   const messages = buildProviderMessages(
     "How is Kobe doing?",
     [kobe()],
@@ -372,17 +389,26 @@ test("the prompt asks for a short, fixed answer shape with examples", () => {
     [],
   );
 
-  assert.match(messages[0].content, /under about 150 words/);
-  assert.match(messages[0].content, /See a vet if/);
-  assert.match(messages[0].content, /Example answers/);
-  assert.match(messages[0].content, /Health state: Quiet|health state: Quiet/);
+  assert.match(
+    messages[0].content,
+    /answer their latest question directly/,
+  );
+  assert.match(messages[0].content, /two to four short sentences/);
+  assert.match(
+    messages[0].content,
+    /Talk to the owner in warm, plain language/,
+  );
+  assert.doesNotMatch(messages[0].content, /(?:Question|Answer):|\bKobe\b/);
 });
 
 test("the prompt tells the AI to describe states in plain words", () => {
   const messages = buildProviderMessages("How is Kobe?", [kobe()], [], [], []);
 
-  assert.match(messages[0].content, /Never repeat the state name/);
-  assert.match(messages[0].content, /Doing well = "doing well"/);
+  assert.match(messages[0].content, /Leave raw state labels/);
+  assert.match(
+    messages[0].content,
+    /A quiet record means recent information is limited/,
+  );
 });
 
 test("an invented follow-up question copied from the examples is removed", () => {
@@ -397,6 +423,11 @@ test("an invented follow-up question copied from the examples is removed", () =>
 
 test("a leading Answer label is dropped and a normal reply is untouched", () => {
   assert.equal(cleanReply("Answer: Keep her hydrated."), "Keep her hydrated.");
+  assert.equal(cleanReply("Assistant: I can help.\nUser: How?"), "I can help.");
+  assert.equal(
+    cleanReply("I can help.\nHow long has it been happening?"),
+    "I can help.\nHow long has it been happening?",
+  );
   assert.equal(cleanReply("Keep her hydrated."), "Keep her hydrated.");
   assert.equal(cleanReply("  "), "");
 });
@@ -470,7 +501,7 @@ test("whatStandsOut names the current concern in owner words", () => {
       [],
       today,
     ),
-    "seemed tired on more than one day (latest yesterday) (needs a vet soon)",
+    "seemed tired on more than one day (latest yesterday) (needs immediate veterinary care)",
   );
 });
 
@@ -503,14 +534,127 @@ test("focused logs carry owner words instead of raw codes", () => {
 });
 
 test("health answers always end with the not-a-diagnosis line, once", () => {
+  assert.equal(
+    HEALTH_DISCLAIMER,
+    "This is a general information, not a diagnosis",
+  );
   const added = ensureHealthDisclaimer(
     "Cassie's appetite has dropped. Book a vet visit soon.",
     "Is Cassie okay?",
   );
-  assert.match(added, /not a diagnosis/);
+  assert.equal(
+    added,
+    "Cassie's appetite has dropped. Book a vet visit soon.\n\n" +
+      HEALTH_DISCLAIMER,
+  );
   assert.equal(
     ensureHealthDisclaimer(added, "Is Cassie okay?"),
     added,
+  );
+});
+
+test("health note replaces a model's disclaimer and follows the answer", () => {
+  const reply = "You marked Sunny as anxious. The note records one check-in.";
+  for (
+    const sample of [
+      `${reply} This is general information, not a diagnosis.`,
+      `**Note: This is general information and not a medical diagnosis.**\n\n${reply}`,
+      `${reply}\n\nThis is a general information, not a diagnosis`,
+    ]
+  ) {
+    assert.equal(
+      ensureHealthDisclaimer(sample, "What did I log?"),
+      `${reply}\n\n${HEALTH_DISCLAIMER}`,
+    );
+  }
+  const modelIndependentSummary = "You marked Sunny as quiet.";
+  assert.equal(
+    ensureHealthDisclaimer(modelIndependentSummary, "What did I log?", true),
+    `${modelIndependentSummary}\n\n${HEALTH_DISCLAIMER}`,
+  );
+});
+
+test("a mild check-in can receive a disclaimer without adding a vet referral", () => {
+  const reply = "Log the next stool check and note any changes.";
+  const normalized = ensureHealthDisclaimer(
+    reply,
+    "What should I log for recovery?",
+  );
+  assert.equal(
+    normalized,
+    reply + "\n\nThis is a general information, not a diagnosis",
+  );
+  assert.doesNotMatch(normalized, /\bvet(?:erinary|erinarian)?\b/i);
+  const urgent = "Seek immediate veterinary care.";
+  assert.ok(
+    ensureHealthDisclaimer(urgent, "Is this urgent?").startsWith(urgent),
+  );
+});
+
+test("removes the generic referral beside a model disclaimer and keeps a specific alert", () => {
+  const previousFooter =
+    "This is general information, not a diagnosis. Each pet’s situation is unique, so it’s always good to consult with your veterinarian for personalized care.";
+  const observation = "Maya was marked as anxious. Log her next energy check.";
+  assert.equal(
+    ensureHealthDisclaimer(
+      `${observation}\n\n${previousFooter}`,
+      "What did I log?",
+    ),
+    `${observation}\n\n${HEALTH_DISCLAIMER}`,
+  );
+  const alert =
+    "Seek immediate veterinary care for the reported breathing trouble.";
+  assert.equal(
+    ensureHealthDisclaimer(`${alert}\n\n${previousFooter}`, "Is this urgent?"),
+    `${alert}\n\n${HEALTH_DISCLAIMER}`,
+  );
+});
+
+test("care plan context appears only for the correct pet in focused chat", () => {
+  const current = kobe();
+  const other = kobe({ id: "other", name: "Daisy" });
+  const today = "2026-11-19";
+  const plans = {
+    [current.id]: {
+      startedOn: "2026-11-17",
+      trackedCheck: "STOOL" as const,
+      lastFollowUp: { date: today, observation: "normal stool" },
+    },
+  };
+  const focused = buildProviderMessages(
+    "What should I check next?",
+    [current, other],
+    [],
+    [],
+    [],
+    {},
+    {},
+    "FOCUSED",
+    today,
+    "",
+    plans,
+  );
+  assert.match(
+    focused[1].content,
+    /Name: Kobe[\s\S]*Active Furi care plan: tracks stool, started 2026-11-17\. Latest linked check: normal stool on 2026-11-19\.[\s\S]*Name: Daisy/,
+  );
+  assert.equal(focused[1].content.match(/Active Furi care plan/g)?.length, 1);
+  const overview = buildProviderMessages(
+    "How are my pets?",
+    [current, other],
+    [],
+    [],
+    [],
+    {},
+    {},
+    "OVERVIEW",
+    today,
+    "",
+    plans,
+  );
+  assert.doesNotMatch(
+    overview[1].content,
+    /Active Furi care plan|Latest linked check/,
   );
 });
 
@@ -523,5 +667,81 @@ test("everyday care answers get no disclaimer", () => {
 });
 
 test("the prompt asks for the exact symptom words", () => {
-  assert.match(SYSTEM_PROMPT, /"loose stool" is not diarrhea/);
+  assert.match(SYSTEM_PROMPT, /keep "loose stool" distinct from diarrhea/);
+  assert.match(
+    SYSTEM_PROMPT,
+    /describe a check marked anxious as a recorded observation/,
+  );
+  assert.match(
+    SYSTEM_PROMPT,
+    /an isolated anxious or quiet entry need no unsolicited vet referral/,
+  );
+  assert.match(SYSTEM_PROMPT, /direct the owner to FurSight's Vets feature/);
+  assert.match(
+    SYSTEM_PROMPT,
+    /Never make up a clinic or recommend another app/,
+  );
+});
+
+test("chat dates follow the owner’s date and avoid repeating relative words", () => {
+  const today = "2026-11-20";
+  assert.equal(formatChatLogDate(today, today), "Today November 20, 2026");
+  assert.equal(
+    formatChatLogDate("2026-11-19", today),
+    "Yesterday November 19, 2026",
+  );
+  assert.equal(formatChatLogDate("2026-11-18", today), "November 18, 2026");
+  assert.equal(
+    formatChatLogDate("2025-12-31", "2026-01-01"),
+    "Yesterday December 31, 2025",
+  );
+  assert.equal(formatCalendarDate("2026-02-31"), "2026-02-31");
+  assert.equal(
+    formatReplyDates(
+      "2026-11-19: anxious. Yesterday (2026-11-19) it was recorded on 2026-11-19.",
+      today,
+    ),
+    "Yesterday November 19, 2026: anxious. Yesterday (November 19, 2026) it was recorded on November 19, 2026.",
+  );
+
+  const dog = kobe();
+  const messages = buildProviderMessages(
+    "What did I record?",
+    [dog],
+    [{
+      petId: dog.id,
+      loggedOn: "2026-11-19",
+      type: "STOOL",
+      categoryCode: "SOFT",
+      numericValue: null,
+      unit: null,
+      note: "",
+    }],
+    [],
+    [],
+    {},
+    {},
+    "FOCUSED",
+    today,
+  );
+  assert.match(
+    messages[1].content,
+    /Owner's local date: Today November 20, 2026/,
+  );
+  assert.match(
+    messages[1].content,
+    /Date: Yesterday November 19, 2026.*Category: soft stool/,
+  );
+});
+
+test("chat removes copied diagnostic fields while preserving care guidance", () => {
+  const raw =
+    "Keep meals regular.\n\nAlso from the Care Passport:\n- Needs a closer look | Direction: steady | Main driver: none\n- Active Furi care plan: tracks appetite.\n\nCall the clinic if a new urgent sign appears.";
+  const clean = cleanReply(raw);
+  assert.doesNotMatch(clean, /Direction:|Main driver:|\|/);
+  assert.match(clean, /Keep meals regular/);
+  assert.match(clean, /recent checks still need follow-up/);
+  assert.match(clean, /Active Furi care plan/);
+  assert.match(clean, /Call the clinic/);
+  assert.equal(cleanReply("Main driver: none"), "");
 });

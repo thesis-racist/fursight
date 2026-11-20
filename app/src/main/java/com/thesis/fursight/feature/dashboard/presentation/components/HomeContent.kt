@@ -86,14 +86,20 @@ internal fun HomeContent(
                     extras = cardExtras
                 )
             }
-            cards.firstOrNull {
-                it.furiNextStep != null || furiAssessments[it.pet.id] == FuriAssessmentState.Loading
-            }?.let { firstPet ->
+            val furiPet = cards.firstOrNull { it.isUrgent } ?: cards.firstOrNull {
+                it.furiNextStep != null || furiAssessments[it.pet.id]?.isLoading == true
+            } ?: cards.firstOrNull { furiAssessments[it.pet.id] != null }
+            furiPet?.let { firstPet ->
                 item(key = "furi_home_recommendation") {
-                    if (firstPet.furiNextStep != null) {
-                        FuriHomeRecommendation(firstPet, onOpenProfile = { onPetSelected(firstPet) })
-                    } else {
-                        FuriAssessmentLoading(firstPet.pet.name)
+                    val state = furiAssessments[firstPet.pet.id]
+                    when {
+                        firstPet.furiNextStep != null ->
+                            FuriHomeRecommendation(firstPet, onOpenProfile = { onPetSelected(firstPet) })
+                        state == FuriAssessmentState.Loading -> FuriAssessmentLoading(firstPet.pet.name)
+                        state is FuriAssessmentState.Refreshing ->
+                            FuriAssessmentLoading(firstPet.pet.name, previous = state.previous)
+                        state != null ->
+                            FuriHomeReviewStatus(firstPet.pet.name, state, onOpenProfile = { onPetSelected(firstPet) })
                     }
                 }
             }

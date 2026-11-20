@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventRepeat
@@ -110,7 +109,7 @@ internal fun PetLogTimelineCard(
     log: LogEntry,
     petSpecies: Species,
     highlighted: Boolean,
-    resolved: Boolean,
+    hasFollowUp: Boolean,
     onViewFollowUp: (() -> Unit)?,
     onReview: () -> Unit,
     onEdit: () -> Unit,
@@ -119,13 +118,13 @@ internal fun PetLogTimelineCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = when {
-        highlighted && !resolved && highlightUrgent -> colors.error
-        highlighted && !resolved -> FursightTheme.colors.warning
+        highlighted && !hasFollowUp && highlightUrgent -> colors.error
+        highlighted && !hasFollowUp -> FursightTheme.colors.warning
         isScheduledCareOutcome(log) -> colors.tertiary
         log.type == LogType.VACCINE || log.type == LogType.DEWORM -> colors.tertiary
         else -> logGradeColor(log) ?: colors.primary
     }
-    val pulse = careHintPulse(highlighted && !resolved)
+    val pulse = careHintPulse(highlighted && !hasFollowUp)
     // Daily checks and weight change their value; passport-linked and care notes edit the note.
     val valueEditable = log.type in setOf(LogType.APPETITE, LogType.STOOL, LogType.ENERGY, LogType.WEIGHT)
     val editLabel = if (valueEditable) "Edit log" else "Edit note"
@@ -212,7 +211,7 @@ internal fun PetLogTimelineCard(
                 .graphicsLayer { translationX = swipeOffsetPx }
                 .semantics {
                     customActions = buildList {
-                        if (highlighted && !resolved) add(CustomAccessibilityAction("Review and log a new update") {
+                        if (highlighted && !hasFollowUp) add(CustomAccessibilityAction("Review and log a new update") {
                             onReview()
                             true
                         })
@@ -222,13 +221,13 @@ internal fun PetLogTimelineCard(
                 },
             shape = RoundedCornerShape(18.dp),
             color = colors.surface,
-            border = BorderStroke(1.dp, accent.copy(alpha = if (highlighted && !resolved) 0.45f + pulse * 0.4f else 0.17f)),
-            shadowElevation = if (highlighted && !resolved) 5.dp else 2.dp
+            border = BorderStroke(1.dp, accent.copy(alpha = if (highlighted && !hasFollowUp) 0.45f + pulse * 0.4f else 0.17f)),
+            shadowElevation = if (highlighted && !hasFollowUp) 5.dp else 2.dp
         ) {
             Column(
                 modifier = Modifier.background(
                     Brush.horizontalGradient(
-                        listOf(accent.copy(alpha = if (highlighted && !resolved) 0.08f else 0.035f), colors.surface)
+                        listOf(accent.copy(alpha = if (highlighted && !hasFollowUp) 0.08f else 0.035f), colors.surface)
                     )
                 ).padding(13.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -244,31 +243,12 @@ internal fun PetLogTimelineCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (resolved) {
-                        if (onViewFollowUp != null) {
-                            Surface(
-                                onClick = onViewFollowUp,
-                                shape = RoundedCornerShape(50),
-                                color = colors.primary.copy(alpha = 0.11f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null,
-                                        tint = colors.primary, modifier = Modifier.size(13.dp))
-                                    Text("Resolved · View", style = MaterialTheme.typography.labelSmall,
-                                        color = colors.primary, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    } else if (highlighted) {
+                    if (!hasFollowUp && highlighted) {
                         TextButton(onClick = onReview) {
                             Text("Review", style = MaterialTheme.typography.labelSmall,
                                 color = accent, fontWeight = FontWeight.Bold)
                         }
-                    } else if (log.respondsToLogId != null) {
+                    } else if (!hasFollowUp && log.respondsToLogId != null) {
                         Text("Follow-up", style = MaterialTheme.typography.labelSmall,
                             color = colors.primary, fontWeight = FontWeight.SemiBold)
                     }
@@ -284,6 +264,9 @@ internal fun PetLogTimelineCard(
                 Text(logHeadline(log), style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold, color = colors.onSurface,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (hasFollowUp) {
+                    onViewFollowUp?.let { RecordedFollowUpBadge(onClick = it) }
+                }
                 val notePreview = logNotePreview(log)
                 if (notePreview != null) {
                     Text(notePreview,
@@ -293,6 +276,28 @@ internal fun PetLogTimelineCard(
                 }
             }
             }
+        }
+    }
+}
+@Composable
+private fun RecordedFollowUpBadge(onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = colors.primary.copy(alpha = 0.11f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(Icons.Rounded.EventRepeat, contentDescription = null,
+                tint = colors.primary, modifier = Modifier.size(15.dp))
+            Text("Follow-up recorded · View", style = MaterialTheme.typography.labelSmall,
+                color = colors.primary, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f, fill = false), maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
         }
     }
 }

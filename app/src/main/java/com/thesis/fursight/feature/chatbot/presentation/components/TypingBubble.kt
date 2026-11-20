@@ -76,7 +76,7 @@ fun TypingBubble() {
 
             Surface(
                 modifier = Modifier.semantics {
-                    contentDescription = "FurSight AI is typing"
+                    contentDescription = "Waiting for FurSight AI to reply"
                 },
                 shape = RoundedCornerShape(
                     topStart = 22.dp,

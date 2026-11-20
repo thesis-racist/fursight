@@ -10,7 +10,8 @@ interface PhiRepository {
     suspend fun sendMessage(
         selectedPetIds: List<String>,
         userMessage: String,
-        conversationId: String?
+        conversationId: String?,
+        requestId: String
     ): Result<ChatReply>
 
     suspend fun getConversations(): Result<List<ChatConversation>>

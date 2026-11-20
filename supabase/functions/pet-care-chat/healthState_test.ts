@@ -120,7 +120,7 @@ test("the context line carries no numeric scores", () => {
   const line = formatPetHealth(
     computePetHealth(pet, range(0, 13).flatMap(good), today),
   );
-  assert.match(line, /Health state: Doing great/);
+  assert.match(line, /Care summary: Doing great/);
   assert.doesNotMatch(line, /\b\d{2,3}\b(?! days)/);
 });
 
@@ -171,7 +171,7 @@ test("a concern within 3 days is reported in owner words", () => {
   assert.equal(health.concern?.code, "LOW");
   assert.match(
     formatPetHealth(health, today),
-    /Current concern: low appetite, logged on 2026-11-09/,
+    /Recorded change: low appetite, logged on 2026-11-09/,
   );
 });
 

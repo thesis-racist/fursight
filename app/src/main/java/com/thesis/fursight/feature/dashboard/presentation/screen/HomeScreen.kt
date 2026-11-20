@@ -32,7 +32,9 @@ import com.thesis.fursight.feature.dashboard.presentation.components.FullScreenP
 import com.thesis.fursight.feature.dashboard.presentation.components.HomeContent
 import com.thesis.fursight.feature.dashboard.presentation.components.HomeSkeleton
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.HomeCareViewModel
+import com.thesis.fursight.feature.dashboard.presentation.viewmodel.FuriInterventionViewModel
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpAction
+import com.thesis.fursight.feature.dashboard.domain.model.FuriIntervention
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import org.koin.androidx.compose.koinViewModel
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
@@ -49,11 +51,14 @@ import com.thesis.fursight.feature.dashboard.presentation.state.ownerCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.shouldShowHomeSkeleton
 import java.time.LocalDate
 
+private data class DailyCheckTarget(val pet: Pet, val intervention: FuriIntervention? = null)
+
 @Composable
 internal fun HomeScreen(
     pets: List<Pet>,
     logs: List<LogEntry>,
     furiAssessments: Map<String, FuriAssessmentState>,
+    interventionVm: FuriInterventionViewModel,
     onAssessPet: (String) -> Unit,
     weightRangeForPet: (Pet) -> BreedWeightRange? = { null },
     isPetsLoading: Boolean = false,
@@ -102,7 +107,8 @@ internal fun HomeScreen(
         mutableStateOf<QuickLogCategory?>(null)
     }
     var quickLogRespondsToId by remember { mutableStateOf<String?>(null) }
-    var dailyCheckPet by remember { mutableStateOf<Pet?>(null) }
+    val interventionState by interventionVm.state.collectAsState()
+    var dailyCheckTarget by remember { mutableStateOf<DailyCheckTarget?>(null) }
     var isSavingDailyCheck by remember { mutableStateOf(false) }
     var editingLog by remember {
         mutableStateOf<LogEntry?>(null)
@@ -242,6 +248,11 @@ internal fun HomeScreen(
             careCard = careCards.firstOrNull { it.pet.id == latestPet.id },
             assessmentState = furiAssessments[latestPet.id],
             onAssess = { onAssessPet(latestPet.id) },
+            interventionState = interventionState.takeIf { it.petId == latestPet.id },
+            onStartIntervention = interventionVm::start,
+            onInterventionFollowUp = { intervention -> dailyCheckTarget = DailyCheckTarget(latestPet, intervention) },
+            onCloseIntervention = interventionVm::close,
+            onReloadIntervention = { interventionVm.load(latestPet.id) },
             weightRange = weightRangeForPet(latestPet),
             today = today,
             onOpenCareDates = {
@@ -300,7 +311,7 @@ internal fun HomeScreen(
             },
             onLogClick = { logType ->
                 if (logType == ProfileQuickLogType.DailyCheck) {
-                    dailyCheckPet = latestPet
+                    dailyCheckTarget = DailyCheckTarget(latestPet)
                 } else if (logType == ProfileQuickLogType.VaccineDeworm) {
                     onSelectPet(latestPet.id)
                     onOpenVaccination(latestPet, "", null, LogType.VACCINE)
@@ -330,11 +341,21 @@ internal fun HomeScreen(
         )
     }
 
-    dailyCheckPet?.let { pet ->
-        val latestPet = pets.find { it.id == pet.id } ?: pet
-        // Ask only the checks still missing today; the sheet was opened because one was.
-        val steps = remember(latestPet.id, logs, today) {
-            val logged = logs.filter { it.petId == latestPet.id && it.date == today }.map { it.type }.toSet()
+    dailyCheckTarget?.let { target ->
+        val latestPet = pets.find { it.id == target.pet.id } ?: target.pet
+        val interventionId = target.intervention?.id
+        val steps = remember(latestPet.id, logs, today, target) {
+            val focusedStep = when (target.intervention?.plan?.trackedCheck) {
+                LogType.APPETITE -> DailyCheckStep.APPETITE
+                LogType.STOOL -> DailyCheckStep.STOOL
+                LogType.ENERGY -> DailyCheckStep.ENERGY
+                else -> null
+            }
+            if (focusedStep != null) return@remember listOf(focusedStep)
+            val logged = logs.filter {
+                it.petId == latestPet.id && it.date == today &&
+                    (interventionId == null || it.furiInterventionId == interventionId)
+            }.map { it.type }.toSet()
             buildList {
                 if (LogType.APPETITE !in logged) add(DailyCheckStep.APPETITE)
                 if (LogType.STOOL !in logged) add(DailyCheckStep.STOOL)
@@ -345,21 +366,24 @@ internal fun HomeScreen(
             pet = latestPet,
             steps = steps,
             isSaving = isSavingDailyCheck,
-            onDismiss = { if (!isSavingDailyCheck) dailyCheckPet = null },
+            onDismiss = { if (!isSavingDailyCheck) dailyCheckTarget = null },
             onSave = { result ->
                 val drafts = listOfNotNull(
                     result.appetite?.let { appetiteDraft(latestPet, it, "", null, today) },
                     result.stool?.let { stoolDraft(latestPet, it, "", null, today) },
                     result.emotion?.let { energyDraft(latestPet, it, "", null, today) }
-                )
+                ).map { it.copy(furiInterventionId = interventionId) }
                 isSavingDailyCheck = true
                 onAddLogs(drafts) { saved ->
                     isSavingDailyCheck = false
                     // A failure keeps the sheet open (the error banner explains it), unless some
                     // checks were stored: then the sheet closes and a retry asks only the rest.
                     if (saved > 0) {
-                        dailyCheckPet = null
-                        if (saved == drafts.size) savedMessage = "Daily check saved for ${latestPet.name}"
+                        dailyCheckTarget = null
+                        if (saved == drafts.size) {
+                            savedMessage = if (interventionId != null) "Follow-up saved for ${latestPet.name}"
+                                else "Daily check saved for ${latestPet.name}"
+                        }
                     }
                 }
             }

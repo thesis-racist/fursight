@@ -1,5 +1,7 @@
 package com.thesis.fursight.feature.dashboard.domain.model
 
+import com.thesis.fursight.core.model.LogType
+
 internal enum class FuriPetStatus(val label: String, val attentionRank: Int) {
     URGENT("Urgent", 0),
     NEEDS_ATTENTION("Needs Attention", 1),
@@ -12,5 +14,7 @@ internal data class FuriAssessment(
     val status: FuriPetStatus,
     val observation: String,
     val nextStep: String,
-    val evidence: String? = null
+    val evidence: String? = null,
+    val isFallback: Boolean = false,
+    val nextCheck: LogType? = null
 )

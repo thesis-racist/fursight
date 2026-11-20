@@ -14,20 +14,20 @@ class PremiumVetClinicCardTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun selected_clinic_reveals_directions_without_phone_action() {
+    fun clinic_offers_directions_before_selection_without_phone_action() {
         val clinic = VetClinicUi("place-1", "Bayan Pet Clinic", "Manila", "1.2 km",
             LatLng(14.6, 121.0))
         var selections = 0
         var directions = 0
         composeRule.setContent {
             AppTheme {
-                PremiumVetClinicCard(clinic, selected = true,
+                PremiumVetClinicCard(clinic, selected = false,
                     onClick = { selections++ }, onDirections = { directions++ })
             }
         }
 
         composeRule.onNodeWithText("Bayan Pet Clinic").performClick()
-        composeRule.onNodeWithText("Directions").performClick()
+        composeRule.onNodeWithText("Get directions").performClick()
         composeRule.runOnIdle {
             assertEquals(1, selections)
             assertEquals(1, directions)

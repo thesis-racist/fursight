@@ -9,17 +9,32 @@ import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
+import com.thesis.fursight.feature.chatbot.domain.model.ChatServiceException
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetLookupResult
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetSearch
+import com.thesis.fursight.feature.chatbot.presentation.state.isNearbyVetLookupIntent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import com.thesis.fursight.feature.chatbot.domain.model.ChatServiceException
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.time.Instant
+import java.util.UUID
 
 private const val GENERIC_SEND_ERROR = "FurSight AI couldn't complete that request. Please try again."
+
+data class ChatSendFailure(
+    val draft: String,
+    val selectedPetIds: Set<String>,
+    val message: String,
+    val canRetry: Boolean
+)
 
 class ChatbotViewModel(
     private val contextProvider: PetCareContextProvider,
@@ -47,6 +62,23 @@ class ChatbotViewModel(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    private val _sendFailure = MutableStateFlow<ChatSendFailure?>(null)
+    val sendFailure: StateFlow<ChatSendFailure?> = _sendFailure.asStateFlow()
+
+    private val _nearbyVetSearch = MutableStateFlow<NearbyVetSearch?>(null)
+    internal val nearbyVetSearch: StateFlow<NearbyVetSearch?> = _nearbyVetSearch.asStateFlow()
+
+    private data class SendAttempt(
+        val selectedPetIds: Set<String>,
+        val text: String,
+        val conversationId: String?,
+        val requestId: String
+    )
+
+    // A lost response may already be saved server-side. Retry the same exchange ID
+    // only for an unchanged question in the same chat and pet scope.
+    private var failedAttempt: SendAttempt? = null
+
     // Tracked so sign-out can cancel in-flight work and a late reply can never
     // repopulate chat state that belongs to a different account.
     private var sendJob: Job? = null
@@ -60,9 +92,20 @@ class ChatbotViewModel(
         _errorMessage.value = null
     }
 
-    fun sendMessage(selectedPetIds: Set<String>, userMessage: String) {
-        if (_isLoading.value) return
-        val text = userMessage.trim().ifBlank { return }
+    fun clearSendFailure() {
+        _sendFailure.value = null
+    }
+
+    fun sendMessage(selectedPetIds: Set<String>, userMessage: String): Boolean {
+        if (_isLoading.value || openJob?.isActive == true) return false
+        val text = userMessage.trim().ifBlank { return false }
+        _nearbyVetSearch.value = null
+        val conversationId = _activeConversationId.value
+        val attempt = failedAttempt?.takeIf {
+            it.text == text && it.selectedPetIds == selectedPetIds && it.conversationId == conversationId
+        } ?: SendAttempt(selectedPetIds.toSet(), text, conversationId, UUID.randomUUID().toString())
+        failedAttempt = null
+        _sendFailure.value = null
         _isLoading.value = true
         _errorMessage.value = null
         val sentAt = Instant.now().toString()
@@ -70,16 +113,18 @@ class ChatbotViewModel(
             role = ChatRole.USER,
             text = text,
             createdAt = sentAt,
-            contextPetIds = selectedPetIds.toList()
+            contextPetIds = attempt.selectedPetIds.toList()
         )
         _messages.value += pendingMessage
         sendJob = viewModelScope.launch {
             try {
                 val result = phiRepository.sendMessage(
-                    selectedPetIds = selectedPetIds.toList(),
-                    userMessage = text,
-                    conversationId = _activeConversationId.value
+                    selectedPetIds = pendingMessage.contextPetIds,
+                    userMessage = attempt.text,
+                    conversationId = attempt.conversationId,
+                    requestId = attempt.requestId
                 )
+                ensureActive()
                 result.onSuccess { reply ->
                     val receivedAt = Instant.now().toString()
                     _messages.value += ChatMessage(
@@ -94,12 +139,49 @@ class ChatbotViewModel(
                     if (reply.historySaved) refreshHistory()
                 }.onFailure { error ->
                     _messages.value = _messages.value.dropLast(1)
-                    _errorMessage.value = sendErrorMessage(error)
+                    failedAttempt = attempt
+                    _sendFailure.value = ChatSendFailure(
+                        draft = attempt.text,
+                        selectedPetIds = attempt.selectedPetIds,
+                        message = sendErrorMessage(error),
+                        canRetry = when (error) {
+                            is ChatServiceException -> error.canRetry
+                            is IllegalArgumentException -> false
+                            else -> true
+                        }
+                    )
                 }
             } finally {
-                _isLoading.value = false
+                if (isActive) _isLoading.value = false
             }
         }
+        return true
+    }
+
+    internal fun findNearbyVets(message: String, lookup: suspend () -> NearbyVetLookupResult): Boolean {
+        if (_isLoading.value || openJob?.isActive == true || !isNearbyVetLookupIntent(message)) return false
+        val request = message.trim()
+        _nearbyVetSearch.value = NearbyVetSearch(request)
+        failedAttempt = null
+        _sendFailure.value = null
+        _errorMessage.value = null
+        _isLoading.value = true
+        sendJob = viewModelScope.launch {
+            try {
+                val result = try {
+                    lookup()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    NearbyVetLookupResult.LookupFailed
+                }
+                ensureActive()
+                _nearbyVetSearch.value = NearbyVetSearch(request, result)
+            } finally {
+                if (isActive) _isLoading.value = false
+            }
+        }
+        return true
     }
 
     fun refreshHistory() {
@@ -126,8 +208,11 @@ class ChatbotViewModel(
                 phiRepository.getMessages(conversationId)
                     .onSuccess { loaded ->
                         _messages.value = loaded
+                        _nearbyVetSearch.value = null
                         _activeConversationId.value = conversationId
                         _errorMessage.value = null
+                        failedAttempt = null
+                        _sendFailure.value = null
                         onLoaded(loaded.lastOrNull { it.role == ChatRole.USER }?.contextPetIds.orEmpty())
                     }
                     .onFailure { _errorMessage.value = "Could not open that conversation." }
@@ -161,8 +246,11 @@ class ChatbotViewModel(
     fun newChat() {
         if (_isLoading.value) return
         _messages.value = emptyList()
+        _nearbyVetSearch.value = null
         _activeConversationId.value = null
         _errorMessage.value = null
+        failedAttempt = null
+        _sendFailure.value = null
     }
 
     /**
@@ -224,6 +312,7 @@ class ChatbotViewModel(
     private fun sendErrorMessage(error: Throwable): String = when (error) {
         is IllegalArgumentException -> "Please keep your question under 4,000 characters."
         is ChatServiceException -> error.message ?: GENERIC_SEND_ERROR
+        is InterruptedIOException -> "FurSight AI took too long to reply."
         is IOException -> "Can't reach FurSight AI. Check your connection and try again."
         else -> GENERIC_SEND_ERROR
     }
@@ -248,9 +337,12 @@ class ChatbotViewModel(
         renameJob = null
         deleteJob = null
         _messages.value = emptyList()
+        _nearbyVetSearch.value = null
         _conversations.value = emptyList()
         _activeConversationId.value = null
         _errorMessage.value = null
+        failedAttempt = null
+        _sendFailure.value = null
         _isLoading.value = false
         _isHistoryLoading.value = false
     }

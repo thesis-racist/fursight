@@ -10,11 +10,38 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.feature.pets.domain.model.VaccineOption
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 
 class SupabaseVaccinationDataSource(
     private val auth: Auth,
-    private val postgrest: Postgrest
+    private val postgrest: Postgrest,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : VaccinationRepository {
+    override suspend fun getVaccineCatalog(species: Species): Result<List<VaccineOption>> =
+        withContext(ioDispatcher) {
+            try {
+                check(auth.currentUserOrNull() != null) { "User is not signed in" }
+                val vaccines = postgrest.from("vaccines").select {
+                    filter {
+                        eq("species", species.name)
+                        eq("is_selectable", true)
+                    }
+                }.decodeList<VaccineReferenceRow>()
+                check(vaccines.isNotEmpty()) { "Vaccine reference catalog is unavailable" }
+                val rules = postgrest.from("vaccination_rules").select {
+                    filter { isIn("vaccine_id", vaccines.map { it.id }) }
+                }.decodeList<VaccinationRuleRow>().associateBy { it.vaccineId }
+                Result.success(vaccines.sortedBy { it.sortOrder }.map { it.toOption(rules[it.id]) })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Result.failure(IllegalStateException("Vaccine reference catalog is unavailable"))
+            }
+        }
+
     override suspend fun getRecords(petId: String): Result<List<VaccinationRecord>> = withContext(Dispatchers.IO) {
         runCatching {
             val userId = auth.currentUserOrNull()?.id ?: error("User is not signed in")

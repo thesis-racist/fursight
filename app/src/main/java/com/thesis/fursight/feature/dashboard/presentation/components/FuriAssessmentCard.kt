@@ -38,8 +38,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.thesis.fursight.core.ui.theme.rememberAmbientMotionEnabled
+import com.thesis.fursight.feature.dashboard.domain.model.FuriAssessment
 import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
+import com.thesis.fursight.feature.dashboard.presentation.state.readableFuriCareText
 
 @Composable
 internal fun FuriAssessmentAction(
@@ -53,14 +55,32 @@ internal fun FuriAssessmentAction(
             FuriAssessmentLoading(petName, modifier)
             return
         }
+        is FuriAssessmentState.Refreshing -> {
+            FuriAssessmentLoading(petName, modifier, previous = state.previous)
+            return
+        }
         is FuriAssessmentState.Ready -> "Refresh Furi assessment"
+        is FuriAssessmentState.Previous -> "Review with Furi"
         is FuriAssessmentState.Failed -> "Try Furi again"
         null -> "Get Furi assessment"
     }
     var confirm by remember(petName) { mutableStateOf(false) }
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (state is FuriAssessmentState.Failed) {
-            Text(state.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        when (state) {
+            is FuriAssessmentState.Previous -> {
+                Text("Furi can review the updated records.", style = MaterialTheme.typography.bodySmall)
+                PreviousFuriObservation(state.assessment)
+            }
+            is FuriAssessmentState.Failed -> {
+                Text(
+                    state.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+                state.previous?.let { PreviousFuriObservation(it) }
+            }
+            else -> Unit
         }
         TextButton(
             onClick = { confirm = true },
@@ -93,7 +113,11 @@ internal fun FuriAssessmentAction(
 }
 
 @Composable
-internal fun FuriAssessmentLoading(petName: String, modifier: Modifier = Modifier) {
+internal fun FuriAssessmentLoading(
+    petName: String,
+    modifier: Modifier = Modifier,
+    previous: FuriAssessment? = null
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -133,7 +157,53 @@ internal fun FuriAssessmentLoading(petName: String, modifier: Modifier = Modifie
                     trackColor = colors.primaryContainer
                 )
             }
+            previous?.let { PreviousFuriObservation(it) }
         }
+    }
+}
+
+@Composable
+internal fun FuriHomeReviewStatus(
+    petName: String,
+    state: FuriAssessmentState,
+    onOpenProfile: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onOpenProfile,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Furi’s review for $petName", style = MaterialTheme.typography.titleSmall)
+            when (state) {
+                is FuriAssessmentState.Previous -> {
+                    Text("Furi can review the updated records.", style = MaterialTheme.typography.bodySmall)
+                    PreviousFuriObservation(state.assessment)
+                }
+                is FuriAssessmentState.Failed -> {
+                    Text(state.message, style = MaterialTheme.typography.bodySmall)
+                    state.previous?.let { PreviousFuriObservation(it) }
+                }
+                else -> Unit
+            }
+            Text("Open profile to review", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        }
+    }
+}
+
+@Composable
+private fun PreviousFuriObservation(assessment: FuriAssessment) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("Previous assessment", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Text(readableFuriCareText(assessment.observation), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
 
@@ -162,7 +232,7 @@ internal fun FuriHomeRecommendation(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        if (card.isUrgent) "Care alert" else "Furi’s recommendation",
+                        "Furi’s recommendation",
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text("${card.pet.name} · ${card.displayStatus}", style = MaterialTheme.typography.labelMedium)
@@ -179,7 +249,10 @@ internal fun FuriHomeRecommendation(
                     }
                 }
             }
-            Text(nextStep, style = MaterialTheme.typography.bodyMedium)
+            Text(readableFuriCareText(card.furiAssessment?.observation?.takeUnless { card.isUrgent } ?: card.detail),
+                style = MaterialTheme.typography.bodyMedium)
+            Text(readableFuriCareText(if (card.isUrgent) "$nextStep Call the clinic as you arrange transport and keep your pet calm."
+                else nextStep), style = MaterialTheme.typography.bodyMedium)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)

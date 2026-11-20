@@ -63,7 +63,7 @@ internal fun PremiumVetMapContent(
     radiusMeters: Int,
     onRadiusChange: (Int) -> Unit,
     onClinicSelected: (VetClinicUi) -> Unit,
-    onDirections: (VetClinicUi) -> Unit,
+    onDirections: ((VetClinicUi) -> Unit)?,
     onRecenter: () -> Unit,
     onRequestPermission: () -> Unit,
     onRetry: () -> Unit
@@ -134,7 +134,7 @@ internal fun PremiumVetMapContent(
                             PremiumVetClinicCard(
                                 clinic = clinic, selected = selectedClinicId == clinic.id,
                                 onClick = { onClinicSelected(clinic) },
-                                onDirections = { onDirections(clinic) }
+                                onDirections = onDirections?.let { openDirections -> { openDirections(clinic) } }
                             )
                         }
                     }

@@ -5,6 +5,7 @@ import com.thesis.fursight.core.common.permission.permissionBlocked
 import com.thesis.fursight.core.common.permission.openNotificationSettings
 import com.thesis.fursight.core.common.permission.notificationsAllowed
 import android.Manifest
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -30,13 +31,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,12 +70,16 @@ import com.thesis.fursight.feature.calendar.presentation.screen.CalendarScreen
 import com.thesis.fursight.feature.calendar.presentation.state.CalendarCareItem
 import com.thesis.fursight.feature.calendar.presentation.viewmodel.CalendarCareViewModel
 import com.thesis.fursight.feature.chatbot.presentation.screen.ChatbotScreen
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetClinic
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetLookupResult
 import com.thesis.fursight.feature.dashboard.presentation.screen.HomeScreen
 import com.thesis.fursight.feature.dashboard.presentation.components.AllPetCareScreen
 import com.thesis.fursight.feature.dashboard.presentation.state.prioritizePetsForCare
 import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentInput
 import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentState
 import com.thesis.fursight.feature.dashboard.presentation.viewmodel.FuriAssessmentViewModel
+import com.thesis.fursight.feature.dashboard.presentation.viewmodel.FuriInterventionViewModel
+import com.thesis.fursight.feature.dashboard.domain.model.FuriIntervention
 import com.thesis.fursight.feature.users.presentation.screen.TermsPrivacyScreen
 import com.thesis.fursight.feature.users.presentation.viewmodel.AccountAgreementState
 import com.thesis.fursight.feature.dashboard.presentation.state.CarePriority
@@ -91,7 +100,10 @@ import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.presentation.viewmodel.PetsViewModel
 import com.thesis.fursight.feature.users.presentation.screen.ProfileScreen
 import com.thesis.fursight.feature.users.presentation.viewmodel.ProfileViewModel
+import com.thesis.fursight.feature.vets.presentation.location.hasVetLocationPermission
+import com.thesis.fursight.feature.vets.presentation.location.locateForVetSearch
 import com.thesis.fursight.feature.vets.presentation.screen.VetMapScreen
+import com.thesis.fursight.feature.vets.presentation.viewmodel.VetClinicViewModel
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -99,6 +111,24 @@ import org.koin.androidx.compose.koinViewModel
 
 /** Caps how long the dashboard may keep showing its skeleton before falling back to real UI. */
 private const val DASHBOARD_LOAD_TIMEOUT_MS = 10_000L
+private const val CHAT_VET_RADIUS_METERS = 20_000
+private const val CHAT_VET_LIMIT = 3
+private const val CHAT_SCREEN_STATE = "fursight_chat"
+
+private suspend fun lookupNearbyVets(context: Context, clinics: VetClinicViewModel): NearbyVetLookupResult {
+    if (!context.hasVetLocationPermission()) return NearbyVetLookupResult.PermissionRequired
+    val location = context.locateForVetSearch(allowOlderCachedLocation = false)
+        ?: return NearbyVetLookupResult.LocationUnavailable
+    return clinics.findNearby(location.latitude, location.longitude, CHAT_VET_RADIUS_METERS).fold(
+        onSuccess = { matches ->
+            NearbyVetLookupResult.Success(
+                clinics = matches.take(CHAT_VET_LIMIT).map { NearbyVetClinic(it.name, it.distanceMeters) },
+                radiusMeters = CHAT_VET_RADIUS_METERS
+            )
+        },
+        onFailure = { NearbyVetLookupResult.LookupFailed }
+    )
+}
 
 private fun VaccinationRecord.toPetLogDraft(respondsToLogId: String? = null): LogDraft {
     val logType = if (recordType == PassportRecordType.DEWORMING) LogType.DEWORM else LogType.VACCINE
@@ -130,6 +160,7 @@ private enum class DashboardRoute {
     TermsPrivacy,
     Notifications,
     Ai,
+    AiVets,
     AllPets,
     Vaccinations
 }
@@ -203,6 +234,8 @@ internal fun DashboardScaffold(
     val isLogSaving by logsVm.isSaving.collectAsState()
     val careVm: HomeCareViewModel = koinViewModel()
     val furiAssessmentVm: FuriAssessmentViewModel = koinViewModel()
+    val interventionVm: FuriInterventionViewModel = koinViewModel()
+    val trackedCare by interventionVm.state.collectAsState()
     val furiAssessments by furiAssessmentVm.assessments.collectAsState()
     var assessmentForeground by remember { mutableStateOf(false) }
     LifecycleResumeEffect(furiAssessmentVm) {
@@ -212,8 +245,11 @@ internal fun DashboardScaffold(
             furiAssessmentVm.updateAutomaticInputs(emptyList())
         }
     }
-    DisposableEffect(furiAssessmentVm) {
-        onDispose { furiAssessmentVm.clear() }
+    DisposableEffect(furiAssessmentVm, interventionVm) {
+        onDispose {
+            furiAssessmentVm.clear()
+            interventionVm.clear()
+        }
     }
     val calendarCareVm: CalendarCareViewModel = koinViewModel()
     val isRemovingCare by calendarCareVm.isSaving.collectAsState()
@@ -253,26 +289,20 @@ internal fun DashboardScaffold(
         launch {
             if (profileVm.loadPreferences().notificationsEnabled) notificationsVm.registerPushIfAllowed()
         }
-        launch {
-            petsVm.loadPets()
-            logsVm.loadLogs()
-            careVm.refresh()
-        }
         launch { petsVm.ensureBreedCatalog() }
-        launch {
-            delay(DASHBOARD_LOAD_TIMEOUT_MS)
-            hasLoadTimedOut = true
-        }
     }
 
-    // Once connectivity returns, retry the dashboard loads and clear the timeout escape hatch.
-    LaunchedEffect(isOffline) {
+    // A resumed dashboard also needs check-ins saved on another device.
+    LaunchedEffect(assessmentForeground, isOffline) {
+        if (!assessmentForeground) return@LaunchedEffect
         if (!isOffline) {
             hasLoadTimedOut = false
             petsVm.loadPets()
             logsVm.loadLogs()
             careVm.refresh()
         }
+        delay(DASHBOARD_LOAD_TIMEOUT_MS)
+        hasLoadTimedOut = true
     }
 
 
@@ -306,6 +336,7 @@ internal fun DashboardScaffold(
     var openAddPetOnPetsTab by rememberSaveable { mutableStateOf(false) }
     var route by rememberSaveable { mutableStateOf(DashboardRoute.Main) }
     var aiPetId by rememberSaveable { mutableStateOf<String?>(null) }
+    val chatScreenState = rememberSaveableStateHolder()
     var openPetLogsId by rememberSaveable { mutableStateOf<String?>(null) }
     var vaccinationPetId by rememberSaveable { mutableStateOf<String?>(null) }
     var vaccinationPendingPet by remember { mutableStateOf<Pet?>(null) }
@@ -314,6 +345,9 @@ internal fun DashboardScaffold(
     var passportLogType by rememberSaveable { mutableStateOf(LogType.VACCINE) }
     var calendarFocusPetId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarFocusDateText by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(openPetLogsId, assessmentForeground, isOffline) {
+        if (assessmentForeground) interventionVm.load(openPetLogsId)
+    }
 
     val today by produceState(initialValue = LocalDate.now()) {
         while (true) {
@@ -330,25 +364,34 @@ internal fun DashboardScaffold(
         isLoadTimedOut = hasLoadTimedOut
     )
     val passportRevisions = remember { mutableStateMapOf<String, Int>() }
+    val trackedPlans = remember { mutableStateMapOf<String, FuriIntervention?>() }
+    LaunchedEffect(trackedCare) {
+        val petId = trackedCare.petId
+        if (petId != null && !trackedCare.isLoading && !trackedCare.isSaving && !trackedCare.loadFailed) {
+            trackedPlans[petId] = trackedCare.intervention
+        }
+    }
+    val currentTrackedPlans = trackedPlans.toMap()
     val currentPassportRevisions = passportRevisions.toMap()
-    val assessmentInputs = remember(petsState.pets, logs, upcomingCare, today, currentPassportRevisions) {
+    val assessmentInputs = remember(petsState.pets, logs, upcomingCare, today, currentPassportRevisions, currentTrackedPlans) {
         val firstDay = today.minusDays(13)
         val recentLogsByPet = logs.filter { it.date in firstDay..today }.groupBy { it.petId }
         val careByPet = upcomingCare.groupBy { it.petId }
         petsState.pets.associate { pet ->
             pet.id to FuriAssessmentInput(
                 pet, today, recentLogsByPet[pet.id].orEmpty(), careByPet[pet.id].orEmpty(),
-                currentPassportRevisions[pet.id] ?: 0
+                currentPassportRevisions[pet.id] ?: 0,
+                currentTrackedPlans[pet.id]
             )
         }
     }
     val runAutomaticFuri = agreementState.agreement?.allowsAutomaticFuri == true &&
         !agreementState.busy && assessmentForeground && !isOffline
-    val readyForAssessments = !petsState.isLoading && !isLogsListLoading && !isUpcomingCareLoading
+    val readyForAssessments = !petsState.isLoading && !isLogsListLoading && !isLogSaving && !isUpcomingCareLoading
     LaunchedEffect(runAutomaticFuri, readyForAssessments, assessmentInputs, openPetLogsId) {
-        if (!runAutomaticFuri) {
+        if (!runAutomaticFuri || !readyForAssessments) {
             furiAssessmentVm.updateAutomaticInputs(emptyList())
-        } else if (readyForAssessments) {
+        } else {
             val eligible = assessmentInputs.values.filter {
                 it.pet.id == openPetLogsId || it.recentLogs.isNotEmpty() ||
                     it.upcomingCare.isNotEmpty() || it.passportRevision > 0
@@ -357,7 +400,9 @@ internal fun DashboardScaffold(
         }
     }
     val currentAssessments = remember(assessmentInputs, furiAssessments) {
-        furiAssessments.filterValues { assessmentInputs[it.input.pet.id] == it.input }.mapValues { it.value.state }
+        assessmentInputs.mapNotNull { (petId, input) ->
+            furiAssessments[petId]?.displayFor(input)?.let { petId to it }
+        }.toMap()
     }
     val careCards = remember(petsState.pets, logs, upcomingCare, today, weightRangeForPet, currentAssessments) {
         prioritizePetsForCare(petsState.pets, logs, today, upcomingCare, weightRangeForPet).map { card ->
@@ -554,14 +599,38 @@ internal fun DashboardScaffold(
         }
 
         DashboardRoute.Ai -> {
-            ChatbotScreen(
-                initialPetId = aiPetId,
-                aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
-                onBack = {
-                    aiPetId = null
-                    route = DashboardRoute.Main
+            val vetClinics: VetClinicViewModel = koinViewModel()
+            chatScreenState.SaveableStateProvider(CHAT_SCREEN_STATE) {
+                ChatbotScreen(
+                    initialPetId = aiPetId,
+                    aiSuggestionsEnabled = savedPreferences.aiSuggestionsEnabled,
+                    onFindNearbyVets = { route = DashboardRoute.AiVets },
+                    nearbyVetLookup = { lookupNearbyVets(context.applicationContext, vetClinics) },
+                    onBack = {
+                        chatScreenState.removeState(CHAT_SCREEN_STATE)
+                        aiPetId = null
+                        route = DashboardRoute.Main
+                    }
+                )
+            }
+        }
+
+        DashboardRoute.AiVets -> {
+            BackHandler { route = DashboardRoute.Ai }
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Nearby vets") },
+                    navigationIcon = {
+                        IconButton(onClick = { route = DashboardRoute.Ai }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to FurSight AI")
+                        }
+                    }
+                )
+            }) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    VetMapScreen(initialRadiusMeters = CHAT_VET_RADIUS_METERS)
                 }
-            )
+            }
         }
 
         DashboardRoute.AllPets -> {
@@ -689,6 +758,7 @@ internal fun DashboardScaffold(
                             BottomTab.Home -> HomeScreen(
                                 pets = petsState.pets,
                                 logs = logs,
+                                interventionVm = interventionVm,
                                 furiAssessments = currentAssessments,
                                 onAssessPet = { petId ->
                                     assessmentInputs[petId]?.let(furiAssessmentVm::assess)

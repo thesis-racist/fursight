@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
@@ -32,12 +33,34 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+private const val DIAGNOSIS_DISCLAIMER = "This is a general information, not a diagnosis"
+private const val LEGACY_DIAGNOSIS_DISCLAIMER = "This is general information, not a diagnosis."
+
+internal data class ChatReplyDisplayText(val answer: String, val disclaimer: String? = null)
+
+internal fun splitChatReplyDisplayText(text: String): ChatReplyDisplayText {
+    val trimmed = text.lineSequence().map { line ->
+        line.split(Regex("\\s*\\|\\s*")).filterNot { part ->
+            part.trim().removePrefix("-").trim().matches(
+                Regex("(?:Direction|Main driver|Days without a daily check|Last 14 days)[: ].*", RegexOption.IGNORE_CASE)
+            )
+        }.joinToString(" ")
+    }.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trimEnd()
+    val finalLine = trimmed.substringAfterLast('\n').trim()
+    return when (finalLine) {
+        DIAGNOSIS_DISCLAIMER, LEGACY_DIAGNOSIS_DISCLAIMER ->
+            ChatReplyDisplayText(trimmed.substringBeforeLast('\n', "").trimEnd(), finalLine)
+        else -> ChatReplyDisplayText(trimmed)
+    }
+}
+
 @Composable
 fun ChatBubble(
     message: ChatMessage
 ) {
     val colors = MaterialTheme.colorScheme
     val isUser = message.role == ChatRole.USER
+    val display = if (isUser) ChatReplyDisplayText(message.text) else splitChatReplyDisplayText(message.text)
 
     val bubbleColor = if (isUser) colors.secondaryContainer else colors.surfaceContainerHigh
 
@@ -87,12 +110,26 @@ fun ChatBubble(
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp
                     ) {
-                        Text(
-                            text = message.text,
+                        Column(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            color = colors.onSurface,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (display.answer.isNotEmpty()) {
+                                Text(
+                                    text = display.answer,
+                                    color = colors.onSurface,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            display.disclaimer?.let { disclaimer ->
+                                Text(
+                                    text = disclaimer,
+                                    modifier = Modifier.testTag("ai_reply_disclaimer"),
+                                    color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
                     }
                     message.createdAt?.let { timestamp ->
                         val displayTime = runCatching {

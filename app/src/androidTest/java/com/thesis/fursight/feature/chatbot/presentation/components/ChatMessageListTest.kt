@@ -2,6 +2,7 @@ package com.thesis.fursight.feature.chatbot.presentation.components
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,6 +13,9 @@ import com.thesis.fursight.core.ui.theme.AppTheme
 import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetClinic
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetLookupResult
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetSearch
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -20,19 +24,26 @@ class ChatMessageListTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun setContent(showSuggestions: Boolean) {
+    private fun setContent(
+        showSuggestions: Boolean,
+        messages: List<ChatMessage> = emptyList(),
+        nearbyVetSearch: NearbyVetSearch? = null,
+        onFindNearbyVets: (() -> Unit)? = null
+    ) {
         composeRule.setContent {
             AppTheme {
                 ChatMessageList(
                     listState = rememberLazyListState(),
                     pets = emptyList(),
                     selectedPetIds = emptySet(),
-                    messages = emptyList(),
+                    messages = messages,
                     isAiLoading = false,
                     showSuggestedPrompts = showSuggestions,
                     onSuggestedPrompt = { },
                     onFeedback = { _, _ -> },
                     onCopied = { },
+                    nearbyVetSearch = nearbyVetSearch,
+                    onFindNearbyVets = onFindNearbyVets
                 )
             }
         }
@@ -53,6 +64,54 @@ class ChatMessageListTest {
         suggestedQuestions(emptyList()).forEach { question ->
             composeRule.onNodeWithText(question).assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun test_health_disclaimer_has_its_own_text_below_the_answer() {
+        val disclaimer = "This is a general information, not a diagnosis"
+        val answer = "Offer fresh water and keep a record of her appetite."
+        setContent(
+            showSuggestions = false,
+            messages = listOf(
+                ChatMessage(
+                    role = ChatRole.AI,
+                    text = "$answer\n\n$disclaimer",
+                    id = "ai-1",
+                    sourceCitation = "Merck/Merial Manual for Pet Health, p. 312"
+                )
+            )
+        )
+
+        composeRule.onNodeWithText(answer).assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_reply_disclaimer").assertTextEquals(disclaimer).assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_reply_source").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_copy").assertIsDisplayed()
+        composeRule.onNodeWithText("$answer\n\n$disclaimer").assertDoesNotExist()
+    }
+
+    @Test
+    fun test_nearby_clinic_lookup_shows_real_result_and_map_action() {
+        var mapOpens = 0
+        val request = "Find a vet near me"
+        setContent(
+            showSuggestions = false,
+            nearbyVetSearch = NearbyVetSearch(
+                request = request,
+                result = NearbyVetLookupResult.Success(
+                    clinics = listOf(NearbyVetClinic(name = "Hilltop Animal Clinic", distanceMeters = 450)),
+                    radiusMeters = 20_000
+                )
+            ),
+            onFindNearbyVets = { mapOpens++ }
+        )
+
+        composeRule.onNodeWithText(request).assertIsDisplayed()
+        composeRule.onNodeWithText("Hilltop Animal Clinic").assertIsDisplayed()
+        composeRule.onNodeWithText("450 m").assertIsDisplayed()
+        composeRule.onNodeWithText("View on map").performClick()
+
+        assertEquals(1, mapOpens)
+        composeRule.onNodeWithTag("ai_reply_disclaimer").assertDoesNotExist()
     }
 
     @Test

@@ -9,7 +9,11 @@ import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
+import com.thesis.fursight.feature.chatbot.domain.model.ChatServiceException
 import com.thesis.fursight.feature.chatbot.domain.repository.PhiRepository
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetClinic
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetLookupResult
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetSearch
 import com.thesis.fursight.test.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -26,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.net.SocketTimeoutException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatbotViewModelTest {
@@ -48,12 +53,45 @@ class ChatbotViewModelTest {
         viewModel.sendMessage(emptySet(), "   ")
         advanceUntilIdle()
         assertEquals(emptyList<ChatMessage>(), viewModel.messages.value)
-        coVerify(exactly = 0) { repository.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.sendMessage(any(), any(), any(), any()) }
+    }
+
+    @Test fun `clinic lookup has a transient result separate from model chat history`() = runTest {
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        val pending = CompletableDeferred<NearbyVetLookupResult>()
+        val question = "Where is the nearest vet?"
+        val nearby = NearbyVetLookupResult.Success(listOf(NearbyVetClinic("Sample Clinic", 900)), 20_000)
+
+        assertTrue(viewModel.findNearbyVets(question) { pending.await() })
+        assertEquals(NearbyVetSearch(question), viewModel.nearbyVetSearch.value)
+        assertTrue(viewModel.isLoading.value)
+        pending.complete(nearby)
+        advanceUntilIdle()
+
+        assertEquals(NearbyVetSearch(question, nearby), viewModel.nearbyVetSearch.value)
+        assertFalse(viewModel.isLoading.value)
+        assertTrue(viewModel.messages.value.isEmpty())
+        assertNull(viewModel.activeConversationId.value)
+        coVerify(exactly = 0) { repository.sendMessage(any(), any(), any(), any()) }
+        viewModel.newChat()
+        assertNull(viewModel.nearbyVetSearch.value)
+    }
+
+    @Test fun `sign out clears an in-flight vet lookup`() = runTest {
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+        val pending = CompletableDeferred<NearbyVetLookupResult>()
+        assertTrue(viewModel.findNearbyVets("Nearest vet") { pending.await() })
+        runCurrent()
+        viewModel.clearChat()
+        pending.complete(NearbyVetLookupResult.PermissionRequired)
+        advanceUntilIdle()
+        assertNull(viewModel.nearbyVetSearch.value)
+        assertFalse(viewModel.isLoading.value)
     }
 
     @Test fun `selected pets are sent and answer appears`() = runTest {
         coEvery {
-            repository.sendMessage(listOf("pet-1"), "Help", null)
+            repository.sendMessage(listOf("pet-1"), "Help", null, any())
         } returns Result.success(ChatReply("Advice", "chat-1", true))
         val viewModel = ChatbotViewModel(contextProvider, repository)
         viewModel.sendMessage(setOf("pet-1"), " Help ")
@@ -63,11 +101,11 @@ class ChatbotViewModelTest {
         assertEquals("Advice", viewModel.messages.value.last().text)
         assertEquals("chat-1", viewModel.activeConversationId.value)
         assertFalse(viewModel.isLoading.value)
-        coVerify(exactly = 1) { repository.sendMessage(listOf("pet-1"), "Help", null) }
+        coVerify(exactly = 1) { repository.sendMessage(listOf("pet-1"), "Help", null, any()) }
     }
 
     @Test fun `a reply keeps its knowledge-base source and a plain reply has none`() = runTest {
-        coEvery { repository.sendMessage(emptyList(), "Why is my dog vomiting?", null) } returns
+        coEvery { repository.sendMessage(emptyList(), "Why is my dog vomiting?", null, any()) } returns
             Result.success(
                 ChatReply(
                     text = "Vomiting has many causes.",
@@ -76,7 +114,7 @@ class ChatbotViewModelTest {
                     sourceCitation = "Merck/Merial Manual for Pet Health - Digestive Disorders of Dogs, p. 312"
                 )
             )
-        coEvery { repository.sendMessage(emptyList(), "Thanks", "chat-1") } returns
+        coEvery { repository.sendMessage(emptyList(), "Thanks", "chat-1", any()) } returns
             Result.success(ChatReply("You're welcome.", "chat-1", true))
         val viewModel = ChatbotViewModel(contextProvider, repository)
 
@@ -97,7 +135,7 @@ class ChatbotViewModelTest {
     @Test fun `question appears while AI response is pending`() = runTest {
         val pendingReply = CompletableDeferred<Result<ChatReply>>()
         coEvery {
-            repository.sendMessage(emptyList(), "Question", null)
+            repository.sendMessage(emptyList(), "Question", null, any())
         } coAnswers { pendingReply.await() }
         val viewModel = ChatbotViewModel(contextProvider, repository)
 
@@ -112,9 +150,9 @@ class ChatbotViewModelTest {
     }
 
     @Test fun `follow-up uses saved conversation for continuity`() = runTest {
-        coEvery { repository.sendMessage(emptyList(), "First", null) } returns
+        coEvery { repository.sendMessage(emptyList(), "First", null, any()) } returns
             Result.success(ChatReply("First answer", "chat-1", true))
-        coEvery { repository.sendMessage(emptyList(), "Follow-up", "chat-1") } returns
+        coEvery { repository.sendMessage(emptyList(), "Follow-up", "chat-1", any()) } returns
             Result.success(ChatReply("Second answer", "chat-1", true))
         val viewModel = ChatbotViewModel(contextProvider, repository)
 
@@ -123,20 +161,63 @@ class ChatbotViewModelTest {
         viewModel.sendMessage(emptySet(), "Follow-up")
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repository.sendMessage(emptyList(), "Follow-up", "chat-1") }
+        coVerify(exactly = 1) { repository.sendMessage(emptyList(), "Follow-up", "chat-1", any()) }
     }
 
     @Test fun `failed request keeps conversation unchanged and reports error`() = runTest {
         coEvery {
-            repository.sendMessage(emptyList(), "Question", null)
+            repository.sendMessage(emptyList(), "Question", null, any())
         } returns Result.failure(IllegalStateException("Offline"))
         val viewModel = ChatbotViewModel(contextProvider, repository)
         viewModel.sendMessage(emptySet(), "Question")
         advanceUntilIdle()
         assertEquals(emptyList<ChatMessage>(), viewModel.messages.value)
-        assertEquals("FurSight AI couldn't complete that request. Please try again.", viewModel.errorMessage.value)
+        assertEquals("FurSight AI couldn't complete that request. Please try again.", viewModel.sendFailure.value?.message)
+        assertEquals("Question", viewModel.sendFailure.value?.draft)
         assertNull(viewModel.activeConversationId.value)
         assertFalse(viewModel.isLoading.value)
+    }
+
+    @Test fun `a timed out send reuses the same exchange ID on retry`() = runTest {
+        val requestIds = mutableListOf<String>()
+        coEvery {
+            repository.sendMessage(listOf("pet-1"), "Question", null, capture(requestIds))
+        } returnsMany listOf(
+            Result.failure(SocketTimeoutException()),
+            Result.success(ChatReply("Answer", null, false))
+        )
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+
+        viewModel.sendMessage(setOf("pet-1"), "Question")
+        advanceUntilIdle()
+        assertEquals("FurSight AI took too long to reply.", viewModel.sendFailure.value?.message)
+        assertTrue(viewModel.sendFailure.value?.canRetry == true)
+
+        viewModel.sendMessage(setOf("pet-1"), " Question ")
+        advanceUntilIdle()
+
+        assertEquals(2, requestIds.size)
+        assertEquals(1, requestIds.distinct().size)
+        assertEquals(listOf("Question", "Answer"), viewModel.messages.value.map { it.text })
+        assertNull(viewModel.sendFailure.value)
+    }
+
+    @Test fun `changing the pet or opening a new chat starts a new exchange`() = runTest {
+        val requestIds = mutableListOf<String>()
+        coEvery {
+            repository.sendMessage(any(), "Question", null, capture(requestIds))
+        } returns Result.failure(SocketTimeoutException())
+        val viewModel = ChatbotViewModel(contextProvider, repository)
+
+        viewModel.sendMessage(setOf("pet-1"), "Question")
+        advanceUntilIdle()
+        viewModel.sendMessage(setOf("pet-2"), "Question")
+        advanceUntilIdle()
+        viewModel.newChat()
+        viewModel.sendMessage(setOf("pet-2"), "Question")
+        advanceUntilIdle()
+
+        assertEquals(3, requestIds.distinct().size)
     }
 
     @Test fun `saved conversation restores its messages and pet context`() = runTest {
@@ -156,7 +237,7 @@ class ChatbotViewModelTest {
 
     @Test fun `clear chat resets messages, history, and active conversation for logout`() = runTest {
         coEvery {
-            repository.sendMessage(listOf("pet-1"), "Help", null)
+            repository.sendMessage(listOf("pet-1"), "Help", null, any())
         } returns Result.success(ChatReply("Advice", "chat-1", true))
         coEvery { repository.getConversations() } returns Result.success(
             listOf(ChatConversation("chat-1", "Help", "2026-01-01T00:00:00Z"))
@@ -183,7 +264,7 @@ class ChatbotViewModelTest {
     @Test fun `clear chat cancels an in-flight reply so it cannot leak into the next session`() = runTest {
         val pendingReply = CompletableDeferred<Result<ChatReply>>()
         coEvery {
-            repository.sendMessage(emptyList(), "Question", null)
+            repository.sendMessage(emptyList(), "Question", null, any())
         } coAnswers { pendingReply.await() }
         val viewModel = ChatbotViewModel(contextProvider, repository)
         viewModel.sendMessage(emptySet(), "Question")
@@ -224,7 +305,7 @@ class ChatbotViewModelTest {
 
     @Test fun `a new reply carries its saved id so it can be rated and flipped`() = runTest {
         coEvery {
-            repository.sendMessage(emptyList(), "Question", null)
+            repository.sendMessage(emptyList(), "Question", null, any())
         } returns Result.success(ChatReply("Advice", "chat-1", true, messageId = "ai-9"))
         coEvery { repository.setFeedback(any(), any(), any()) } returns Result.success(Unit)
         val viewModel = ChatbotViewModel(contextProvider, repository)
@@ -317,7 +398,7 @@ class ChatbotViewModelTest {
 
     @Test fun `an unsaved reply without an id cannot be rated`() = runTest {
         coEvery {
-            repository.sendMessage(emptyList(), "Question", null)
+            repository.sendMessage(emptyList(), "Question", null, any())
         } returns Result.success(ChatReply("Advice", null, false))
         val viewModel = ChatbotViewModel(contextProvider, repository)
         viewModel.sendMessage(emptySet(), "Question")
@@ -330,19 +411,18 @@ class ChatbotViewModelTest {
         coVerify(exactly = 0) { repository.setFeedback(any(), any(), any()) }
     }
 
-    @Test fun `a busy AI shows the specific server message`() = runTest {
+    @Test fun `an expired session gives a sign in message without an immediate retry action`() = runTest {
         coEvery {
-            repository.sendMessage(emptyList(), "Question", null)
+            repository.sendMessage(emptyList(), "Question", null, any())
         } returns Result.failure(
-            com.thesis.fursight.feature.chatbot.domain.model.ChatServiceException(
-                "FurSight AI is waking up or busy. Please try again in a moment."
-            )
+            ChatServiceException("Your session expired. Please sign in again.")
         )
         val viewModel = ChatbotViewModel(contextProvider, repository)
         viewModel.sendMessage(emptySet(), "Question")
         advanceUntilIdle()
 
-        assertEquals("FurSight AI is waking up or busy. Please try again in a moment.", viewModel.errorMessage.value)
+        assertEquals("Your session expired. Please sign in again.", viewModel.sendFailure.value?.message)
+        assertFalse(viewModel.sendFailure.value?.canRetry == true)
     }
 
     @Test fun `feedback ignores user messages`() = runTest {

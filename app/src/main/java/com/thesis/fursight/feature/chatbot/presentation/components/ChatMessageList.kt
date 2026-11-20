@@ -33,6 +33,7 @@ import com.thesis.fursight.feature.chatbot.domain.model.ChatFeedback
 import com.thesis.fursight.feature.chatbot.domain.model.FeedbackReason
 import com.thesis.fursight.feature.chatbot.domain.model.ChatMessage
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetSearch
 
 @Composable
 internal fun ChatMessageList(
@@ -46,13 +47,15 @@ internal fun ChatMessageList(
     onFeedback: (ChatMessage, ChatFeedback) -> Unit,
     onFeedbackReason: (ChatMessage, FeedbackReason) -> Unit = { _, _ -> },
     onCopied: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nearbyVetSearch: NearbyVetSearch? = null,
+    onFindNearbyVets: (() -> Unit)? = null
 ) {
     val selectedPets = pets.filter { it.id in selectedPetIds }
     val motionEnabled = rememberAmbientMotionEnabled()
     val clipboardManager = LocalClipboardManager.current
 
-    if (messages.isEmpty() && !isAiLoading) {
+    if (messages.isEmpty() && !isAiLoading && nearbyVetSearch == null) {
         Column(
             modifier = modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
@@ -128,14 +131,25 @@ internal fun ChatMessageList(
                     )
                 }
             }
-            if (index == messages.lastIndex && message.role == ChatRole.AI) {
+            if (index == messages.lastIndex && message.role == ChatRole.AI && nearbyVetSearch == null) {
                 CompactSafetyNotice(
                     petNames = message.contextPetIds.mapNotNull { id -> pets.firstOrNull { it.id == id }?.name }
                 )
             }
         }
 
-        if (isAiLoading) {
+        if (nearbyVetSearch != null) {
+            item(key = "nearby_vet_search") {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ChatBubble(ChatMessage(role = ChatRole.USER, text = nearbyVetSearch.request))
+                    NearbyVetSearchCard(
+                        result = nearbyVetSearch.result,
+                        onFindNearbyVets = onFindNearbyVets,
+                        modifier = Modifier.padding(start = 44.dp)
+                    )
+                }
+            }
+        } else if (isAiLoading) {
             item {
                 TypingBubble()
             }

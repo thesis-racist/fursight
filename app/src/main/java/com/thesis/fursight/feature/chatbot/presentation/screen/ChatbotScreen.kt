@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +39,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatComposer
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatHistoryScreen
@@ -49,6 +52,8 @@ import com.thesis.fursight.feature.chatbot.presentation.components.ChatSkeleton
 import com.thesis.fursight.feature.chatbot.presentation.components.ChatbotTopBar
 import com.thesis.fursight.feature.chatbot.presentation.components.shouldShowChatbotSkeleton
 import com.thesis.fursight.feature.chatbot.presentation.components.shouldShowSuggestedPrompts
+import com.thesis.fursight.feature.chatbot.presentation.state.NearbyVetLookupResult
+import com.thesis.fursight.feature.chatbot.presentation.state.isNearbyVetLookupIntent
 import com.thesis.fursight.feature.chatbot.presentation.viewmodel.ChatbotViewModel
 import org.koin.androidx.compose.koinViewModel
 
@@ -58,24 +63,27 @@ import org.koin.androidx.compose.koinViewModel
  * that pet ([initialPetId]), and a reopened conversation restores the pets it was about.
  */
 @Composable
-fun ChatbotScreen(
+internal fun ChatbotScreen(
     onBack: () -> Unit,
     initialPetId: String? = null,
     aiSuggestionsEnabled: Boolean = true,
-    vm: ChatbotViewModel = koinViewModel()
+    vm: ChatbotViewModel = koinViewModel(),
+    onFindNearbyVets: (() -> Unit)? = null,
+    nearbyVetLookup: (suspend () -> NearbyVetLookupResult)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val pets by vm.pets.collectAsState()
-    val messages by vm.messages.collectAsState()
-    val conversations by vm.conversations.collectAsState()
-    val activeConversationId by vm.activeConversationId.collectAsState()
-    val isAiLoading by vm.isLoading.collectAsState()
-    val isHistoryLoading by vm.isHistoryLoading.collectAsState()
-    val errorMessage by vm.errorMessage.collectAsState()
+    val pets by vm.pets.collectAsStateWithLifecycle()
+    val messages by vm.messages.collectAsStateWithLifecycle()
+    val conversations by vm.conversations.collectAsStateWithLifecycle()
+    val activeConversationId by vm.activeConversationId.collectAsStateWithLifecycle()
+    val isAiLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val isHistoryLoading by vm.isHistoryLoading.collectAsStateWithLifecycle()
+    val errorMessage by vm.errorMessage.collectAsStateWithLifecycle()
+    val sendFailure by vm.sendFailure.collectAsStateWithLifecycle()
+    val nearbyVetSearch by vm.nearbyVetSearch.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
     var input by rememberSaveable { mutableStateOf("") }
-    var pendingDraft by rememberSaveable { mutableStateOf("") }
     var selectedPetIds by rememberSaveable { mutableStateOf(setOf<String>()) }
     val selectedPet = pets.firstOrNull { it.id in selectedPetIds }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -83,6 +91,23 @@ fun ChatbotScreen(
     var initialSelectionApplied by rememberSaveable(initialPetId) { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
+    val currentFailure = sendFailure?.takeIf { it.selectedPetIds == selectedPetIds }
+    val alertMessage = currentFailure?.message ?: errorMessage
+    val submitDraft: () -> Unit = {
+        val accepted = if (nearbyVetLookup != null && isNearbyVetLookupIntent(input)) {
+            vm.findNearbyVets(input, nearbyVetLookup)
+        } else {
+            vm.sendMessage(selectedPetIds, input)
+        }
+        if (accepted) {
+            hasSubmittedMessage = true
+            input = ""
+        }
+    }
+
+    LaunchedEffect(currentFailure) {
+        if (currentFailure != null && input.isEmpty()) input = currentFailure.draft
+    }
 
     val openHistory = {
         vm.refreshHistory()
@@ -102,8 +127,10 @@ fun ChatbotScreen(
         selectedPetIds = selectedPetIds.filterTo(linkedSetOf()) { it in validIds }
     }
 
-    LaunchedEffect(messages.size, isAiLoading) {
-        if (messages.isNotEmpty() && !showHistory) {
+    LaunchedEffect(messages.size, isAiLoading, nearbyVetSearch?.request, showHistory) {
+        if (!showHistory && nearbyVetSearch != null) {
+            listState.animateScrollToItem(messages.size)
+        } else if (!showHistory && messages.isNotEmpty()) {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             if (lastVisible >= messages.size - 2 || messages.size <= 2) {
                 val lastItem = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
@@ -131,10 +158,12 @@ fun ChatbotScreen(
             isLoading = isHistoryLoading,
             onBack = { showHistory = false },
             onNewChat = {
-                vm.newChat()
-                input = ""
-                hasSubmittedMessage = false
-                showHistory = false
+                if (!isAiLoading) {
+                    vm.newChat()
+                    input = ""
+                    hasSubmittedMessage = false
+                    showHistory = false
+                }
             },
             onOpen = { id ->
                 vm.openConversation(id) { contextIds ->
@@ -165,9 +194,11 @@ fun ChatbotScreen(
                 ChatbotTopBar(
                     onBack = onBack,
                     onNewChat = {
-                        vm.newChat()
-                        input = ""
-                        hasSubmittedMessage = false
+                        if (!isAiLoading) {
+                            vm.newChat()
+                            input = ""
+                            hasSubmittedMessage = false
+                        }
                     }
                 )
             },
@@ -176,14 +207,7 @@ fun ChatbotScreen(
                     value = input,
                     onValueChange = { input = it },
                     placeholder = selectedPet?.let { "Ask about ${it.name}…" } ?: "Ask FurSight AI…",
-                    onSend = {
-                        if (input.isNotBlank()) {
-                            pendingDraft = input.trim()
-                            hasSubmittedMessage = true
-                            vm.sendMessage(selectedPetIds, pendingDraft)
-                            input = ""
-                        }
-                    },
+                    onSend = submitDraft,
                     isLoading = isAiLoading
                 )
             },
@@ -235,20 +259,27 @@ fun ChatbotScreen(
                         )
                     }
                 }
-                if (errorMessage != null) {
+                if (alertMessage != null) {
                     Surface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                         color = colors.errorContainer,
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 8.dp)) {
                             Text(
-                                errorMessage.orEmpty(),
-                                modifier = Modifier.weight(1f),
+                                alertMessage,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onErrorContainer
                             )
-                            TextButton(onClick = vm::clearError) { Text("Dismiss") }
+                            Row(modifier = Modifier.align(Alignment.End)) {
+                                if (currentFailure?.canRetry == true && currentFailure.draft == input.trim()) {
+                                    TextButton(onClick = submitDraft, enabled = !isAiLoading) { Text("Try again") }
+                                }
+                                TextButton(
+                                    onClick = if (currentFailure != null) vm::clearSendFailure else vm::clearError
+                                ) { Text("Dismiss") }
+                            }
                         }
                     }
                 }
@@ -269,16 +300,11 @@ fun ChatbotScreen(
                     onCopied = {
                         snackbarScope.launch { snackbarHostState.showSnackbar("Message copied") }
                     },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    nearbyVetSearch = nearbyVetSearch,
+                    onFindNearbyVets = onFindNearbyVets
                 )
             }
-        }
-    }
-
-    LaunchedEffect(isAiLoading, errorMessage) {
-        if (!isAiLoading && pendingDraft.isNotEmpty()) {
-            if (errorMessage != null) input = pendingDraft
-            pendingDraft = ""
         }
     }
 }

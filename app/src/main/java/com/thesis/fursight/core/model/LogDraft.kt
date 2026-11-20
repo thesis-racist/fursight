@@ -13,7 +13,8 @@ data class LogDraft(
     val note: String = "",
     val respondsToLogId: String? = null,
     val medicalRecordId: String? = null,
-    val loggedAtTime: LocalTime? = null
+    val loggedAtTime: LocalTime? = null,
+    val furiInterventionId: String? = null
 ) {
     init {
         require(petId.isNotBlank()) {
@@ -24,6 +25,12 @@ data class LogDraft(
         }
         require(loggedAtTime == null || type == LogType.NOTES) {
             "Only notes can use a custom log time."
+        }
+        require(furiInterventionId == null || (
+            furiInterventionId.isNotBlank() &&
+                (type == LogType.APPETITE || type == LogType.STOOL || type == LogType.ENERGY)
+            )) {
+            "Only daily checks can be linked to a Furi intervention."
         }
         require(respondsToLogId == null || respondsToLogId.isNotBlank()) {
             "The reviewed log identifier is invalid."

@@ -413,6 +413,9 @@ class VaccinationPassportScreenTest {
 }
 
 private class MemoryVaccinationRepository : VaccinationRepository {
+    override suspend fun getVaccineCatalog(species: com.thesis.fursight.core.model.Species) =
+        Result.success(com.thesis.fursight.feature.pets.domain.model.VaccineCatalog.forSpecies(species))
+
     val records = mutableListOf<VaccinationRecord>()
 
     override suspend fun getRecords(petId: String): Result<List<VaccinationRecord>> =

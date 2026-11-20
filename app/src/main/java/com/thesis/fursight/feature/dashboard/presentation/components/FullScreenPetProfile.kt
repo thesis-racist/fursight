@@ -60,9 +60,16 @@ import com.thesis.fursight.feature.dashboard.presentation.state.dailyChecksLogge
 import com.thesis.fursight.feature.dashboard.presentation.state.petCareScore
 import com.thesis.fursight.feature.dashboard.presentation.state.wellnessSummary
 import com.thesis.fursight.feature.dashboard.domain.model.CareFollowUpUpdate
+import com.thesis.fursight.feature.dashboard.domain.model.FuriIntervention
+import com.thesis.fursight.feature.dashboard.domain.model.FuriInterventionPlan
+import com.thesis.fursight.feature.dashboard.domain.model.InterventionResolution
 import com.thesis.fursight.feature.dashboard.domain.model.UpcomingCare
 import com.thesis.fursight.feature.dashboard.presentation.state.PetCareCardState
 import com.thesis.fursight.feature.dashboard.presentation.state.FuriAssessmentState
+import com.thesis.fursight.feature.dashboard.presentation.state.interventionPlan
+import com.thesis.fursight.feature.dashboard.presentation.state.interventionProgress
+import com.thesis.fursight.feature.dashboard.presentation.state.shouldLogPlanFollowUp
+import com.thesis.fursight.feature.dashboard.presentation.viewmodel.InterventionUiState
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogDateWindow
 import com.thesis.fursight.feature.dashboard.presentation.state.PetLogSection
 import com.thesis.fursight.feature.dashboard.presentation.state.ProfileQuickLogType
@@ -107,7 +114,12 @@ internal fun FullScreenPetProfile(
     weightRange: BreedWeightRange? = null,
     onOpenCareDates: () -> Unit = {},
     assessmentState: FuriAssessmentState? = null,
-    onAssess: (() -> Unit)? = null
+    onAssess: (() -> Unit)? = null,
+    interventionState: InterventionUiState? = null,
+    onStartIntervention: (FuriInterventionPlan) -> Unit = {},
+    onInterventionFollowUp: (FuriIntervention) -> Unit = {},
+    onCloseIntervention: (InterventionResolution) -> Unit = {},
+    onReloadIntervention: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val currentPet = remember(pets, pet.id) {
@@ -246,36 +258,24 @@ internal fun FullScreenPetProfile(
             ) {
                 item(key = "hero") { PetLogsHero(currentPet) }
                 item(key = "status") {
-                    PetCareStatusPanel(
+                    val activePlan = interventionState?.intervention?.takeIf { it.resolution == null }
+                    val followUpType = currentCare.furiAssessment?.nextCheck
+                    val followsPlan = shouldLogPlanFollowUp(activePlan, followUpType, currentCare.isUrgent)
+                    FuriProfileRecommendation(
                         card = currentCare,
-                        onAction = {
-                            if (sourceLog != null) {
-                                onReviewLog(sourceLog)
-                            } else if (currentCare.weightAssessment?.status in setOf(
-                                    PetWeightStatus.ABOVE_EXPECTED_RANGE,
-                                    PetWeightStatus.BELOW_EXPECTED_RANGE
-                                )) {
-                                onLogClick(ProfileQuickLogType.Weight)
-                            } else if (currentCare.hasScheduledDueCare) {
-                                val due = scheduledCare.firstOrNull { !it.dueOn.isAfter(today) }
-                                if (due != null) {
+                        onLogUpdate = {
+                            val due = scheduledCare.firstOrNull { !it.dueOn.isAfter(today) }
+                            when {
+                                followsPlan && activePlan != null -> onInterventionFollowUp(activePlan)
+                                currentCare.hasScheduledDueCare && due != null -> {
                                     onOpenFollowUp()
                                     selectedCare = due
-                                } else {
-                                    val medicalDue = upcomingCare.firstOrNull {
-                                        it.petId == currentPet.id && !it.dueOn.isAfter(today)
-                                    }
-                                    if (medicalDue?.recordType == "VACCINATION" ||
-                                        medicalDue?.recordType == "DEWORMING") {
-                                        onOpenVaccinations()
-                                    } else {
-                                        showLogSheet = true
-                                    }
                                 }
-                            } else {
-                                showLogSheet = true
+                                else -> showLogSheet = true
                             }
                         },
+                        onAskFuri = onAskAi,
+                        isPlanFollowUp = followsPlan,
                         modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-22).dp)
                     )
                 }
@@ -303,12 +303,33 @@ internal fun FullScreenPetProfile(
                         modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-12).dp)
                     )
                 }
-                if (onAssess != null) {
+                if (onAssess != null && assessmentState !is FuriAssessmentState.Ready) {
                     item(key = "furi_assessment_action") {
                         FuriAssessmentAction(
                             petName = currentPet.name,
                             state = assessmentState,
                             onAssess = onAssess,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+                if (interventionState != null) {
+                    item(key = "furi_intervention") {
+                        val planned = remember(currentCare, petLogs, today) {
+                            currentCare.interventionPlan(petLogs, today)
+                        }
+                        val tracked = interventionState.intervention
+                        val progress = remember(tracked, petLogs, today, currentCare.isUrgent) {
+                            tracked?.let { interventionProgress(it, petLogs, today, currentCare.isUrgent) }
+                        }
+                        FuriInterventionCard(
+                            state = interventionState,
+                            offer = planned,
+                            progress = progress,
+                            onStart = onStartIntervention,
+                            onFollowUp = onInterventionFollowUp,
+                            onClose = onCloseIntervention,
+                            onReload = onReloadIntervention,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
@@ -368,7 +389,7 @@ internal fun FullScreenPetProfile(
                                     petSpecies = currentPet.species,
                                     highlighted = currentCare.sourceLogId == row.log.id,
                                     highlightUrgent = currentCare.isUrgent,
-                                    resolved = row.log.id in followUpsBySourceId,
+                                    hasFollowUp = row.log.id in followUpsBySourceId,
                                     onViewFollowUp = followUpsBySourceId[row.log.id]
                                         ?.let { followUp -> { linkedUpdate = followUp } },
                                     onReview = { onReviewLog(row.log) },

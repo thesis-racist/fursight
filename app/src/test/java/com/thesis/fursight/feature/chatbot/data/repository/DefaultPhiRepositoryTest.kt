@@ -15,20 +15,22 @@ class DefaultPhiRepositoryTest {
     private val repository = DefaultPhiRepository(remote)
 
     @Test fun `selected pet IDs and conversation are sent through authenticated backend`() = runTest {
+        val requestId = "393a92d6-a3cf-4ede-a485-29a613b20512"
         val expected = ChatReply("Please monitor Bella and call a vet if it worsens.", "chat-1", true)
         coEvery {
-            remote.sendMessage(listOf("bella"), "What should I do?", "chat-1", true)
+            remote.sendMessage(listOf("bella"), "What should I do?", "chat-1", true, requestId)
         } returns Result.success(expected)
 
         val reply = repository.sendMessage(
             listOf("bella", "bella"),
             "What should I do?",
-            "chat-1"
+            "chat-1",
+            requestId
         ).getOrThrow()
 
         assertEquals(expected, reply)
         coVerify(exactly = 1) {
-            remote.sendMessage(listOf("bella"), "What should I do?", "chat-1", true)
+            remote.sendMessage(listOf("bella"), "What should I do?", "chat-1", true, requestId)
         }
     }
 

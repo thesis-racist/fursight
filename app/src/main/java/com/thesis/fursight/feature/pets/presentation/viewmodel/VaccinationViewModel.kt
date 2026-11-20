@@ -11,6 +11,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.feature.pets.domain.model.VaccineCatalog
+import com.thesis.fursight.feature.pets.presentation.state.VaccineCatalogUiState
 
 class VaccinationViewModel(private val repository: VaccinationRepository) : ViewModel() {
     private val _records = MutableStateFlow<List<VaccinationRecord>>(emptyList())
@@ -22,6 +26,23 @@ class VaccinationViewModel(private val repository: VaccinationRepository) : View
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage = _errorMessage.asStateFlow()
     private var loadJob: Job? = null
+    private var catalogJob: Job? = null
+    private val _vaccineCatalog = MutableStateFlow(VaccineCatalogUiState())
+    val vaccineCatalog = _vaccineCatalog.asStateFlow()
+
+    fun loadVaccineCatalog(species: Species) {
+        catalogJob?.cancel()
+        _vaccineCatalog.value = VaccineCatalogUiState(species, VaccineCatalog.forSpecies(species), isLoading = true)
+        catalogJob = viewModelScope.launch {
+            val result = repository.getVaccineCatalog(species)
+            ensureActive()
+            _vaccineCatalog.value = VaccineCatalogUiState(
+                species = species,
+                options = VaccineCatalog.withReferences(species, result.getOrDefault(emptyList())),
+                isUnavailable = result.isFailure || result.getOrNull().isNullOrEmpty(),
+            )
+        }
+    }
 
     fun load(petId: String) {
         loadJob?.cancel()
@@ -106,6 +127,8 @@ class VaccinationViewModel(private val repository: VaccinationRepository) : View
 
     fun clear() {
         loadJob?.cancel()
+        catalogJob?.cancel()
+        _vaccineCatalog.value = VaccineCatalogUiState()
         _records.value = emptyList()
         _errorMessage.value = null
         _isLoading.value = false

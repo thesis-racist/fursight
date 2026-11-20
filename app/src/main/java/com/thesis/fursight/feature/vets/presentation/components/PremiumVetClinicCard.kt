@@ -35,7 +35,7 @@ internal fun PremiumVetClinicCard(
     clinic: VetClinicUi,
     selected: Boolean,
     onClick: () -> Unit,
-    onDirections: () -> Unit
+    onDirections: (() -> Unit)?
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -70,13 +70,13 @@ internal fun PremiumVetClinicCard(
                     }
                 }
             }
-            if (selected) {
+            if (onDirections != null) {
                 Button(onClick = onDirections,
-                    modifier = Modifier.fillMaxWidth().height(43.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(13.dp)) {
                     Icon(Icons.Rounded.NearMe, contentDescription = null,
                         modifier = Modifier.size(18.dp))
-                    Text("Directions", modifier = Modifier.padding(start = 7.dp),
+                    Text("Get directions", modifier = Modifier.padding(start = 7.dp),
                         fontWeight = FontWeight.Bold)
                 }
             }

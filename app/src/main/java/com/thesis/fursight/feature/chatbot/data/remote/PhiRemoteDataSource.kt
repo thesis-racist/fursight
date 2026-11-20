@@ -10,60 +10,66 @@ import com.thesis.fursight.feature.chatbot.domain.model.ChatReply
 import com.thesis.fursight.feature.chatbot.domain.model.ChatRole
 import io.github.jan.supabase.auth.Auth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.time.LocalDate
-import java.util.UUID
+import kotlin.coroutines.resumeWithException
 
 class PhiRemoteDataSource(
     private val auth: Auth,
     private val client: OkHttpClient
 ) {
+    private val sendClient = client.newBuilder().retryOnConnectionFailure(false).build()
+
     suspend fun sendMessage(
         selectedPetIds: List<String>,
         userMessage: String,
         conversationId: String?,
-        saveHistory: Boolean
-    ): Result<ChatReply> = withContext(Dispatchers.IO) {
-        runCatching {
-            val payload = JSONObject().apply {
-                put("userMessage", userMessage)
-                put("selectedPetIds", JSONArray(selectedPetIds))
-                put("persistHistory", saveHistory)
-                if (saveHistory) put("requestId", UUID.randomUUID().toString())
-                if (conversationId != null) put("conversationId", conversationId)
-                // The phone's date, so the server counts "today" the same way Home does.
-                put("localDate", LocalDate.now().toString())
-            }
-            val request = authorizedRequest(functionUrl())
-                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
-                .build()
-            val response = execute(request)
-            ChatReply(
-                text = response.getString("reply"),
-                conversationId = if (response.isNull("conversationId")) {
-                    null
-                } else {
-                    response.optString("conversationId").takeIf { it.isNotBlank() }
-                },
-                messageId = if (response.isNull("messageId")) {
-                    null
-                } else {
-                    response.optString("messageId").takeIf { it.isNotBlank() }
-                },
-                historySaved = response.optBoolean("historySaved", false),
-                focusPetIds = response.optJSONArray("focusPetIds")?.let { ids ->
-                    (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }
-                }.orEmpty(),
-                sourceCitation = sourceCitation(response, "source")
-            )
+        saveHistory: Boolean,
+        requestId: String
+    ): Result<ChatReply> = runCatching {
+        val payload = JSONObject().apply {
+            put("userMessage", userMessage)
+            put("selectedPetIds", JSONArray(selectedPetIds))
+            put("persistHistory", saveHistory)
+            put("requestId", requestId)
+            if (conversationId != null) put("conversationId", conversationId)
+            // The phone's date, so the server counts "today" the same way Home does.
+            put("localDate", LocalDate.now().toString())
         }
+        val request = authorizedRequest(functionUrl())
+            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val response = JSONObject(executeChat(request))
+        ChatReply(
+            text = response.getString("reply"),
+            conversationId = if (response.isNull("conversationId")) {
+                null
+            } else {
+                response.optString("conversationId").takeIf { it.isNotBlank() }
+            },
+            messageId = if (response.isNull("messageId")) {
+                null
+            } else {
+                response.optString("messageId").takeIf { it.isNotBlank() }
+            },
+            historySaved = response.optBoolean("historySaved", false),
+            focusPetIds = response.optJSONArray("focusPetIds")?.let { ids ->
+                (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }
+            }.orEmpty(),
+            sourceCitation = sourceCitation(response, "source")
+        )
     }
 
     /**
@@ -273,7 +279,7 @@ class PhiRemoteDataSource(
 
     private fun authorizedRequest(url: String): Request.Builder {
         val token = auth.currentSessionOrNull()?.accessToken
-            ?: throw IllegalStateException("Your session expired. Please sign in again.")
+            ?: throw ChatServiceException("Your session expired. Please sign in again.")
         return Request.Builder()
             .url(url)
             .addHeader("Content-Type", "application/json")
@@ -281,22 +287,34 @@ class PhiRemoteDataSource(
             .addHeader("Authorization", "Bearer $token")
     }
 
-    private fun execute(request: Request): JSONObject = JSONObject(executeRaw(request))
-
-    private fun executeRaw(request: Request): String {
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val error = when (response.code) {
-                    401 -> "Your session expired. Please sign in again."
-                    429 -> "You've reached the AI request limit. Please try again later."
-                    502, 504 -> "FurSight AI is waking up or busy. Please try again in a moment."
-                    503 -> "FurSight AI is unavailable right now. Please try again."
-                    else -> "FurSight AI couldn't complete that request. Please try again."
-                }
-                throw ChatServiceException(error)
+    private suspend fun executeChat(request: Request): String = suspendCancellableCoroutine { continuation ->
+        val call = sendClient.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWithException(e)
             }
-            return body
+
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resumeWith(runCatching { response.use { it.readBody() } })
+            }
+        })
+    }
+
+    private fun executeRaw(request: Request): String =
+        client.newCall(request).execute().use { it.readBody() }
+
+    private fun Response.readBody(): String {
+        if (isSuccessful) return body?.string().orEmpty()
+        throw when (code) {
+            401 -> ChatServiceException("Your session expired. Please sign in again.")
+            429 -> ChatServiceException("You've reached the AI request limit. Please try again later.")
+            408, 504 -> ChatServiceException("FurSight AI took too long to reply.", canRetry = true)
+            502, 503 -> ChatServiceException("FurSight AI is temporarily unavailable.", canRetry = true)
+            else -> ChatServiceException(
+                "FurSight AI couldn't complete that request.",
+                canRetry = code >= 500
+            )
         }
     }
 

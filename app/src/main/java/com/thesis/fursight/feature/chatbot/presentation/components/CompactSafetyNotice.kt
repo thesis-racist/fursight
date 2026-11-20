@@ -36,7 +36,7 @@ fun CompactSafetyNotice(petNames: List<String> = emptyList()) {
         Icon(Icons.Rounded.Info, contentDescription = null,
             tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
         Text(
-            "${replyScopeLabel(petNames)} · For urgent concerns, contact a vet.",
+            replyScopeLabel(petNames),
             modifier = Modifier.padding(start = 6.dp),
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant

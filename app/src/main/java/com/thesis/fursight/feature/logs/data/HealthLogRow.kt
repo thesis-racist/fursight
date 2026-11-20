@@ -36,7 +36,9 @@ internal data class HealthLogRow(
     @SerialName("updated_at")
     val updatedAt: String,
     @SerialName("logged_at_time")
-    val loggedAtTime: String? = null
+    val loggedAtTime: String? = null,
+    @SerialName("furi_intervention_id")
+    val furiInterventionId: String? = null
 )
 
 @Serializable
@@ -61,7 +63,9 @@ internal data class HealthLogInsertRow(
     @SerialName("medical_record_id")
     val medicalRecordId: String? = null,
     @SerialName("logged_at_time")
-    val loggedAtTime: String? = null
+    val loggedAtTime: String? = null,
+    @SerialName("furi_intervention_id")
+    val furiInterventionId: String? = null
 )
 
 internal fun HealthLogRow.toLogEntry(): LogEntry {
@@ -77,7 +81,8 @@ internal fun HealthLogRow.toLogEntry(): LogEntry {
         note = note,
         createdAtMillis = createdAt.toEpochMillis(),
         respondsToLogId = respondsToLogId,
-        medicalRecordId = medicalRecordId
+        medicalRecordId = medicalRecordId,
+        furiInterventionId = furiInterventionId
     )
 }
 
@@ -97,7 +102,8 @@ internal fun LogDraft.toInsertRow(
         unit = unit,
         note = note.trim(),
         respondsToLogId = respondsToLogId,
-        medicalRecordId = medicalRecordId
+        medicalRecordId = medicalRecordId,
+        furiInterventionId = furiInterventionId
     )
 }
 

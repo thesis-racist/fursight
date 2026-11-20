@@ -1,6 +1,7 @@
 package com.thesis.fursight.feature.dashboard.data.remote
 
 import com.thesis.fursight.BuildConfig
+import com.thesis.fursight.core.model.LogType
 import com.thesis.fursight.feature.dashboard.domain.model.FuriAssessment
 import com.thesis.fursight.feature.dashboard.domain.model.FuriPetStatus
 import com.thesis.fursight.feature.dashboard.domain.repository.FuriAssessmentLimitReached
@@ -38,12 +39,20 @@ internal class SupabaseFuriAssessmentDataSource(
             client.newCall(request).execute().use { response ->
                 if (response.code == 429) throw FuriAssessmentLimitReached()
                 if (!response.isSuccessful) throw IOException("Assessment unavailable")
-                val row = JSONObject(response.body?.string().orEmpty()).getJSONObject("assessment")
+                val payload = JSONObject(response.body?.string().orEmpty())
+                val row = payload.getJSONObject("assessment")
                 FuriAssessment(
                     status = FuriPetStatus.valueOf(row.getString("status")),
                     observation = row.assessmentText("observation"),
                     nextStep = row.assessmentText("nextStep"),
-                    evidence = (row.opt("evidence") as? String)?.trim()?.takeIf { it.length in 1..320 }
+                    evidence = (row.opt("evidence") as? String)?.trim()?.takeIf { it.length in 1..320 },
+                    isFallback = row.optBoolean("fallback") || payload.optBoolean("fallback"),
+                    nextCheck = when (row.optString("nextCheck")) {
+                        "APPETITE" -> LogType.APPETITE
+                        "STOOL" -> LogType.STOOL
+                        "ENERGY" -> LogType.ENERGY
+                        else -> null
+                    }
                 )
             }
         })

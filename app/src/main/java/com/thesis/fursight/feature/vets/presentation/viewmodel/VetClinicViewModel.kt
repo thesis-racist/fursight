@@ -20,13 +20,16 @@ class VetClinicViewModel(private val repository: VetClinicRepository) : ViewMode
     val state = _state.asStateFlow()
     private var searchJob: Job? = null
 
+    suspend fun findNearby(latitude: Double, longitude: Double, radiusMeters: Int): Result<List<VetClinic>> =
+        repository.nearby(latitude, longitude, radiusMeters).map { clinics -> clinics.sortedBy { it.distanceMeters } }
+
     fun search(latitude: Double, longitude: Double, radiusMeters: Int) {
         searchJob?.cancel()
         _state.value = VetClinicUiState(isLoading = true)
         searchJob = viewModelScope.launch {
-            repository.nearby(latitude, longitude, radiusMeters)
+            findNearby(latitude, longitude, radiusMeters)
                 .onSuccess { clinics ->
-                    _state.value = VetClinicUiState(clinics.sortedBy { it.distanceMeters })
+                    _state.value = VetClinicUiState(clinics)
                 }
                 .onFailure {
                     _state.value = VetClinicUiState(errorMessage =

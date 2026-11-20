@@ -15,5 +15,6 @@ data class LogEntry(
     val createdAtMillis: Long,
     val respondsToLogId: String? = null,
     val medicalRecordId: String? = null,
-    val loggedAtTime: LocalTime? = null
+    val loggedAtTime: LocalTime? = null,
+    val furiInterventionId: String? = null
 )

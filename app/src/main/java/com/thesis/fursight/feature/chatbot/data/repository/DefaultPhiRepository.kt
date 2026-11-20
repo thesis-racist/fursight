@@ -15,7 +15,8 @@ class DefaultPhiRepository(
     override suspend fun sendMessage(
         selectedPetIds: List<String>,
         userMessage: String,
-        conversationId: String?
+        conversationId: String?,
+        requestId: String
     ): Result<ChatReply> = runCatching {
         require(userMessage.isNotBlank() && userMessage.length <= 4_000) {
             "Please keep your question under 4,000 characters."
@@ -24,7 +25,8 @@ class DefaultPhiRepository(
             selectedPetIds = selectedPetIds.distinct(),
             userMessage = userMessage,
             conversationId = conversationId,
-            saveHistory = true
+            saveHistory = true,
+            requestId = requestId
         ).getOrThrow()
     }.onFailure { if (it is CancellationException) throw it }
 

@@ -4,6 +4,10 @@ import com.thesis.fursight.feature.pets.domain.model.MAX_PRC_NUMBER_LENGTH
 import com.thesis.fursight.feature.pets.domain.model.PassportRecordType
 import com.thesis.fursight.feature.pets.domain.model.VaccinationRecord
 import com.thesis.fursight.feature.pets.domain.repository.VaccinationRepository
+import com.thesis.fursight.core.model.Species
+import com.thesis.fursight.feature.pets.domain.model.VaccineCatalog
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import com.thesis.fursight.test.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -23,6 +27,81 @@ class VaccinationViewModelTest {
     @get:Rule val mainDispatcherRule = MainDispatcherRule()
 
     private val repository = mockk<VaccinationRepository>()
+
+    @Test
+    fun `reference load augments catalog without changing dose history`() = runTest {
+        coEvery { repository.getRecords("pet-1") } returns Result.success(listOf(sample))
+        val reference = VaccineCatalog.forSpecies(Species.DOG).first().copy(protectsAgainst = "Reference description")
+        coEvery { repository.getVaccineCatalog(Species.DOG) } returns Result.success(listOf(reference))
+        val viewModel = VaccinationViewModel(repository)
+        viewModel.load("pet-1")
+        viewModel.loadVaccineCatalog(Species.DOG)
+        advanceUntilIdle()
+
+        assertEquals("Reference description", viewModel.vaccineCatalog.value.options.first().protectsAgainst)
+        assertFalse(viewModel.vaccineCatalog.value.isLoading)
+        assertFalse(viewModel.vaccineCatalog.value.isUnavailable)
+        assertEquals(listOf(sample), viewModel.records.value)
+    }
+
+    @Test
+    fun `reference network failure uses cat choices and allows retry`() = runTest {
+        coEvery { repository.getVaccineCatalog(Species.CAT) } returns
+            Result.failure(IllegalStateException("Offline")) andThen Result.success(VaccineCatalog.forSpecies(Species.CAT))
+        val viewModel = VaccinationViewModel(repository)
+        viewModel.loadVaccineCatalog(Species.CAT)
+        advanceUntilIdle()
+
+        assertEquals(VaccineCatalog.forSpecies(Species.CAT), viewModel.vaccineCatalog.value.options)
+        assertTrue(viewModel.vaccineCatalog.value.isUnavailable)
+        viewModel.loadVaccineCatalog(Species.CAT)
+        advanceUntilIdle()
+        assertFalse(viewModel.vaccineCatalog.value.isUnavailable)
+    }
+
+    @Test
+    fun `empty catalog keeps the basic list with unavailable guidance`() = runTest {
+        coEvery { repository.getVaccineCatalog(Species.DOG) } returns Result.success(emptyList())
+        val viewModel = VaccinationViewModel(repository)
+        viewModel.loadVaccineCatalog(Species.DOG)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.vaccineCatalog.value.isUnavailable)
+        assertEquals(VaccineCatalog.forSpecies(Species.DOG), viewModel.vaccineCatalog.value.options)
+    }
+
+    @Test
+    fun `switching species cancels a pending reference request`() = runTest {
+        coEvery { repository.getVaccineCatalog(Species.DOG) } coAnswers {
+            delay(10_000)
+            Result.success(VaccineCatalog.forSpecies(Species.DOG))
+        }
+        coEvery { repository.getVaccineCatalog(Species.CAT) } returns Result.success(VaccineCatalog.forSpecies(Species.CAT))
+        val viewModel = VaccinationViewModel(repository)
+        viewModel.loadVaccineCatalog(Species.DOG)
+        runCurrent()
+        viewModel.loadVaccineCatalog(Species.CAT)
+        advanceUntilIdle()
+
+        assertEquals(Species.CAT, viewModel.vaccineCatalog.value.species)
+        assertFalse(viewModel.vaccineCatalog.value.options.any { it.name == "DAPP" })
+    }
+
+    @Test
+    fun `clearing passport cancels reference loading and removes state`() = runTest {
+        coEvery { repository.getVaccineCatalog(Species.DOG) } coAnswers {
+            delay(10_000)
+            Result.success(VaccineCatalog.forSpecies(Species.DOG))
+        }
+        val viewModel = VaccinationViewModel(repository)
+        viewModel.loadVaccineCatalog(Species.DOG)
+        runCurrent()
+        viewModel.clear()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.vaccineCatalog.value.options.isEmpty())
+        assertFalse(viewModel.vaccineCatalog.value.isLoading)
+    }
     private val sample = VaccinationRecord(
         id = "record-1", petId = "pet-1", vaccineName = "Rabies",
         dateGiven = LocalDate.now().minusDays(1), nextDueOn = LocalDate.now().plusYears(1),

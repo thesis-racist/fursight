@@ -45,7 +45,7 @@ internal data class PetCareCardState(
 
     val displayStatus: String get() = healthState?.label ?: "Not Assessed"
 
-    val furiObservation: String? get() = (furiAssessment?.evidence ?: furiAssessment?.observation)
+    val furiObservation: String? get() = furiAssessment?.observation
         ?.takeUnless { isUrgent }
     val furiNextStep: String? get() = when {
         isUrgent -> "Seek immediate veterinary care."
