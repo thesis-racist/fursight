@@ -304,7 +304,7 @@ When a log raised a concern, that log is highlighted in the timeline.
 
 ### 7.3 Updating a scheduled care date
 
-When a care date is due today or overdue, the recommendation's button opens the scheduled care. Tap it to open **Update scheduled care** and pick one of three choices.
+When a care date is due today or overdue, tap **Log update** in Furi's recommendation to open **Update scheduled care** and pick one of three choices.
 
 | Choice | When to use it | What you enter | Button |
 | --- | --- | --- | --- |
