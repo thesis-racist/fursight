@@ -33,7 +33,7 @@ FurSight helps owners of dogs and cats keep each pet's daily health, vet care an
 | **Furi's review and follow-up** | From a pet's profile, ask Furi to review recent check-ins and records for a suggested next step. Choose **Track this next step** to follow your **Your follow-up** progress, then use **Log follow-up**. |
 | **Find a vet** | See veterinary clinics near you on a map. Your location is used for the search and is not stored. |
 | **Notifications** | An inbox for care reminders, a care-streak card, and phone reminders at friendly times. You choose what to receive in Profile. |
-| **Profile and privacy** | Display name, avatar, theme, phone permissions and notification switches. You can delete your account and all its data from the app. |
+| **Profile and privacy** | Display name, avatar, theme, phone permissions and notification switches. Terms and Privacy holds the optional automatic Furi assessments switch. You can delete your account and all its data from the app. |
 
 ## Requirements
 
@@ -46,7 +46,8 @@ FurSight helps owners of dogs and cats keep each pet's daily health, vet care an
 
 ## What's new in 1.2
 
-- **Furi's review:** open a pet's profile and ask Furi for a review of its recent check-ins and Care Passport. You choose what Furi may use before it starts.
+- **Furi's review:** open a pet's profile and tap **Get Furi assessment** to have Furi review its recent check-ins and Care Passport. Furi asks before it starts.
+- **Automatic Furi assessments (optional):** after you sign in, FurSight asks whether Furi may review a pet's records by itself when they change. Choose **Enable automatic assessments** or **Not now**. This applies to your account, and you can change it any time in **Profile > Preferences > Terms and Privacy**. If you enable it, Furi sends the pet's profile, recent logs, Care Passport history and the conditions you share with AI to its AI provider.
 - **Furi's recommendation:** the pet profile shows Furi's next step in plain words, with **Log update** or **Log follow-up** right beside it.
 - **Follow-up tracking:** tap **Track this next step** to save the suggestion. The card then shows whether your pet is improving, with **Mark complete** and **Stop tracking** when you are done.
 - **Nearest vet in chat:** ask FurSight AI for the nearest vet and it shows nearby clinics with their distance, then opens the Vet Finder map.
