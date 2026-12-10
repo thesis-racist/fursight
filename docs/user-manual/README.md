@@ -20,6 +20,7 @@ With FurSight you can:
 - Keep a Care Passport of vaccines, deworming, illnesses, checkups, medication and special conditions.
 - Schedule care dates and get reminders in the app and on your phone.
 - Ask FurSight AI (Furi) general pet-care questions.
+- Get Furi's review of a pet's recent check-ins and records, with a suggested next step you can track.
 - Find veterinary clinics near you on a map.
 
 ### What you need
@@ -78,6 +79,15 @@ If you ticked Remember me before, FurSight opens on a **Welcome back** screen th
 
 For your privacy, the app shows the same message whether or not the email has an account.
 
+### 2.5 Terms, privacy and automatic Furi assessments
+
+The first time you sign in, FurSight asks for two things before it opens Home.
+
+1. **Terms and Privacy.** Open **Terms and Conditions**, **Your pet records** or **Furi AI is optional** to read each one, then tap **Agree and continue**. **Decline and sign out** signs you out.
+2. **Automatic Furi assessments.** Choose **Enable automatic assessments** to let Furi review a pet's records whenever they change, or **Not now** to skip it. If you enable it, Furi sends the pet's profile, recent logs, Care Passport history and the conditions you share with AI to its AI provider to suggest a next step.
+
+Your choice applies to the whole account. To change it later, open **Profile > Preferences > Terms and Privacy** and use the **Automatic Furi assessments** switch. Turning it on asks you to confirm first. Turning it off stops automatic reviews, and you can still ask Furi for a review yourself (section 7.4).
+
 ## 3. Home screen tour
 
 Home shows every pet's health state and today's to-do list on one screen. It is the first screen after you sign in.
@@ -91,6 +101,7 @@ Home shows every pet's health state and today's to-do list on one screen. It is 
 | Bell (top right) | Number of unread notifications | Opens the notification inbox |
 | Pet cards | One photo card per pet. Swipe left or right to see another pet. | Opens that pet's profile |
 | View all | Link beside the pet cards | Opens the list of all pets, with search and a state filter |
+| Furi's recommendation | Furi's suggested next step for the pet that most needs attention, shown below the pet cards when a review is ready | Opens that pet's profile |
 | Reminders | Today's care tasks, ranked by importance | Takes you to the place where you can act on it |
 | Ask FurSight AI | Card at the bottom of Home | Opens the AI chat |
 
@@ -272,7 +283,9 @@ The pet profile is one pet's full page: its state, its shortcuts, and its comple
 | Area | What it does |
 | --- | --- |
 | Photo and name | Shows the pet's photo, type, breed, age and sex |
-| Status panel | Shows the health state, a headline and a short recommendation. Its button changes with the situation: **Review & update**, **Update weight**, **Update care** or **Log care**. |
+| Furi's recommendation | Shows the pet's health state, what Furi noticed, and its suggested next step. Its button reads **Log update** or **Log follow-up**. |
+| Furi's review | **Get Furi assessment**, **Refresh Furi assessment** or **Review with Furi** (section 7.4) |
+| Your follow-up | Tracks a next step you chose to follow (section 7.5) |
 | Passport | Opens the Care Passport (section 8) |
 | Care dates | Opens the Calendar filtered to this pet (section 9) |
 | Ask AI | Opens FurSight AI focused on this pet (section 10) |
@@ -285,13 +298,13 @@ The pet profile is one pet's full page: its state, its shortcuts, and its comple
 
 When a log raised a concern, that log is highlighted in the timeline.
 
-1. Tap **Review & update** in the status panel, or **Review** on the highlighted log.
+1. Tap **Log follow-up** or **Log update** in Furi's recommendation, or **Review** on the highlighted log.
 2. Log how the pet is doing now.
 3. The original log is marked **Resolved**, and you can tap it to view the follow-up.
 
 ### 7.3 Updating a scheduled care date
 
-When a care date is due today or overdue, the status panel shows **Update care**. Tap it to open **Update scheduled care** and pick one of three choices.
+When a care date is due today or overdue, the recommendation's button opens the scheduled care. Tap it to open **Update scheduled care** and pick one of three choices.
 
 | Choice | When to use it | What you enter | Button |
 | --- | --- | --- | --- |
@@ -302,6 +315,30 @@ When a care date is due today or overdue, the status panel shows **Update care**
 Removing always asks "Remove this scheduled care?" Tap **Keep it** to cancel. After removal, a snackbar offers **Undo** for a few seconds.
 
 The change shows on Home, the pet profile and the Calendar at the same time.
+
+### 7.4 Ask Furi for a review
+
+Furi can review one pet's recent check-ins, Care Passport history and the conditions you share with AI, and suggest a next step.
+
+1. Open the pet profile and tap **Get Furi assessment**.
+2. Read the message "Ask Furi about \[pet name\]?" and tap **Ask Furi**.
+3. Wait while "Furi is reviewing \[pet name\]'s care" shows. Furi's recommendation then appears at the top of the profile.
+
+If you enabled automatic assessments (section 2.5), Furi reviews a pet by itself whenever its logs, care dates or Care Passport change. After records change, the profile may show **Review with Furi** and the earlier result as **Previous assessment** until Furi has reviewed the new records. If a review fails, the profile shows the reason and **Try Furi again**.
+
+When Furi sees a serious sign, its recommendation tells you to seek immediate veterinary care. Furi gives general information and never a diagnosis.
+
+### 7.5 Track a next step
+
+When Furi suggests a next step, you can follow how your pet does.
+
+1. On the pet profile, find the **Your follow-up** card and tap **Track this next step**.
+2. Tap **Start tracking** to confirm.
+3. When the card asks, tap **Log follow-up** and record a new check.
+
+The card shows how it is going: **Waiting for a follow-up**, **Follow-up recorded**, **Some improvement**, **Improving in follow-up logs** or **Concern still showing**, with the days logged and the date of the last follow-up. If the pet needs care now, the card says **Tracking paused while your pet needs care** and the state **Contact your vet** applies.
+
+Tap the three dots on the card to choose **Mark complete** or **Stop tracking**. Your follow-up logs stay in the pet's history either way.
 
 ## 8. Care Passport
 
@@ -325,6 +362,8 @@ To open it, go to the pet profile and tap **Passport**. You can also reach it fr
 3. Enter the **Date given**. Add the **Next date advised by vet** only if your vet gave one.
 4. Optionally add the expiry date, clinic or hospital, administering veterinarian, PRC No. and notes, as written on the vaccination card.
 5. Tap **Save record**.
+
+Open a vaccine to see a **Vaccine guide** card. It shows the vaccine's category, such as **Core protection**, a short summary, and **Read WSAVA guidance**, which opens the World Small Animal Veterinary Association vaccination guidance in your browser. If the guide cannot be loaded, FurSight shows the basic vaccine list and **Reload vaccine guide**. The guide is general. Your veterinarian decides the schedule.
 
 Each vaccine shows one status: **Recorded**, **Date to review** (the next date has arrived), **Discuss with vet**, or **No record yet**. "No record yet" does not mean the pet is unvaccinated; it means nothing has been entered in FurSight.
 
@@ -448,7 +487,15 @@ Under each reply you can tap thumbs-up, thumbs-down, or copy.
 - Search by title, reply text or pet name, or filter by pet.
 - Use a conversation's options to **Rename** or **Delete** it.
 
-### 10.6 Limits
+### 10.6 Ask for the nearest vet
+
+Ask for a clinic in plain words, such as "Where is the nearest vet?" or "Find a vet near me". FurSight answers with a **FurSight Vet Finder** card instead of a chat reply. It lists nearby clinics with their distance and says which one is closest. Tap **View on map** to open the Vets tab.
+
+If location is off or not allowed, the card says "Allow location access in Vet Finder to see clinics near you." and offers **Open Vet Finder**. If your position cannot be found, it says "FurSight couldn't determine your location." If the lookup fails, it says "Nearby clinic results are temporarily unavailable."
+
+A question that also describes symptoms, such as a cough or bleeding, goes to Furi as a normal question, so the safety guidance still applies. For an emergency, call a clinic straight away. Call ahead to confirm hours and services.
+
+### 10.7 Limits
 
 - Chat is text only. You cannot attach photos or files.
 - A question can be up to 4,000 characters.
@@ -548,6 +595,7 @@ Every change saves by itself. There is no Save button.
 | Preferences | Notifications | Master switch for reminders and updates |
 | Preferences | Reminder Alerts | Pet-care and vaccine reminders |
 | Preferences | AI Quick Suggestions | Shows or hides suggested questions in the AI chat. Saved on this phone only. |
+| Preferences | Terms and Privacy | Read the terms and turn **Automatic Furi assessments** on or off (section 2.5) |
 | Phone permissions | Camera | Shows whether FurSight may take photos |
 | Phone permissions | Location | Shows whether FurSight may find vets near you |
 | Actions | Sign Out | Signs out and clears the saved session on this phone |
@@ -596,6 +644,8 @@ Photos are stripped of embedded details such as GPS location before upload. The 
 | Active conditions with **Share with FurSight AI** on (name, type, severity, avoid list) | Notes written on a condition |
 | Recent health logs and the health state | Conditions you switched sharing off for |
 | Recent messages of the same chat | Your password or sign-in details |
+
+Furi's reviews (section 7.4) send the same kinds of information for one pet: its profile, recent check-ins, Care Passport history and the conditions you share. Automatic reviews run only if you enabled them (section 2.5).
 
 To keep a condition private from the AI, open it in the Care Passport and turn off **Share with FurSight AI**.
 
@@ -677,7 +727,11 @@ Every common task and the shortest way to reach it.
 | Record an illness, checkup or medicine | Pet profile > **Passport** > **History** | 8.4 |
 | Record an allergy | Pet profile > **Passport** > **Conditions** | 8.5 |
 | Schedule a vet visit | **Calendar** tab > **Add care date or note** | 9.2 |
+| Ask Furi to review a pet | Pet profile > **Get Furi assessment** | 7.4 |
+| Track Furi's next step | Pet profile > **Your follow-up** > **Track this next step** | 7.5 |
 | Ask a pet-care question | Home > **Ask FurSight AI** | 10 |
+| Ask for the nearest vet | **Ask FurSight AI** > "Where is the nearest vet?" | 10.6 |
+| Turn automatic Furi assessments on or off | Profile picture > **Preferences** > **Terms and Privacy** | 2.5 |
 | Find a nearby clinic | **Vets** tab | 11 |
 | Read my reminders | Home > bell | 12.1 |
 | Change the theme | Profile picture > **Appearance** | 13 |
