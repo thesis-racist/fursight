@@ -5,7 +5,7 @@ description: The user manual for FurSight, the pet-care app for dog and cat owne
 # FurSight User Manual
 
 {% file src=".gitbook/assets/FurSight-User-Manual.pdf" %}
-Printable copy (PDF, 26 pages)
+Printable copy (PDF, 27 pages)
 {% endfile %}
 
 ## 1. About FurSight
