@@ -4,18 +4,36 @@ description: Download and install FurSight, the pet-care app for dog and cat own
 
 # FurSight Download
 
-{% file src=".gitbook/assets/FurSight-1.1.zip" %}
-FurSight 1.1 for Android (ZIP with the APK inside, 4.8 MB)
+{% file src=".gitbook/assets/FurSight-1.2.zip" %}
+FurSight 1.2 for Android (ZIP with the APK inside, 4.9 MB)
 {% endfile %}
 
 ## Install on your phone
 
-1. Open this page on your Android phone and tap **FurSight-1.1.zip** above to download it.
+1. Open this page on your Android phone and tap **FurSight-1.2.zip** above to download it.
 2. Open the downloaded file in the **Files** app and tap **Extract**.
-3. Tap **FurSight-1.1.apk**. If Android asks, allow the Files app to **install unknown apps**.
+3. Tap **FurSight-1.2.apk**. If Android asks, allow the Files app to **install unknown apps**.
 4. Tap **Install**, then **Open**.
 
 If an earlier FurSight download is on the phone, this version installs over it. If Android says the app could not be installed, uninstall the old FurSight first, then try again. Your pets and records are kept in your account, so nothing is lost.
+
+## What FurSight does
+
+FurSight helps owners of dogs and cats keep each pet's daily health, vet care and records in one place.
+
+| Feature | What you can do in the app |
+| --- | --- |
+| **Pets** | Keep a profile for every dog and cat, with photo, breed, birth date, sex, weight and reproductive status. Breed suggestions come from a live dog and cat breed list, and you can always type your own. |
+| **Daily checks** | Log appetite, stool and energy in a few taps, plus mood and weight. The sheet asks only for the checks still missing today, and nothing is chosen for you. |
+| **Pet health state** | Every pet shows one label and one colour everywhere in the app: Doing great, Doing well, Drifting, Observe, Needs a closer look, Contact your vet, Recovering or Quiet. It is worked out from the last 14 days of daily checks. |
+| **Home** | Photo pet cards ordered by who needs attention first, with today's check marks, plus Reminders that open the right pet or the Calendar. |
+| **Care Passport** | Four tabs: Vaccines, Deworming, History and Conditions. History holds illnesses, checkups, medication, lab results and surgeries, each with optional private photos. A Vaccine guide links to WSAVA guidance. |
+| **Calendar** | Add, edit, reschedule or remove care dates and notes with a time, and filter by pet. |
+| **FurSight AI (Furi)** | Ask general pet-care questions in plain text. Each reply is labelled **General guidance** or **About** your pet, can be rated with a thumbs-up or thumbs-down, and is saved in **Chat history**. Ask for the nearest vet and Furi opens the Vet Finder. |
+| **Furi's review and follow-up** | From a pet's profile, ask Furi to review recent check-ins and records for a suggested next step. Choose **Track this next step** to follow your **Your follow-up** progress, then use **Log follow-up**. |
+| **Find a vet** | See veterinary clinics near you on a map. Your location is used for the search and is not stored. |
+| **Notifications** | An inbox for care reminders, a care-streak card, and phone reminders at friendly times. You choose what to receive in Profile. |
+| **Profile and privacy** | Display name, avatar, theme, phone permissions and notification switches. You can delete your account and all its data from the app. |
 
 ## Requirements
 
@@ -24,15 +42,17 @@ If an earlier FurSight download is on the phone, this version installs over it. 
 | Phone | Android 7.0 or newer |
 | Internet | Wi-Fi or mobile data |
 | Account | An email address, or a Google account |
+| Optional permissions | Notifications, Location (for Find a vet) and Camera (for pet and record photos) |
 
-## What's new in 1.1
+## What's new in 1.2
 
-- **FurSight AI:** a **Chat history** button now sits under the title. **Ask AI** on a pet's profile still opens the chat about that pet.
-- **Appetite:** the choices now read Excellent, Very good, Normal, Low, Very poor.
-- **Calendar:** daily checks show the same words as the pickers, such as "Appetite excellent".
-- **Pet profile:** reproductive status follows the pet's sex.
-- **First launch:** Android asks for notifications, location and camera before sign-in. Phone permissions can be changed later in Profile.
-- **FurSight AI replies:** a thumbs-down can carry a reason.
+- **Furi's review:** open a pet's profile and ask Furi for a review of its recent check-ins and Care Passport. You choose what Furi may use before it starts.
+- **Furi's recommendation:** the pet profile shows Furi's next step in plain words, with **Log update** or **Log follow-up** right beside it.
+- **Follow-up tracking:** tap **Track this next step** to save the suggestion. The card then shows whether your pet is improving, with **Mark complete** and **Stop tracking** when you are done.
+- **Nearest vet in chat:** ask FurSight AI for the nearest vet and it shows nearby clinics with their distance, then opens the Vet Finder map.
+- **Vaccine guide:** vaccines in the Care Passport show their category and a link to WSAVA vaccination guidance. Your vet decides the schedule.
+
+Earlier in 1.1: Chat history under the FurSight AI title, the new appetite wording (Excellent, Very good, Normal, Low, Very poor), reproductive status that follows the pet's sex, and permission prompts on first launch.
 
 ## User manual
 
@@ -42,11 +62,11 @@ The full guide is at [fursight.gitbook.io/fursight](https://fursight.gitbook.io/
 
 | Item | Value |
 | --- | --- |
-| Version | 1.1 (build 2) |
-| Released | 14 November 2026 |
-| Download | FurSight-1.1.zip (4.8 MB) |
-| App file inside | FurSight-1.1.apk (6.0 MB) |
-| SHA-256 of the APK | `0dedc038bfb14907198b203838285fcd5cd229cbc81bd7f3c15e84e6a2d6d295` |
+| Version | 1.2 (build 3) |
+| Released | 10 December 2026 |
+| Download | FurSight-1.2.zip (4.9 MB) |
+| App file inside | FurSight-1.2.apk (6.1 MB) |
+| SHA-256 of the APK | `dba4820912e04de68ed764db8526a153e609f69c56fcfbdc2a8e705043674c9f` |
 
 {% hint style="warning" %}
 FurSight gives general pet-care information. It is not a diagnosis and does not replace a veterinarian.
